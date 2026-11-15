@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,7 +43,7 @@ SOURCES = [os.environ.get("PZ_WORKSHOP_DIR", ""), "D:/SteamLibrary/steamapps/wor
            "C:/Program Files (x86)/Steam/steamapps/workshop/content/108600"]
 GAMES = [os.environ.get("PZ_GAME_DIR", ""), "D:/SteamLibrary/steamapps/common/ProjectZomboid",
          "C:/Program Files (x86)/Steam/steamapps/common/ProjectZomboid"]
-PZ_VERSION = (42, 21)  # 載入「≤ 此版本的最高版本目錄＋common」；遊戲改版時一起改
+PZ_VERSION = (42, 22)  # 載入「≤ 此版本的最高版本目錄＋common」；遊戲改版時一起改
 
 # FileTask_LoadMesh.loadFBX 的步驟（42.21.0 FileTask_LoadMesh.java:81-90）＋可選的額外步驟
 PROBE_JAVA = r'''
@@ -231,10 +232,16 @@ def run_probe(javac, game, files, extra):
                              capture_output=True, text=True, encoding="utf-8")
         if res.returncode != 0:
             sys.exit(f"探針編譯失敗（需要 JDK 的 javac）：\n{res.stderr[-2000:]}")
+        # 42.22 起 jar 有簽章，同一 package 不能混未簽的探針與已簽的類別（SecurityException）：整個 package 解成 loose class，classpath 排在 jar 前
+        pkg = "zombie/core/skinnedmodel/model/jassimp/"
+        with zipfile.ZipFile(jar) as z:
+            for n in z.namelist():
+                if n.startswith(pkg) and "/" not in n[len(pkg):]:
+                    z.extract(n, tmp)
         out = {}
         for i in range(0, len(files), 12):
             cmd = [str(jre), "--enable-native-access=ALL-UNNAMED", f"-Djava.library.path={game}",
-                   "-cp", os.pathsep.join([str(jar), str(tmp)]), "zombie.core.skinnedmodel.model.jassimp.Probe", *extra, *map(str, files[i:i + 12])]
+                   "-cp", os.pathsep.join([str(tmp), str(jar)]), "zombie.core.skinnedmodel.model.jassimp.Probe", *extra, *map(str, files[i:i + 12])]
             res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
             lines = [l for l in res.stdout.splitlines() if l.startswith("{")]
             if res.returncode != 0 or not lines:

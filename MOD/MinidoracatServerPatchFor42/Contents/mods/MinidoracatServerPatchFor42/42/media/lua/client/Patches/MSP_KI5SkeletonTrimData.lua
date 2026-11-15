@@ -190,17 +190,24 @@ vehicles = {
     ["Base.93chevySuburbanpdu"] = 1322660865,
     ["Base.93fordElgin"] = 782062289,
     ["Base.93fordElginSpec"] = 782062289,
-    ["Base.93fordF150"] = 98243763,
-    ["Base.93fordF150S"] = 1890140604,
-    ["Base.93fordF250"] = 1585249893,
-    ["Base.93fordF350"] = 1517237344,
-    ["Base.93fordF350dually"] = 452776314,
-    ["Base.93fordF350fd"] = 1781914148,
-    ["Base.93fordF350pd"] = 989806448,
-    ["Base.93fordF350so"] = 989806448,
-    ["Base.93fordF350utility"] = 1798429510,
-    ["Base.93fordF350utilityDpw"] = 2063106314,
-    ["Base.93fordF350utilityFd"] = 2063106314,
+    ["Base.93fordF150"] = 1240642580,
+    ["Base.93fordF150S"] = 1031805599,
+    ["Base.93fordF250"] = 580165063,
+    ["Base.93fordF350"] = 512152514,
+    ["Base.93fordF350CCflatBed"] = 1994611718,
+    ["Base.93fordF350SCflatBed"] = 856467679,
+    ["Base.93fordF350dually"] = 2126779116,
+    ["Base.93fordF350fd"] = 776829318,
+    ["Base.93fordF350pd"] = 2132205265,
+    ["Base.93fordF350so"] = 2132205265,
+    ["Base.93fordF350utility"] = 793344680,
+    ["Base.93fordF350utilityDpw"] = 1058021484,
+    ["Base.93fordF350utilityFd"] = 1058021484,
+    ["Base.93fordF450CCwrecker"] = 1477762412,
+    ["Base.93fordF450SCwrecker"] = 1619621760,
+    ["Base.93fordF450ambulance"] = 1205952508,
+    ["Base.93fordF450box"] = 1257143612,
+    ["Base.93fordF450dump"] = 1430925713,
     ["Base.93fordTaurus"] = 373816869,
     ["Base.93fordTaurusSHO"] = 191140760,
     ["Base.93fordTaurusWagon"] = 2029468389,
@@ -1878,57 +1885,99 @@ groups = {
       vehicles = { "Base.93fordElgin", "Base.93fordElginSpec" }, models = {
         { "Base.93fordElginHood", "vehicles/Vehicles_93fordElgin_Body|cf8k_hood", "MSP_KI5Trim/Vehicles_93fordElgin_Body__93fordElginHood|cf8k_hood", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
       vehicles = { "Base.93fordF150", "Base.93fordF150S" }, models = {
         { "Base.93fordF150TrunkDoor", "vehicles/Vehicles_93fordF350_Body|f150_trunkLid", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF150TrunkDoor|f150_trunkLid", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
       vehicles = { "Base.93fordF250" }, models = {
         { "Base.93fordF250TrunkDoor", "vehicles/Vehicles_93fordF350_Body|f250_trunkLid", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF250TrunkDoor|f250_trunkLid", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
-      vehicles = { "Base.93fordF150", "Base.93fordF150S", "Base.93fordF250", "Base.93fordF350", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF150", "Base.93fordF150S", "Base.93fordF250", "Base.93fordF350", "Base.93fordF350CCflatBed", "Base.93fordF350SCflatBed", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd", "Base.93fordF450CCwrecker", "Base.93fordF450SCwrecker", "Base.93fordF450ambulance", "Base.93fordF450box", "Base.93fordF450dump" }, models = {
         { "Base.93fordF350Doorfl", "vehicles/Vehicles_93fordF350_Body|f350_door_fl", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorfl|f350_door_fl", false },
         { "Base.93fordF350Windowfl", "vehicles/Vehicles_93fordF350_Body|f350_window_fl", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorfl|f350_window_fl", false },
         { "Base.93fordF350Windowfla", "vehicles/Vehicles_93fordF350_Body|f350_window_fl_a", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorfl|f350_window_fl_a", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
-      vehicles = { "Base.93fordF150", "Base.93fordF150S", "Base.93fordF250", "Base.93fordF350", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF150", "Base.93fordF150S", "Base.93fordF250", "Base.93fordF350", "Base.93fordF350CCflatBed", "Base.93fordF350SCflatBed", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd", "Base.93fordF450CCwrecker", "Base.93fordF450SCwrecker", "Base.93fordF450ambulance", "Base.93fordF450box", "Base.93fordF450dump" }, models = {
         { "Base.93fordF350Doorfr", "vehicles/Vehicles_93fordF350_Body|f350_door_fr", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorfr|f350_door_fr", false },
         { "Base.93fordF350Windowfr", "vehicles/Vehicles_93fordF350_Body|f350_window_fr", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorfr|f350_window_fr", false },
         { "Base.93fordF350Windowfra", "vehicles/Vehicles_93fordF350_Body|f350_window_fr_a", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorfr|f350_window_fr_a", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
-      vehicles = { "Base.93fordF350", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF350", "Base.93fordF350CCflatBed", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd", "Base.93fordF450CCwrecker" }, models = {
         { "Base.93fordF350Doorrl", "vehicles/Vehicles_93fordF350_Body|f350_door_rl", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorrl|f350_door_rl", false },
         { "Base.93fordF350Windowrl", "vehicles/Vehicles_93fordF350_Body|f350_window_rl", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorrl|f350_window_rl", false },
         { "Base.93fordF350Windowrla", "vehicles/Vehicles_93fordF350_Body|f350_window_rl_a", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorrl|f350_window_rl_a", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
-      vehicles = { "Base.93fordF350", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF350", "Base.93fordF350CCflatBed", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd", "Base.93fordF450CCwrecker" }, models = {
         { "Base.93fordF350Doorrr", "vehicles/Vehicles_93fordF350_Body|f350_door_rr", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorrr|f350_door_rr", false },
         { "Base.93fordF350Windowrr", "vehicles/Vehicles_93fordF350_Body|f350_window_rr", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorrr|f350_window_rr", false },
         { "Base.93fordF350Windowrra", "vehicles/Vehicles_93fordF350_Body|f350_window_rr_a", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Doorrr|f350_window_rr_a", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
-      vehicles = { "Base.93fordF150", "Base.93fordF150S", "Base.93fordF250", "Base.93fordF350", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF150", "Base.93fordF150S", "Base.93fordF250", "Base.93fordF350", "Base.93fordF350CCflatBed", "Base.93fordF350SCflatBed", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so", "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd", "Base.93fordF450CCwrecker", "Base.93fordF450SCwrecker", "Base.93fordF450ambulance", "Base.93fordF450box", "Base.93fordF450dump" }, models = {
         { "Base.93fordF350Hood", "vehicles/Vehicles_93fordF350_Body|f350_hood", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350Hood|f350_hood", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
       vehicles = { "Base.93fordF350", "Base.93fordF350dually", "Base.93fordF350fd", "Base.93fordF350pd", "Base.93fordF350so" }, models = {
         { "Base.93fordF350TrunkDoor", "vehicles/Vehicles_93fordF350_Body|f350_trunkLid", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350TrunkDoor|f350_trunkLid", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF450ambulance" }, models = {
+        { "Base.93fordF350ambWindshieldReara", "vehicles/Vehicles_93fordF350_Body|93amb_windshield_rear_a", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350ambWindshieldReara|93amb_windshield_rear_a", false },
+        { "Base.93fordF450ambTrunkDoor", "vehicles/Vehicles_93fordF350_Body|93amb_doors_rear", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350ambWindshieldReara|93amb_doors_rear", false },
+        { "Base.93fordF450ambWindshieldRear", "vehicles/Vehicles_93fordF350_Body|93amb_windshield_rear", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350ambWindshieldReara|93amb_windshield_rear", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF350CCflatBed", "Base.93fordF350SCflatBed" }, models = {
+        { "Base.93fordF350flatTrunkDoorLeft", "vehicles/Vehicles_93fordF350_Body|f350_flatbed_trunkLidLeft", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350flatTrunkDoorLeft|f350_flatbed_trunkLidLeft", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF350CCflatBed", "Base.93fordF350SCflatBed" }, models = {
+        { "Base.93fordF350flatTrunkDoorRight", "vehicles/Vehicles_93fordF350_Body|f350_flatbed_trunkLidRight", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350flatTrunkDoorRight|f350_flatbed_trunkLidRight", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
       vehicles = { "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
         { "Base.93fordF350utilityTrunkDoor", "vehicles/Vehicles_93fordF350_Body|f350_utility_trunkLid", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350utilityTrunkDoor|f350_utility_trunkLid", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
       vehicles = { "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
         { "Base.93fordF350utilityTrunkDoorLeft", "vehicles/Vehicles_93fordF350_Body|f350_utility_left_storageLids", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350utilityTrunkDoorLeft|f350_utility_left_storageLids", false },
     } },
-    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "15/11/2025 09:34:11.448",
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
       vehicles = { "Base.93fordF350utility", "Base.93fordF350utilityDpw", "Base.93fordF350utilityFd" }, models = {
         { "Base.93fordF350utilityTrunkDoorRight", "vehicles/Vehicles_93fordF350_Body|f350_utility_right_storageLids", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF350utilityTrunkDoorRight|f350_utility_right_storageLids", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF450ambulance" }, models = {
+        { "Base.93fordF450ambTrunkDoorLeft", "vehicles/Vehicles_93fordF350_Body|93amb_lids_left", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF450ambTrunkDoorLeft|93amb_lids_left", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF450ambulance" }, models = {
+        { "Base.93fordF450ambTrunkDoorRight", "vehicles/Vehicles_93fordF350_Body|93amb_lids_right", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF450ambTrunkDoorRight|93amb_lids_right", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF3502_Body.fbx", stamp = "04/11/2026 18:27:46.860",
+      vehicles = { "Base.93fordF450box" }, models = {
+        { "Base.93fordF450boxTrunkDoor", "vehicles/Vehicles_93fordF3502_Body|f450_boxtruck_rollup", "MSP_KI5Trim/Vehicles_93fordF3502_Body__93fordF450boxTrunkDoor|f450_boxtruck_rollup", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF450dump" }, models = {
+        { "Base.93fordF450dumpTrunkDoor", "vehicles/Vehicles_93fordF350_Body|f450_dumpbed_trunkLid", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF450dumpTrunkDoor|f450_dumpbed_trunkLid", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF450dump" }, models = {
+        { "Base.93fordF450dumpTrunkDoorRight", "vehicles/Vehicles_93fordF350_Body|f450_dumpbed_trunkLidRight", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF450dumpTrunkDoorRight|f450_dumpbed_trunkLidRight", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF450CCwrecker", "Base.93fordF450SCwrecker" }, models = {
+        { "Base.93fordF450wreckerTrunkDoorLeft", "vehicles/Vehicles_93fordF350_Body|f450_wrecker_lid_left", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF450wreckerTrunkDoorLeft|f450_wrecker_lid_left", false },
+    } },
+    { mod = "93fordF350", wid = "3073430075", src = "media/models_X/vehicles/Vehicles_93fordF350_Body.fbx", stamp = "11/11/2026 14:00:58.017",
+      vehicles = { "Base.93fordF450CCwrecker", "Base.93fordF450SCwrecker" }, models = {
+        { "Base.93fordF450wreckerTrunkDoorRight", "vehicles/Vehicles_93fordF350_Body|f450_wrecker_lid_right", "MSP_KI5Trim/Vehicles_93fordF350_Body__93fordF450wreckerTrunkDoorRight|f450_wrecker_lid_right", false },
     } },
     { mod = "93fordTaurus", wid = "3088951320", src = "media/models_X/vehicles/Vehicles_93fordTaurus_Body.fbx", stamp = "01/07/2025 22:19:14.551",
       vehicles = { "Base.93fordTaurus", "Base.93fordTaurusSHO", "Base.93fordTaurusWagon" }, models = {

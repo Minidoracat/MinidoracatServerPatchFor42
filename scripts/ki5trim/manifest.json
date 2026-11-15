@@ -16725,9 +16725,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "0bb5da0861f6bab99c4cd9f481cc251eb87b4d2e28b885dc5f490aa06cca3aaf",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "1edc9e08608e7360e875ee7ce26c22d610dcb995502be86acecb183b0c387113",
    "members": [
     "Base.93fordF150TrunkDoor"
    ],
@@ -16763,7 +16763,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 2
   },
   {
@@ -16772,9 +16772,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "ce3b0253a1bdbf0eac67f8122d58b9b226a4b45eacacb3beaa7ed03cbb6e3f88",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "625846a469cd17e33b06b16dc3e80dd052033fe1786b2ad10169451629e03ed2",
    "members": [
     "Base.93fordF250TrunkDoor"
    ],
@@ -16810,7 +16810,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 2
   },
   {
@@ -16819,9 +16819,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "6d26f2bcfd0c0c4b0ad8d4f6bc5dd62a60d21dfd20b3feb2a3a650304a7d6e60",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "3d495c53ce1df57feec73e4907cfeda56fe339b85d7ff17662f36872d2694e5f",
    "members": [
     "Base.93fordF350Doorfl",
     "Base.93fordF350Windowfl",
@@ -16870,7 +16870,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 4
   },
   {
@@ -16879,9 +16879,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "362234094a9444bdb9dcae1eec5306f5d0698b25b40826250abc2f46c205cc29",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "730acc76ea6c8cabe41e9e36be2d5c7083c3f8faddfeedf5d9dcb561e698dd4a",
    "members": [
     "Base.93fordF350Doorfr",
     "Base.93fordF350Windowfr",
@@ -16930,7 +16930,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 4
   },
   {
@@ -16939,9 +16939,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "80dca7a02af81c3ee49392e955724a9034f964950230ff93743139adbf8a54d3",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "71708c28d3ab4ad25cdbc2c397998a58fcb078b02cd8f7ca251ef5c9ff8e7df1",
    "members": [
     "Base.93fordF350Doorrl",
     "Base.93fordF350Windowrl",
@@ -16990,7 +16990,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 4
   },
   {
@@ -16999,9 +16999,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "0a5d4416cc8a2dc24bbd9b4a712bd2658a74005b20344e7c7477dad7571aa8a7",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "58db3064127bc7fdc1229004ee57a843a424dfb863191a2282e9915938bfe28a",
    "members": [
     "Base.93fordF350Doorrr",
     "Base.93fordF350Windowrr",
@@ -17050,7 +17050,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 4
   },
   {
@@ -17059,9 +17059,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "46556f456ecebe91c82fcb62e029be43948f1ae1900dc6c782945614bea0e7e7",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "74b6a7cfb88d17c1c8dcdfde2d30b0de912d370c5a2b3f72e890a4301d8c24ad",
    "members": [
     "Base.93fordF350Hood"
    ],
@@ -17098,7 +17098,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 3
   },
   {
@@ -17107,9 +17107,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "04ac8c5d8f2849b9a21471451575d98135823634992796fa0bffb08578373b7f",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "660508fd99021f32cfe864424fb3a9641d8d5cafd82c2843291d2151ed5a46b2",
    "members": [
     "Base.93fordF350TrunkDoor"
    ],
@@ -17145,7 +17145,157 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF350ambWindshieldReara",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "640fc6bda3aec23276b79d179af45e899af2bdda31d2ab4092aaf62630658221",
+   "members": [
+    "Base.93fordF350ambWindshieldReara",
+    "Base.93fordF450ambTrunkDoor",
+    "Base.93fordF450ambWindshieldRear"
+   ],
+   "selectors": [
+    "93amb_windshield_rear_a",
+    "93amb_doors_rear",
+    "93amb_windshield_rear"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|93amb_windshield_rear_a",
+    "vehicles/Vehicles_93fordF350_Body|93amb_doors_rear",
+    "vehicles/Vehicles_93fordF350_Body|93amb_windshield_rear"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunk_opening"
+   ],
+   "kept_nodes": [
+    "93amb_doors_rear",
+    "93amb_windshield_rear",
+    "93amb_windshield_rear_a",
+    "VehicleSkeleton",
+    "trunk_bone_amb_l",
+    "trunk_bone_amb_r"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 3
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF350flatTrunkDoorLeft",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "742eb114d66f283209ab5cb85db9322cf6d52d4f436bc798476763ebf394ab17",
+   "members": [
+    "Base.93fordF350flatTrunkDoorLeft"
+   ],
+   "selectors": [
+    "f350_flatbed_trunkLidLeft"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|f350_flatbed_trunkLidLeft"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunkl_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "f350_flatbed_trunkLidLeft",
+    "trunk_bone_flatbed_left"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF350flatTrunkDoorRight",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "cb64ad08484e0033dd6f0f8cb3bebe8970745e15d0b85bdf993956d557e4fd7b",
+   "members": [
+    "Base.93fordF350flatTrunkDoorRight"
+   ],
+   "selectors": [
+    "f350_flatbed_trunkLidRight"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|f350_flatbed_trunkLidRight"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunkr_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "f350_flatbed_trunkLidRight",
+    "trunk_bone_flatbed_right"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
    "bones_after": 2
   },
   {
@@ -17154,9 +17304,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "99333a070e2f576ed439d6397db4a6c0549f94572eb853caaafee235b3233faa",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "b5e2b3c6d655ea35addf15e7c18bd44331dae1027e2d82083af01ba3cdc92c7d",
    "members": [
     "Base.93fordF350utilityTrunkDoor"
    ],
@@ -17192,7 +17342,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 2
   },
   {
@@ -17201,9 +17351,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "60598eedc8ca72a801b798bffd5814c24e340df9aef0a2065f46b9cd09c40503",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "99959e03a35a04983b819751e33383382e4ccc90ba653813b7cb5fc3f1eec33e",
    "members": [
     "Base.93fordF350utilityTrunkDoorLeft"
    ],
@@ -17242,7 +17392,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 5
   },
   {
@@ -17251,9 +17401,9 @@
    "wid": "3073430075",
    "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
    "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
-   "source_stamp": "15/11/2025 09:34:11.448",
-   "source_sha256": "6f0beadf2b7c02be875ff0ee83d10a18ae94546f3e7c6da742aefbea651bf36e",
-   "sha256": "b67b1f24025de4443e2a1a9303955365df96207c49ba0495eab1bc9a683c0c15",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "3f1c88eb0a0cb3d1d8baeeeb0131e9f77a7362947fbb9e37c46152e18bde1eb1",
    "members": [
     "Base.93fordF350utilityTrunkDoorRight"
    ],
@@ -17292,8 +17442,336 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 25,
+   "bones_before": 41,
    "bones_after": 5
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF450ambTrunkDoorLeft",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "09f806aa9c138e57ba9ea54b89dae46032b4c963ebedf1e86137914db0b21624",
+   "members": [
+    "Base.93fordF450ambTrunkDoorLeft"
+   ],
+   "selectors": [
+    "93amb_lids_left"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|93amb_lids_left"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunkl_opening"
+   ],
+   "kept_nodes": [
+    "93amb_lids_left",
+    "VehicleSkeleton",
+    "trunk_bone_amb_fl",
+    "trunk_bone_amb_ml",
+    "trunk_bone_amb_ml2",
+    "trunk_bone_amb_rl"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 5
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF450ambTrunkDoorRight",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "160a286ba9ab3236be2402d087efd35baf673434b6a80fb68efea5db727a014d",
+   "members": [
+    "Base.93fordF450ambTrunkDoorRight"
+   ],
+   "selectors": [
+    "93amb_lids_right"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|93amb_lids_right"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunkr_opening"
+   ],
+   "kept_nodes": [
+    "93amb_lids_right",
+    "VehicleSkeleton",
+    "trunk_bone_amb_fr",
+    "trunk_bone_amb_mr",
+    "trunk_bone_amb_mr2",
+    "trunk_bone_amb_rr"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 5
+  },
+  {
+   "file": "Vehicles_93fordF3502_Body__93fordF450boxTrunkDoor",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf3502_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF3502_Body.fbx",
+   "source_stamp": "04/11/2026 18:27:46.860",
+   "source_sha256": "59561d7a9d151dfb1d68bd23b8c59fc5ec946f20ef3edf71b8d43263029459a6",
+   "sha256": "fa608e14730b892229d0d66557dee714b9d51c9187ff6ecfb16a9b06e33dca7b",
+   "members": [
+    "Base.93fordF450boxTrunkDoor"
+   ],
+   "selectors": [
+    "f450_boxtruck_rollup"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF3502_Body|f450_boxtruck_rollup"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunk_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "f450_boxtruck_rollup",
+    "roll_00_bone",
+    "roll_01_bone",
+    "roll_02_bone",
+    "roll_03_bone",
+    "roll_04_bone",
+    "roll_05_bone",
+    "roll_06_bone"
+   ],
+   "neutralized": {},
+   "neutral_skip": "VehicleSkeleton 有動畫 channel",
+   "bones_before": 11,
+   "bones_after": 10
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF450dumpTrunkDoor",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "750973543fe00df4c93497a910a68aeaf7068cf45170ed7a5a65d7830547fff3",
+   "members": [
+    "Base.93fordF450dumpTrunkDoor"
+   ],
+   "selectors": [
+    "f450_dumpbed_trunkLid"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|f450_dumpbed_trunkLid"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunk_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "f450_dumpbed_trunkLid",
+    "trunk_bone_dump"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF450dumpTrunkDoorRight",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "6899ff74446de2fa4f0cef9ca96aeda2b43c575ed6b6f1a68ee5e5a533cb3aca",
+   "members": [
+    "Base.93fordF450dumpTrunkDoorRight"
+   ],
+   "selectors": [
+    "f450_dumpbed_trunkLidRight"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|f450_dumpbed_trunkLidRight"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunkr_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "f450_dumpbed_trunkLidRight",
+    "trunk_bone_dump_right"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF450wreckerTrunkDoorLeft",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "04894bb0f525bc58a39f1471bf1a28d6b338145ef59b705906eca9e724c31f84",
+   "members": [
+    "Base.93fordF450wreckerTrunkDoorLeft"
+   ],
+   "selectors": [
+    "f450_wrecker_lid_left"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|f450_wrecker_lid_left"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunkl_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "f450_wrecker_lid_left",
+    "trunk_bone_wrecker_left"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_93fordF350_Body__93fordF450wreckerTrunkDoorRight",
+   "mod_id": "93fordF350",
+   "wid": "3073430075",
+   "source": "media/models_x/vehicles/vehicles_93fordf350_body.fbx",
+   "source_file": "3073430075/mods/93fordF350/common/media/models_X/vehicles/Vehicles_93fordF350_Body.fbx",
+   "source_stamp": "11/11/2026 14:00:58.017",
+   "source_sha256": "221e7b6912bcf47667968bc8919b50cbf8a734f5c8f1b329ab18f8da59928523",
+   "sha256": "0f66beebd83b6a20ac81798758ff0eacbff6f5d16edd3d2aad65f987dc22bdb0",
+   "members": [
+    "Base.93fordF450wreckerTrunkDoorRight"
+   ],
+   "selectors": [
+    "f450_wrecker_lid_right"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_93fordF350_Body|f450_wrecker_lid_right"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunkr_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "f450_wrecker_lid_right",
+    "trunk_bone_wrecker_right"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      0.0,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 41,
+   "bones_after": 2
   },
   {
    "file": "Vehicles_93fordTaurus_Body__93fordTaurusDoorfl",

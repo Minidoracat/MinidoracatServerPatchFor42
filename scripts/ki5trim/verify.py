@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -43,10 +44,17 @@ PIVOT_PREFIX = build.NEUTRAL_NODE + "_$AssimpFbx$_"
 
 def compile_probe(game, javac):
     out = Path(tempfile.mkdtemp(prefix="ki5trim_probe_"))
-    res = subprocess.run([javac, "-nowarn", "-encoding", "UTF-8", "-cp", str(game / "projectzomboid.jar"), "-d", str(out),
+    jar = game / "projectzomboid.jar"
+    res = subprocess.run([javac, "-nowarn", "-encoding", "UTF-8", "-cp", str(jar), "-d", str(out),
                           str(TOOLS / "Probe.java")], capture_output=True, text=True)
     if res.returncode:
         sys.exit("探針編譯失敗（需要 JDK 的 javac）：\n" + res.stderr[-2000:])
+    # 42.22 起 jar 有簽章，同一 package 不能混未簽的探針與已簽的類別（SecurityException）：整個 package 解成 loose class，classpath 排在 jar 前
+    pkg = "zombie/core/skinnedmodel/model/jassimp/"
+    with zipfile.ZipFile(jar) as z:
+        for n in z.namelist():
+            if n.startswith(pkg) and "/" not in n[len(pkg):]:
+                z.extract(n, out)
     return out
 
 
@@ -55,7 +63,7 @@ def run_probe(game, classes, jobs, extra=()):
     jobs = sorted(set(jobs))
     java = game / "jre64" / "bin" / ("java.exe" if os.name == "nt" else "java")
     cmd = [str(java), "--enable-native-access=ALL-UNNAMED", f"-Djava.library.path={game}", "-Xmx4g",
-           "-cp", os.pathsep.join([str(game / "projectzomboid.jar"), str(classes)]),
+           "-cp", os.pathsep.join([str(classes), str(game / "projectzomboid.jar")]),
            "zombie.core.skinnedmodel.model.jassimp.Probe", *extra]
     stdin = "".join(f"{f}|{m}\n" for f, m in jobs)
     res = subprocess.run(cmd, input=stdin.encode("utf-8"), capture_output=True)

@@ -18,7 +18,7 @@ import fnmatch
 import re
 from pathlib import Path
 
-PZ_VERSION = (42, 21)
+PZ_VERSION = (42, 22)  # 遊戲版本的 major.minor（ZomboidFileSystem.getModVersionDirName 只比這兩段）；遊戲改版時一起改
 
 
 # ---------- 檔案系統 ----------
