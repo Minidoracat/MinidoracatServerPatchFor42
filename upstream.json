@@ -713,7 +713,7 @@
       "wid": "3577903007",
       "mod_id": "VanillaFoodsExpanded",
       "name": "Vanilla Foods Expanded",
-      "acked_time_updated": 1793096340,
+      "acked_time_updated": 1795604668,
       "patches": [
         "shared/Patches/VanillaFoodsExpanded/MSP_VfeLoadSlim.lua",
         "shared/Patches/MSP_ChunkSquareDispatch.lua"
