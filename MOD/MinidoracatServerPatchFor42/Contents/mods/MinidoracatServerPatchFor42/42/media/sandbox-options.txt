@@ -40,6 +40,14 @@ option MinidoracatServerPatchFor42.SlimVfeLoad
     translation = MinidoracatServerPatchFor42_SlimVfeLoad,
 }
 
+option MinidoracatServerPatchFor42.SlimPsrHourly
+{
+    type = boolean,
+    default = true,
+    page = MinidoracatServerPatchFor42,
+    translation = MinidoracatServerPatchFor42_SlimPsrHourly,
+}
+
 option BagUpgradePlus.UpgradedBagSpawnChance
 {
     type = integer,

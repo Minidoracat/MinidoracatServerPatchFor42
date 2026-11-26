@@ -720,6 +720,18 @@
       "recheck": "上游宣告 On Lockdown，repo 不留內容快照（watch_files 留空），以本機 Steam 副本人工比對。核對檔 42.18/media/lua/shared/vfx_squareload.lua sha256 前 12 碼 897a67b5b6ce。補丁在 shared 載入時以 getModFileReader 重算它的行數與雜湊（MSP_VfeLoadSlim.lua 的 SQUARELOAD 常數；Java readLine 切行，最後一行沒有換行也算），不符就 NOT installed、上游原樣；所以上游一更新補丁就自動退回原樣，重核通過後要更新常數（scripts/test_vfe_load_slim.lua 會印出新值，也會檢查第 3 點）。要核對的前提：(1) onLoadGridsquare 是否仍在「沒有地上物品、也沒有任何物件 getContainerCount > 0」時，除了 SquareLoad.Debug 的計數什麼都不做就 return（補丁的前置判斷改用 getWorldObjects():isEmpty() 與 IsoGridSquare.getObjectContainers 收主容器，前提是次要容器只跟著主容器存在：加 MOD 或換 PZ 版時搜尋 Lua 有沒有 addSecondaryContainer、Java 有沒有新的呼叫者或覆寫 getContainer 的 IsoObject 子類別）；Debug 旗標是否仍是 VFX.SquareLoad.Debug。(2) 是否仍只在 rebuild 裡以 Events.LoadGridsquare.Add／Remove 註冊同一個 onLoadGridsquare（補丁以檔名攔下它；檔名或路徑改了要改 SQUARELOAD），VFX.SquareLoad 是否仍在檔頭就設好、isListening 是否還在。(3) 掛 SquareLoad 的是否仍只有 aging、story（server 檔載入時）與 birthday（最早在它自己的 OnInitGlobalModData），且只有 birthday 會 SquareLoad.remove：補丁靠「aging 或 story 一直在聽」保證上游不會在攔截器還原後再 Add 一次；新增 listener 或 aging／story 會移除自己時要重驗。若新增高於 42.18 的版本目錄要改看那一份。上游若自己改成一次 Java 呼叫判斷容器（或空格子不再進 Lua），本補丁退場。",
       "watch_files": [],
       "acked_title": "Vanilla Foods Expanded"
+    },
+    {
+      "wid": "3725311427",
+      "mod_id": "PSR",
+      "name": "Plysken Solar Revolution",
+      "acked_time_updated": 1795216541,
+      "patches": [
+        "server/Patches/PSR/MSP_PsrHourlySpread.lua"
+      ],
+      "recheck": "上游頁面 All rights reserved（不得重製、改寫或散布），repo 不留內容快照（watch_files 留空），以本機 Steam 副本人工比對；補丁不含上游程式碼。scripts/test_psr_hourly_spread.lua 開頭用特徵文字檢查前提，上游一改形狀就報錯。要核對的前提（42.1/media/lua/server/PSR/PowerBank/PowerBankSystem_Server.lua）：(1) updatePowerbanks 仍以 self:updateNetwork(network, solaroutput) 經表逐網呼叫，呼叫之後到函式結尾只有 PBSystem.reportScanCost（若上游在迴圈後加了要等所有電網結算完的處理，補丁會讓它先於結算執行，要改補丁）；(2) initSystem 仍在 OnSGlobalObjectSystemInit 註冊當下才讀 PBSystem.updatePowerbanks（EveryHours／ChargeFreq=1 時 EveryTenMinutes）；(3) 全 MOD 只有 updatePowerbanks 一處呼叫 updateNetwork（測試會掃整個 lua 樹）；(4) shared/PSR/PowerBankSystem_Shared.lua 的 getNetwork 仍每次回新表、getLuaObjectAt 對已拆 bank 回 nil；(5) updateNetwork 對單一電網的結算仍只看呼叫當下的狀態（未載入成員用快取，不依賴整點那一刻）；(6) PowerBankObject_Server.lua 回傳的類別表仍是 bank 的 __index，其 updateConGenerator 仍以 math.floor(getGameTime():getWorldAgeHours()) 對 self.lastHour 去重、判完寫回 lastHour，updateNetwork 對每個成員仍是先 updateConGenerator 再 saveData（補丁補跑晚到下一小時的電網時，會在這一網結算期間暫換這個類別方法）。上游自己把結算分散到多個 tick 時，本補丁退場。",
+      "watch_files": [],
+      "acked_title": "Plysken Solar Revolution"
     }
   ]
 }

@@ -10,6 +10,8 @@
   "Sandbox_MinidoracatServerPatchFor42_SlimSemiTruckRestore_tooltip": "伺服器重啟後，半聯結車 MOD 會每遊戲分鐘重新檢查所有已載入的車輛，直到找到汽車運輸拖車為止；改成最多每 75 秒（現實時間）檢查一次，全員睡覺快轉時也一樣。之後才載入的汽車運輸拖車，車罩會在下一次檢查時補上。重新啟動伺服器後生效；沒有安裝該 MOD 時不做任何事。",
   "Sandbox_MinidoracatServerPatchFor42_SlimVfeLoad": "減輕區域載入負擔：Vanilla Foods Expanded",
   "Sandbox_MinidoracatServerPatchFor42_SlimVfeLoad_tooltip": "伺服器每載入一個地塊，Vanilla Foods Expanded 都會先檢查地上有沒有物品、有沒有容器，而大多數地塊兩樣都沒有。這個選項改用較快的檢查，兩樣都沒有的地塊直接略過，其餘照樣交給 Vanilla Foods Expanded 處理。物品、熟成與戰利品都不變。重新啟動伺服器後生效；沒有安裝該 MOD 時不做任何事。",
+  "Sandbox_MinidoracatServerPatchFor42_SlimPsrHourly": "減輕週期負擔：太陽能電網結算",
+  "Sandbox_MinidoracatServerPatchFor42_SlimPsrHourly_tooltip": "Plysken Solar Revolution 每次結算電力時，會在同一瞬間逐一計算所有電網，伺服器在那段時間完全停頓。這個選項把電網分批結算，每次只算到用完一小段時間，通常幾秒內全部算完（電網越多越久）；單一大型電網本身仍可能造成短暫停頓。每個電網的計算方式不變，但結算時間會錯開，結果也可能不同：每片太陽能板的日照在開始結算時決定，實際充放電則依輪到該電網時的板數、用電與電池狀態計算。上一批還沒算完就到下一次結算時（例如全員睡覺快轉），會先一次算完上一批，那一刻的停頓和原本差不多。結算還沒跑完就關閉伺服器時，還沒輪到的電網少結算一次。重新啟動伺服器後生效；沒有安裝該 MOD 時不做任何事。",
   "Sandbox_BagUpgradePlus": "背包升級增強",
   "Sandbox_BagUpgradePlus_UpgradedBagSpawnChance": "升級背包生成機率",
   "Sandbox_BagUpgradePlus_UpgradedBagSpawnChance_tooltip": "控制殭屍攜帶升級背包的頻率. 0=從不, 100=總是. 預設: 10 (稀有)"
