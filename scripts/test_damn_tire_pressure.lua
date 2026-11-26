@@ -238,59 +238,104 @@ local function sameSet(a, b)
     return true
 end
 
--- 版本目錄名稱 "42" 或 "42.x" 換成可比較的數字；不是版本目錄回 nil
+-- 跟遊戲一樣把版本目錄名稱換成數字：用 . 切開、只看前兩段，第二段最多 999（ZomboidFileSystem.getGameVersionIntFromName，
+-- 42.22.2 反編譯 :569-579）；不是數字的段當 0
 local function versionKey(name)
-    local a, b = name:match("^(%d+)%.?(%d*)$")
-    return a and tonumber(a) * 1000 + (tonumber(b) or 0)
+    local function int(s) return s:match("^%d+$") and tonumber(s) or 0 end
+    if not name:find(".", 1, true) then return int(name) * 1000 end
+    local a, b = name:match("^([^.]*)%.([^.]*)")
+    return int(a) * 1000 + math.min(int(b), 999)
 end
 
--- 42.22 載入的版本目錄：不高於遊戲版本的最大一個
+-- 42.22 載入的版本目錄：MOD 目錄下換算後落在 42.0～遊戲版本的最大一個，同分取後列的（getModVersionDirName :463-479）
 local function versionDir(root)
-    local best, bestKey
-    local listing = io.popen('dir /b /ad "' .. root:gsub("/", "\\") .. '" 2>nul')
+    local best, bestKey = "42.0", 42000
+    local listing = io.popen('dir /b "' .. root:gsub("/", "\\") .. '" 2>nul')
     for name in listing:lines() do
         local key = versionKey(name)
-        if key and key <= GAME_VERSION and (not bestKey or key > bestKey) then best, bestKey = name, key end
+        if key >= bestKey and key <= GAME_VERSION then best, bestKey = name, key end
     end
     listing:close()
     return best
 end
 
--- 正式服清單（scripts/ki5trim/prodmods.txt 的 W 行）裡，42.22 載入的 Lua（版本目錄與 common）有呼叫
--- DAMN.Parts:setContainerAmount( 的 MOD；damnlib 自己的 CTIS 不算。結果應該正好是 CARS 這幾款。
--- shortcut: 版本目錄只從有 Lua 的目錄裡挑，最高版本目錄沒有 Lua 時會改看較舊的（只會多報、不會漏報），多報時再改成列目錄
-local function tireFixMods()
-    local found = {}
-    for line in io.lines("scripts/ki5trim/prodmods.txt") do
-        local wid = line:match("^W%s+(%d+)")
-        if wid then
-            local byMod = {}
-            local listing = io.popen('dir /b /s "' .. (WS .. wid .. "/mods/"):gsub("/", "\\") .. '*.lua" 2>nul')
-            for path in listing:lines() do
-                local mod, dir = path:match("\\mods\\([^\\]+)\\([^\\]+)\\media\\lua\\")
-                if mod and mod ~= "damnlib" then
-                    byMod[mod] = byMod[mod] or {}
-                    byMod[mod][dir] = byMod[mod][dir] or {}
-                    table.insert(byMod[mod][dir], path)
+-- 一個目錄底下（含子目錄）所有 .lua：{ 相對路徑（/ 分隔）= 完整路徑 }；目錄不存在回空表
+local function luaFiles(dir)
+    local win = dir:gsub("/", "\\")
+    local out = {}
+    local listing = io.popen('dir /b /s "' .. win .. '*.lua" 2>nul')
+    for path in listing:lines() do
+        if path:sub(1, #win):lower() ~= win:lower() then error("dir 輸出不在 " .. win .. " 底下：" .. path) end
+        out[(path:sub(#win + 1):gsub("\\", "/"))] = path
+    end
+    listing:close()
+    return out
+end
+
+-- MOD 的 id：依序看版本目錄、common、MOD 根目錄的 mod.info
+local function modId(root, version)
+    for _, path in ipairs({ root .. version .. "/mod.info", root .. "common/mod.info", root .. "mod.info" }) do
+        local fh = io.open(path, "r")
+        if fh then
+            for line in fh:lines() do
+                local id = line:match("^%s*id%s*=%s*(.-)%s*$")
+                if id then
+                    fh:close()
+                    return id
                 end
             end
-            listing:close()
-            for mod, dirs in pairs(byMod) do
-                local best, bestKey
-                for dir in pairs(dirs) do
-                    local key = versionKey(dir)
-                    if key and key <= GAME_VERSION and (not bestKey or key > bestKey) then best, bestKey = dir, key end
-                end
-                for _, dir in ipairs({ best or "common", "common" }) do
-                    for _, path in ipairs(dirs[dir] or {}) do
+            fh:close()
+        end
+    end
+end
+
+-- 去掉 Lua 註解（長註解與單行註解）：註解裡留著的舊呼叫不算
+local function stripComments(code)
+    code = code:gsub("%-%-%[(=*)%[.-%]%1%]", "")
+    return (code:gsub("%-%-[^\n]*", ""))
+end
+local TIRE_FIX_CALL = "[:.]%s*setContainerAmount%s*%(" -- DAMN.Parts:setContainerAmount(；中間有空白、換行或改用別名也算
+
+-- 正式服啟用的 MOD（scripts/ki5trim/prodmods.txt 的 M 行，到 W 行的 Workshop 項目裡照 mod.info 的 id 找）在 42.22 載入的
+-- Lua 裡呼叫 setContainerAmount 的檔：{ ["<mod id> <相對 media/lua 的路徑>"] = true }。damnlib 自己的 CTIS 不算。
+-- 版本目錄與 common 有同一相對路徑時只看版本目錄那份（遊戲只載入一份）。
+-- Workshop 項目沒有 MOD 資料夾、或啟用的 MOD 找不到就 error：沒讀到不能當成沒有補胎碼。
+local function tireFixFiles()
+    local enabled, wids = {}, {}
+    for line in io.lines("scripts/ki5trim/prodmods.txt") do
+        local kind, value = line:match("^([MW])%s+(%S+)")
+        if kind == "M" then enabled[value] = true elseif kind == "W" then wids[#wids + 1] = value end
+    end
+    local seen, found = {}, {}
+    for _, wid in ipairs(wids) do
+        local mods = WS .. wid .. "/mods/"
+        local folders = {}
+        local listing = io.popen('dir /b /ad "' .. mods:gsub("/", "\\") .. '" 2>nul')
+        for name in listing:lines() do folders[#folders + 1] = name end
+        listing:close()
+        if #folders == 0 then error("Workshop 項目沒有 MOD 資料夾（沒下載？）：" .. mods) end
+        for _, folder in ipairs(folders) do
+            local root = mods .. folder .. "/"
+            local version = versionDir(root)
+            local id = modId(root, version)
+            if id and enabled[id] and not seen[id] then -- 同一個 id 出現在幾個項目時取清單先出現的（同 pzscripts.index_workshop）
+                seen[id] = true
+                if id ~= "damnlib" then
+                    local files = luaFiles(root .. "common/media/lua/")
+                    for rel, path in pairs(luaFiles(root .. version .. "/media/lua/")) do files[rel] = path end
+                    for rel, path in pairs(files) do
                         local fh = assert(io.open(path, "r"))
-                        if fh:read("a"):find("DAMN.Parts:setContainerAmount(", 1, true) then found[mod] = true end
+                        if stripComments(fh:read("a")):find(TIRE_FIX_CALL) then found[id .. " " .. rel] = true end
                         fh:close()
                     end
                 end
             end
         end
     end
+    local missing = {}
+    for id in pairs(enabled) do if not seen[id] then missing[#missing + 1] = id end end
+    table.sort(missing)
+    if #missing > 0 then error("prodmods.txt 啟用、但 Workshop 副本裡找不到的 MOD：" .. table.concat(missing, ", ")) end
     return found
 end
 
@@ -322,12 +367,16 @@ local function suite()
     check("前提：補丁的裝甲車種清單等於各車 DAMN.Armor:add 登記的全部車種", sameSet(registered, MSP_DamnTirePressure.ARMOR))
     local allFix = true
     for script in pairs(registered) do
-        local before = sentCount()
-        local v = newVehicle(script, { tires = { TireRearRight = 0 } })
-        DAMN.Armor.byVehicleScript[script](newPlayer(), v)
-        allFix = allFix and sentCount() == before + 1 and sent[#sent].args.part == "TireRearRight" and sent[#sent].args.amount == 35
+        for _, level in ipairs({ 0, 0.5, 1 }) do
+            local before = sentCount()
+            local v = newVehicle(script, { tires = { TireRearRight = level } })
+            DAMN.Armor.byVehicleScript[script](newPlayer(), v)
+            local want = level < 1 and 1 or 0
+            allFix = allFix and sentCount() == before + want
+                and (want == 0 or (sent[#sent].args.part == "TireRearRight" and sent[#sent].args.amount == 35))
+        end
     end
-    check("前提：每個登記車種的裝甲程式都會對低於 1 的輪胎送「補到 35」", allFix)
+    check("前提：每個登記車種的裝甲程式都對低於 1 的輪胎（0、0.5）送「補到 35」，胎壓 1 不送", allFix)
 
     -- 2. CTIS（M998：RFS＋CTIS、引擎發動、左前胎 10）
     local function ctisLow() return ctisVehicle({ TireFrontLeft = 10 }) end
@@ -448,9 +497,21 @@ local function suite()
 end
 
 rawPrint("== damnlib 胎壓補丁")
-local carMods = {}
-for _, car in ipairs(CARS) do carMods[car.mod] = true end
-check("前提：正式服清單裡會送 temp tire fix 的 MOD 正好是 CARS 這幾款", sameSet(tireFixMods(), carMods))
+check("全掃：版本目錄名稱照遊戲只看前兩段", versionKey("42.22.2") == 42022 and versionKey("42") == 42000
+    and versionKey("42.1000") == 42999 and versionKey("common") == 0)
+check("全掃：呼叫中間有空白或換行也算、註解裡的不算",
+    stripComments("DAMN.Parts :setContainerAmount\n(part, 35)"):find(TIRE_FIX_CALL) ~= nil
+    and stripComments("-- DAMN.Parts:setContainerAmount(part, 35)\n--[==[ x:setContainerAmount(p) ]==]"):find(TIRE_FIX_CALL) == nil)
+-- FAIL 時看下面印的「多出／缺少」是哪個 MOD 的哪個檔，先讀那個檔：是不是自動補胎、登記哪些車種、看哪幾個輪胎、門檻與目標胎壓。
+-- 確認是 KI5 車的 temp tire fix（低於 1 補到 35）才把車種補進 MSP_DamnTirePressure 的 ARMOR 與這裡的 CARS，
+-- 那個上游在 upstream.json 的 patches 也加上 MSP_DamnTirePressure（照 3413704851 的 recheck）；門檻或目標值不同要先改補丁的條件；
+-- 不是補胎（例如同名的別的函式）就收窄 TIRE_FIX_CALL。
+local expected = {}
+for _, car in ipairs(CARS) do expected[car.mod .. " " .. car.file] = true end
+local found = tireFixFiles()
+check("前提：正式服啟用的 MOD 裡呼叫 setContainerAmount 的檔正好是 CARS 各車的裝甲檔", sameSet(found, expected))
+for key in pairs(found) do if not expected[key] then rawPrint("    多出：" .. key) end end
+for key in pairs(expected) do if not found[key] then rawPrint("    缺少：" .. key) end end
 suite()
 
 if arg and arg[1] == "--mutants" then
@@ -477,6 +538,11 @@ if arg and arg[1] == "--mutants" then
         { name = "裝甲車種漏一台（F-Series）", from = '"93fordF450SCwrecker",', to = "" },
     }
     rawPrint("== 突變（每個都應至少讓一項 FAIL）")
+    local patchSource = readFile(PATCH)
+    for _, m in ipairs(mutants) do -- 錨點找不到時 loadPatch 會丟錯，被當成 KILLED；先確認每個都剛好出現一次
+        local s, e = patchSource:find(m.from, 1, true)
+        if not s or patchSource:find(m.from, e + 1, true) then error("突變片段要在補丁裡剛好出現一次：" .. m.name) end
+    end
     local survived = 0
     for _, m in ipairs(mutants) do
         local keepPass, keepFail = pass, fail
