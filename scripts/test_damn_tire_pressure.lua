@@ -308,7 +308,10 @@ local function listDirs(mode, dirs)
             errors[#errors + 1] = line
         end
     end
-    if not listing:close() or #errors > 0 then error("列目錄失敗：\n" .. table.concat(errors, "\n"), 0) end
+    local ok = listing:close()
+    os.remove(TMP .. ".py")
+    os.remove(TMP .. ".txt")
+    if not ok or #errors > 0 then error("列目錄失敗：\n" .. table.concat(errors, "\n"), 0) end
     return out
 end
 
