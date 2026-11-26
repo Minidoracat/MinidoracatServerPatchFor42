@@ -238,104 +238,208 @@ local function sameSet(a, b)
     return true
 end
 
--- 跟遊戲一樣把版本目錄名稱換成數字：用 . 切開、只看前兩段，第二段最多 999（ZomboidFileSystem.getGameVersionIntFromName，
--- 42.22.2 反編譯 :569-579）；不是數字的段當 0
+-- 跟遊戲一樣把版本目錄名稱換成數字（ZomboidFileSystem.getGameVersionIntFromName，42.22.2 反編譯 :569-579）：用 . 切開、
+-- 只看前兩段，第二段最多 999；每段照 PZMath.tryParseInt（:226-235）：去掉前後空白、可帶正負號，不是數字或超出 32 位元當 0
 local function versionKey(name)
-    local function int(s) return s:match("^%d+$") and tonumber(s) or 0 end
+    local function int(s)
+        local v = tonumber(s:match("^%s*([+-]?%d+)%s*$") or "")
+        return (v and v >= -2147483648 and v <= 2147483647) and v or 0
+    end
     if not name:find(".", 1, true) then return int(name) * 1000 end
     local a, b = name:match("^([^.]*)%.([^.]*)")
     return int(a) * 1000 + math.min(int(b), 999)
 end
 
--- 42.22 載入的版本目錄：MOD 目錄下換算後落在 42.0～遊戲版本的最大一個，同分取後列的（getModVersionDirName :463-479）
-local function versionDir(root)
+-- 42.22 選的版本目錄：MOD 目錄下的名稱（檔案也算）照列出的順序看，換算後落在 42.0～遊戲版本、不小於目前最佳的就換成它
+-- （getModVersionDirName :463-479，所以同分取後列的）
+local function pickVersion(names)
     local best, bestKey = "42.0", 42000
-    local listing = io.popen('dir /b "' .. root:gsub("/", "\\") .. '" 2>nul')
-    for name in listing:lines() do
+    for _, name in ipairs(names) do
         local key = versionKey(name)
         if key >= bestKey and key <= GAME_VERSION then best, bestKey = name, key end
     end
-    listing:close()
     return best
 end
 
--- 一個目錄底下（含子目錄）所有 .lua：{ 相對路徑（/ 分隔）= 完整路徑 }；目錄不存在回空表
-local function luaFiles(dir)
-    local win = dir:gsub("/", "\\")
-    local out = {}
-    local listing = io.popen('dir /b /s "' .. win .. '*.lua" 2>nul')
-    for path in listing:lines() do
-        if path:sub(1, #win):lower() ~= win:lower() then error("dir 輸出不在 " .. win .. " 底下：" .. path) end
-        out[(path:sub(#win + 1):gsub("\\", "/"))] = path
+-- 列目錄交給 Python，讀不到的目錄就報錯：dir /s 碰到沒權限的子目錄會安靜跳過、結束碼還是 0（2026-11-27 實測），
+-- 沒讀到不能當成沒有補胎碼。mode：dirs＝子目錄名稱、names＝所有名稱、lua＝底下（含子目錄）所有 .lua 的相對路徑（/ 分隔）。
+-- 名稱照作業系統列出的順序（遊戲的 File.list 也是）。回傳 { [目錄] = { 名稱… } }；目錄不存在就沒有那一鍵。
+local LISTER = [[
+import os, sys
+sys.stdout.reconfigure(encoding="utf-8")
+def fail(e):
+    raise e
+mode = sys.argv[1]
+with open(sys.argv[2], encoding="utf-8") as f:
+    dirs = f.read().splitlines()
+for i, d in enumerate(dirs):
+    try:
+        os.stat(d)
+    except (FileNotFoundError, NotADirectoryError):
+        continue
+    print(f"{i}\t")
+    if mode == "lua":
+        for top, _, files in os.walk(d, onerror=fail, followlinks=True):
+            for name in files:
+                if name.lower().endswith(".lua"):
+                    print(f"{i}\t" + os.path.relpath(os.path.join(top, name), d).replace(os.sep, "/"))
+    else:
+        for e in os.scandir(d):
+            if mode == "names" or e.is_dir():
+                print(f"{i}\t{e.name}")
+]]
+local TMP = os.getenv("TEMP") .. "\\msp_tire_scan"
+local function listDirs(mode, dirs)
+    local fh = assert(io.open(TMP .. ".py", "wb"))
+    fh:write(LISTER)
+    fh:close()
+    fh = assert(io.open(TMP .. ".txt", "wb"))
+    fh:write(table.concat(dirs, "\n"))
+    fh:close()
+    local listing = io.popen('python "' .. TMP .. '.py" ' .. mode .. ' "' .. TMP .. '.txt" 2>&1')
+    local out, errors = {}, {}
+    for line in listing:lines() do
+        local i, name = line:match("^(%d+)\t(.*)$")
+        if i then
+            local dir = dirs[tonumber(i) + 1]
+            out[dir] = out[dir] or {}
+            if name ~= "" then out[dir][#out[dir] + 1] = name end
+        else
+            errors[#errors + 1] = line
+        end
     end
-    listing:close()
+    if not listing:close() or #errors > 0 then error("列目錄失敗：\n" .. table.concat(errors, "\n"), 0) end
     return out
 end
 
--- MOD 的 id：依序看版本目錄、common、MOD 根目錄的 mod.info
-local function modId(root, version)
-    for _, path in ipairs({ root .. version .. "/mod.info", root .. "common/mod.info", root .. "mod.info" }) do
-        local fh = io.open(path, "r")
-        if fh then
-            for line in fh:lines() do
-                local id = line:match("^%s*id%s*=%s*(.-)%s*$")
-                if id then
-                    fh:close()
-                    return id
-                end
-            end
-            fh:close()
-        end
-    end
+local VERSION_DIRS = {}
+local function versionDir(root)
+    VERSION_DIRS[root] = VERSION_DIRS[root] or pickVersion(listDirs("names", { root })[root] or {})
+    return VERSION_DIRS[root]
 end
 
--- 去掉 Lua 註解（長註解與單行註解）：註解裡留著的舊呼叫不算
-local function stripComments(code)
-    code = code:gsub("%-%-%[(=*)%[.-%]%1%]", "")
-    return (code:gsub("%-%-[^\n]*", ""))
+-- mod.info 的 id，照 ChooseGameInfo.readModInfo（:208-240）逐行：含 name=、poster=、description=、require=、incompatible=、
+-- loadModAfter=、loadModBefore= 的行先被那些分支吃掉；以 id= 開頭的行拿掉所有 id=、去掉前後空白，非空就採用（後面的蓋前面）。
+-- 檔案不存在回 nil，沒有 id 回 false，存在但打不開就 error
+local OTHER_KEYS = { "name=", "poster=", "description=", "require=", "incompatible=", "loadModAfter=", "loadModBefore=" }
+local function modInfoId(path)
+    local fh, err, code = io.open(path, "r")
+    if not fh then
+        if code == 2 then return nil end
+        error("打不開 " .. path .. "：" .. tostring(err))
+    end
+    local id = false
+    for line in fh:lines() do
+        local other = false
+        for _, key in ipairs(OTHER_KEYS) do other = other or line:find(key, 1, true) ~= nil end
+        if not other and line:sub(1, 3) == "id=" then
+            local value = line:gsub("id=", ""):match("^%s*(.-)%s*$")
+            if value ~= "" then id = value end
+        end
+    end
+    fh:close()
+    return id
+end
+
+-- 只留 Lua 程式碼：註解換成空白、字串換成 ""（註解或字串裡像呼叫的文字不算，字串裡的 -- 也不會吃掉後面的程式）
+local function luaCode(src)
+    local out, i, n = {}, 1, #src
+    while i <= n do
+        local c = src:sub(i, i)
+        local eq = src:match("^%[(=*)%[", c == "-" and i + 2 or i)
+        if c == "-" and src:sub(i + 1, i + 1) == "-" then
+            if eq then
+                local _, e = src:find("]" .. eq .. "]", i + 4 + #eq, true)
+                i = (e or n) + 1
+            else
+                i = src:find("\n", i + 2, true) or n + 1
+            end
+            out[#out + 1] = " "
+        elseif c == "[" and eq then
+            local _, e = src:find("]" .. eq .. "]", i + 2 + #eq, true)
+            i = (e or n) + 1
+            out[#out + 1] = '""'
+        elseif c == '"' or c == "'" then
+            local j = i + 1
+            while j <= n do
+                local d = src:sub(j, j)
+                if d == "\\" then j = j + 2
+                elseif d == c or d == "\n" then break
+                else j = j + 1 end
+            end
+            i = j + 1
+            out[#out + 1] = '""'
+        else
+            local e = src:find("[-[\"']", i + 1) or n + 1
+            out[#out + 1] = src:sub(i, e - 1)
+            i = e
+        end
+    end
+    return table.concat(out)
 end
 local TIRE_FIX_CALL = "[:.]%s*setContainerAmount%s*%(" -- DAMN.Parts:setContainerAmount(；中間有空白、換行或改用別名也算
 
--- 正式服啟用的 MOD（scripts/ki5trim/prodmods.txt 的 M 行，到 W 行的 Workshop 項目裡照 mod.info 的 id 找）在 42.22 載入的
--- Lua 裡呼叫 setContainerAmount 的檔：{ ["<mod id> <相對 media/lua 的路徑>"] = true }。damnlib 自己的 CTIS 不算。
--- 版本目錄與 common 有同一相對路徑時只看版本目錄那份（遊戲只載入一份）。
--- Workshop 項目沒有 MOD 資料夾、或啟用的 MOD 找不到就 error：沒讀到不能當成沒有補胎碼。
-local function tireFixFiles()
-    local enabled, wids = {}, {}
-    for line in io.lines("scripts/ki5trim/prodmods.txt") do
-        local kind, value = line:match("^([MW])%s+(%S+)")
-        if kind == "M" then enabled[value] = true elseif kind == "W" then wids[#wids + 1] = value end
+-- 正式服（prodmods 的 M 行，順序＝Mods= 的載入順序；W 行＝要找的 Workshop 項目）在 42.22 會執行、而且呼叫
+-- setContainerAmount 的 Lua 檔：{ ["<mod id> <media/lua 之後的小寫路徑>"] = true }。damnlib 自己的 CTIS 不算。
+-- 照遊戲的檔案表（ZomboidFileSystem.loadMod :658-687、LuaManager.LoadDirBase :1136-1208）：只收 shared／client／server，
+-- 路徑不分大小寫，每個 MOD 先 common 再版本目錄、MOD 之間照載入順序，後面的蓋掉前面的，只看最後勝出的那份。
+-- 版本目錄或 common 有 mod.info 的資料夾才算 MOD（getAllModFoldersAux :483-492，不列 examplemod）；同一個 id 出現在
+-- 幾個項目時取清單先出現的（同 scripts/ki5trim/pzscripts.index_workshop）。
+-- Workshop 項目沒有 MOD 資料夾、啟用的 MOD 找不到、列不到目錄或打不開檔就 error：沒讀到不能當成沒有補胎碼。
+local AUTOLOAD = { "shared", "client", "server" }
+local function tireFixFiles(prodmods, ws)
+    local order, items = {}, {}
+    for line in io.lines(prodmods) do -- 讀法同 scripts/ki5trim/build.py 的 load_prod
+        local kind, value = line:sub(1, 2), line:sub(3):match("^%s*(.-)%s*$")
+        if kind == "M " then
+            order[#order + 1] = value
+        elseif kind == "W " then
+            if not value:match("^%d+$") then error("prodmods 的 W 行不是 Workshop ID：" .. line) end
+            items[#items + 1] = ws .. value .. "/mods"
+        end
     end
-    local seen, found = {}, {}
-    for _, wid in ipairs(wids) do
-        local mods = WS .. wid .. "/mods/"
-        local folders = {}
-        local listing = io.popen('dir /b /ad "' .. mods:gsub("/", "\\") .. '" 2>nul')
-        for name in listing:lines() do folders[#folders + 1] = name end
-        listing:close()
-        if #folders == 0 then error("Workshop 項目沒有 MOD 資料夾（沒下載？）：" .. mods) end
-        for _, folder in ipairs(folders) do
-            local root = mods .. folder .. "/"
-            local version = versionDir(root)
-            local id = modId(root, version)
-            if id and enabled[id] and not seen[id] then -- 同一個 id 出現在幾個項目時取清單先出現的（同 pzscripts.index_workshop）
-                seen[id] = true
-                if id ~= "damnlib" then
-                    local files = luaFiles(root .. "common/media/lua/")
-                    for rel, path in pairs(luaFiles(root .. version .. "/media/lua/")) do files[rel] = path end
-                    for rel, path in pairs(files) do
-                        local fh = assert(io.open(path, "r"))
-                        if stripComments(fh:read("a")):find(TIRE_FIX_CALL) then found[id .. " " .. rel] = true end
-                        fh:close()
-                    end
-                end
+    local itemList, roots = listDirs("dirs", items), {}
+    for _, item in ipairs(items) do
+        local folders = itemList[item] or {}
+        if #folders == 0 then error("Workshop 項目沒有 MOD 資料夾（沒下載？）：" .. item) end
+        for _, name in ipairs(folders) do
+            if name:lower() ~= "examplemod" then roots[#roots + 1] = item .. "/" .. name .. "/" end
+        end
+    end
+    local rootList, byId = listDirs("names", roots), {}
+    for _, root in ipairs(roots) do
+        local version = pickVersion(rootList[root] or {})
+        local id = modInfoId(root .. version .. "/mod.info")
+        if id == nil then id = modInfoId(root .. "common/mod.info") end
+        if id and not byId[id] then byId[id] = { root = root, version = version } end
+    end
+    local dirs, owner, missing = {}, {}, {}
+    for _, id in ipairs(order) do
+        local mod = byId[id]
+        if not mod then missing[#missing + 1] = id end
+        for _, base in ipairs(mod and { "common", mod.version } or {}) do
+            for _, sub in ipairs(AUTOLOAD) do
+                local dir = mod.root .. base .. "/media/lua/" .. sub .. "/"
+                dirs[#dirs + 1] = dir
+                owner[dir] = { id = id, sub = sub }
             end
         end
     end
-    local missing = {}
-    for id in pairs(enabled) do if not seen[id] then missing[#missing + 1] = id end end
-    table.sort(missing)
-    if #missing > 0 then error("prodmods.txt 啟用、但 Workshop 副本裡找不到的 MOD：" .. table.concat(missing, ", ")) end
+    if #missing > 0 then error("prodmods 啟用、但 Workshop 副本裡找不到的 MOD：" .. table.concat(missing, ", ")) end
+    local listed, active = listDirs("lua", dirs), {}
+    for _, dir in ipairs(dirs) do
+        for _, rel in ipairs(listed[dir] or {}) do
+            active[(owner[dir].sub .. "/" .. rel):lower()] = { id = owner[dir].id, path = dir .. rel }
+        end
+    end
+    local found = {}
+    for rel, file in pairs(active) do
+        if file.id ~= "damnlib" then
+            local fh = assert(io.open(file.path, "rb"))
+            if luaCode(fh:read("a")):find(TIRE_FIX_CALL) then found[file.id .. " " .. rel] = true end
+            fh:close()
+        end
+    end
     return found
 end
 
@@ -497,19 +601,67 @@ local function suite()
 end
 
 rawPrint("== damnlib 胎壓補丁")
-check("全掃：版本目錄名稱照遊戲只看前兩段", versionKey("42.22.2") == 42022 and versionKey("42") == 42000
-    and versionKey("42.1000") == 42999 and versionKey("common") == 0)
-check("全掃：呼叫中間有空白或換行也算、註解裡的不算",
-    stripComments("DAMN.Parts :setContainerAmount\n(part, 35)"):find(TIRE_FIX_CALL) ~= nil
-    and stripComments("-- DAMN.Parts:setContainerAmount(part, 35)\n--[==[ x:setContainerAmount(p) ]==]"):find(TIRE_FIX_CALL) == nil)
+check("全掃：版本目錄名稱照遊戲換算", versionKey("42.22.2") == 42022 and versionKey("42") == 42000
+    and versionKey("42.1000") == 42999 and versionKey("common") == 0 and versionKey("42.-1.1") == 41999
+    and versionKey(" 42 . 5") == 42005 and versionKey("42.99999999999") == 42000)
+check("全掃：只認程式碼裡的呼叫（中間有空白、換行也算；註解、字串裡的不算）",
+    luaCode("DAMN.Parts :setContainerAmount\n(part, 35)"):find(TIRE_FIX_CALL) ~= nil
+    and luaCode("local tag = '--'; DAMN.Parts:setContainerAmount(part, 35)"):find(TIRE_FIX_CALL) ~= nil
+    and luaCode('local s = "a\\"--"; p:setContainerAmount(x)'):find(TIRE_FIX_CALL) ~= nil
+    and luaCode("-- DAMN.Parts:setContainerAmount(part, 35)\n--[==[ x:setContainerAmount(p) ]==]"):find(TIRE_FIX_CALL) == nil
+    and luaCode("local help = 'p:setContainerAmount(part, 35)'"):find(TIRE_FIX_CALL) == nil
+    and luaCode("local s = [=[x:setContainerAmount(]=]"):find(TIRE_FIX_CALL) == nil)
+
+-- 全掃的回歸案例：假的 Workshop 目錄，只有 Fleet Pack 的 server/Hit.lua 該報；其他每個檔各對一條遊戲規則
+local FIX = os.getenv("TEMP") .. "\\msp_tire_fixture"
+local CALL = "DAMN.Parts:setContainerAmount(part, 35)\n"
+os.execute('rmdir /s /q "' .. FIX .. '" 2>nul')
+for _, f in ipairs({
+    { "prodmods.txt", "M Fleet Pack\nM Later\nW 101\nW 102\nW 103\n" },
+    { "ws/101/mods/old/mod.info", "id=Fleet Pack\n" }, -- 只有根目錄的 mod.info：B42 不認，不能先占走這個 id
+    { "ws/101/mods/old/media/lua/client/old.lua", CALL },
+    { "ws/102/mods/new/42/mod.info", "name=Fleet Pack\nid= Fleet Pack \n" }, -- id 中間有空白
+    { "ws/102/mods/new/42/media/lua/server/Hit.lua", "local tag = '--'; " .. CALL }, -- 唯一該報的
+    { "ws/102/mods/new/42/media/lua/shared/help.lua", "local help = 'p:setContainerAmount(part, 35)'\n" },
+    { "ws/102/mods/new/common/media/lua/client/Fix.lua", CALL }, -- 被版本目錄的 fix.lua 蓋掉（路徑不分大小寫）
+    { "ws/102/mods/new/42/media/lua/client/fix.lua", "return\n" },
+    { "ws/102/mods/new/42/media/lua/client/armor.lua", CALL }, -- 被後載入的 Later 的 Armor.lua 蓋掉
+    { "ws/102/mods/new/42/media/lua/examples/demo.lua", CALL }, -- 不在自動載入的目錄
+    { "ws/102/mods/new/42.-1.1/media/lua/client/neg.lua", CALL }, -- 42.-1.1 算 41999，不選
+    { "ws/103/mods/examplemod/42/mod.info", "id=Later\n" }, -- 遊戲不列 examplemod
+    { "ws/103/mods/examplemod/42/media/lua/client/ghost.lua", CALL },
+    { "ws/103/mods/later/common/mod.info", "id=Later\n" },
+    { "ws/103/mods/later/common/media/lua/client/Armor.lua", "return\n" },
+    { "deny/a.lua", "" },
+    { "deny/locked/b.lua", CALL },
+}) do
+    local path = FIX .. "\\" .. f[1]:gsub("/", "\\")
+    os.execute('mkdir "' .. path:match("^(.*)\\") .. '" 2>nul')
+    local fh = assert(io.open(path, "wb"))
+    fh:write(f[2])
+    fh:close()
+end
+local okFix, fixFound = pcall(tireFixFiles, FIX .. "\\prodmods.txt", FIX:gsub("\\", "/") .. "/ws/")
+check("全掃：只報遊戲會執行的那份（版本目錄、mod.info 位置、examplemod、覆蓋、自動載入目錄、id 有空白）",
+    okFix and sameSet(fixFound, { ["Fleet Pack server/hit.lua"] = true }))
+if not okFix then rawPrint("    錯誤：" .. tostring(fixFound)) else for key in pairs(fixFound) do rawPrint("    找到：" .. key) end end
+local denied = FIX .. "\\deny"
+os.execute('icacls "' .. denied .. '\\locked" /deny "%USERNAME%:(RD)" >nul')
+local okDenied = pcall(listDirs, "lua", { denied })
+os.execute('icacls "' .. denied .. '\\locked" /remove:d "%USERNAME%" >nul')
+local present = listDirs("lua", { denied, FIX .. "\\nope" })
+check("全掃：列不到的子目錄要報錯；不存在的目錄當成沒有檔", not okDenied and present[FIX .. "\\nope"] == nil
+    and #present[denied] == 2)
+os.execute('rmdir /s /q "' .. FIX .. '"')
+
 -- FAIL 時看下面印的「多出／缺少」是哪個 MOD 的哪個檔，先讀那個檔：是不是自動補胎、登記哪些車種、看哪幾個輪胎、門檻與目標胎壓。
 -- 確認是 KI5 車的 temp tire fix（低於 1 補到 35）才把車種補進 MSP_DamnTirePressure 的 ARMOR 與這裡的 CARS，
 -- 那個上游在 upstream.json 的 patches 也加上 MSP_DamnTirePressure（照 3413704851 的 recheck）；門檻或目標值不同要先改補丁的條件；
 -- 不是補胎（例如同名的別的函式）就收窄 TIRE_FIX_CALL。
 local expected = {}
-for _, car in ipairs(CARS) do expected[car.mod .. " " .. car.file] = true end
-local found = tireFixFiles()
-check("前提：正式服啟用的 MOD 裡呼叫 setContainerAmount 的檔正好是 CARS 各車的裝甲檔", sameSet(found, expected))
+for _, car in ipairs(CARS) do expected[car.mod .. " " .. car.file:lower()] = true end
+local found = tireFixFiles("scripts/ki5trim/prodmods.txt", WS)
+check("前提：正式服啟用的 MOD 裡會執行、呼叫 setContainerAmount 的檔正好是 CARS 各車的裝甲檔", sameSet(found, expected))
 for key in pairs(found) do if not expected[key] then rawPrint("    多出：" .. key) end end
 for key in pairs(expected) do if not found[key] then rawPrint("    缺少：" .. key) end end
 suite()
