@@ -1,7 +1,7 @@
 -- 離線測試：damnlib 胎壓補丁（MSP_DamnTirePressure）。載入「未修改的」上游（本機 Steam 訂閱副本）與本機遊戲的原版處理器：
 --   damnlib 42.20      shared/DAMN_Shared.lua、DAMN_Helpers.lua、DAMN_Armor_Shared.lua、DAMN_Parts.lua，
 --                      client/DAMN_Armor_Client.lua、DAMN_Client.lua（CTIS 補胎、OnEnterVehicle／OnPlayerUpdate）
---   85chevyCaprice 42.13、89defender 42.20、69charger 42.20 的 client/*_armor.lua（temp tire fix）
+--   85chevyCaprice 42.13、89defender 42.20、69charger 42.20、93fordF350 42.20 的 client/*_armor.lua（temp tire fix）
 --   原版 media/lua/server/Vehicles/VehicleCommands.lua（42.22.2：setContainerContentAmount 要 UseMechanicsCheat）
 -- 同一個 VM 同時當客戶端與伺服器：上游的 sendClientCommand 把 args 的副本交給伺服器端 OnClientCommand（原版處理器、補丁）。
 -- 車與零件只有一份，省掉同步延遲：客戶端下一次 OnPlayerUpdate 看到的就是伺服器上的值。
@@ -23,6 +23,8 @@ local CARS = {
         sample = "Base.89defenderWolf" },
     { mod = "69charger", root = WS .. "3631989559/mods/69charger/", version = "42.20", file = "client/69charger_armor.lua",
         sample = "Base.69chargerRT" },
+    { mod = "93fordF350", root = WS .. "3073430075/mods/93fordF350/", version = "42.20", file = "client/93fordF350_armor.lua",
+        sample = "Base.93fordF450dump" },
 }
 local DAMN_FILES = { "shared/DAMN_Shared.lua", "shared/DAMN_Helpers.lua", "shared/DAMN_Armor_Shared.lua", "shared/DAMN_Parts.lua",
     "client/DAMN_Armor_Client.lua", "client/DAMN_Client.lua" }
@@ -157,6 +159,7 @@ local function newVehicle(script, opts)
         local s = self.script
         return { getFullName = function() return s end, getName = function() return (s:gsub("^[^.]*%.", "")) end }
     end
+    function v:getScriptName() return self.script end
     function v:getPartById(id)
         if self.parts[id] then return self.parts[id] end
         if SYSTEMS[id] then return nil end
@@ -195,10 +198,11 @@ local function tick(p, n)
     end
 end
 
-local ALL_MODS = { damnlib = true, ["85chevyCaprice"] = true, ["89defender"] = true, ["69charger"] = true, MinidoracatServerPatchFor42 = true }
+local ALL_MODS = { damnlib = true, MinidoracatServerPatchFor42 = true }
+for _, car in ipairs(CARS) do ALL_MODS[car.mod] = true end
 local function reset(opts)
     opts = opts or {}
-    for _, g in ipairs({ "DAMN", "KI5", "CAP85", "DEF89", "CHR69", "MSP_DamnTirePressure" }) do _G[g] = nil end
+    for _, g in ipairs({ "DAMN", "KI5", "CAP85", "DEF89", "CHR69", "F3502", "MSP_DamnTirePressure" }) do _G[g] = nil end
     newEvents()
     byId, sent, transmits, printed, time, nextId, currentPlayer = {}, {}, {}, {}, 1000000, 1, nil
     active = opts.mods or ALL_MODS
@@ -206,7 +210,7 @@ local function reset(opts)
     -- 伺服器：原版 server 檔先於各 MOD 的 server 檔（LuaManager.java:1151-1193）
     loadFile(VANILLA)
     if opts.patch ~= false then loadPatch() end
-    -- 客戶端：damnlib shared → client，再來三台車的 client 檔
+    -- 客戶端：damnlib shared → client，再來各車的 client 檔
     if opts.upstream ~= false then
         for _, rel in ipairs(DAMN_FILES) do loadFile(luaPath(DAMNLIB, rel)) end
         for _, car in ipairs(CARS) do loadFile(luaPath(car, car.file)) end
@@ -234,29 +238,74 @@ local function sameSet(a, b)
     return true
 end
 
+-- 版本目錄名稱 "42" 或 "42.x" 換成可比較的數字；不是版本目錄回 nil
+local function versionKey(name)
+    local a, b = name:match("^(%d+)%.?(%d*)$")
+    return a and tonumber(a) * 1000 + (tonumber(b) or 0)
+end
+
+-- 42.22 載入的版本目錄：不高於遊戲版本的最大一個
 local function versionDir(root)
     local best, bestKey
     local listing = io.popen('dir /b /ad "' .. root:gsub("/", "\\") .. '" 2>nul')
     for name in listing:lines() do
-        local a, b = name:match("^(%d+)%.(%d+)$")
-        local key = a and tonumber(a) * 1000 + tonumber(b)
+        local key = versionKey(name)
         if key and key <= GAME_VERSION and (not bestKey or key > bestKey) then best, bestKey = name, key end
     end
     listing:close()
     return best
 end
 
+-- 正式服清單（scripts/ki5trim/prodmods.txt 的 W 行）裡，42.22 載入的 Lua（版本目錄與 common）有呼叫
+-- DAMN.Parts:setContainerAmount( 的 MOD；damnlib 自己的 CTIS 不算。結果應該正好是 CARS 這幾款。
+-- shortcut: 版本目錄只從有 Lua 的目錄裡挑，最高版本目錄沒有 Lua 時會改看較舊的（只會多報、不會漏報），多報時再改成列目錄
+local function tireFixMods()
+    local found = {}
+    for line in io.lines("scripts/ki5trim/prodmods.txt") do
+        local wid = line:match("^W%s+(%d+)")
+        if wid then
+            local byMod = {}
+            local listing = io.popen('dir /b /s "' .. (WS .. wid .. "/mods/"):gsub("/", "\\") .. '*.lua" 2>nul')
+            for path in listing:lines() do
+                local mod, dir = path:match("\\mods\\([^\\]+)\\([^\\]+)\\media\\lua\\")
+                if mod and mod ~= "damnlib" then
+                    byMod[mod] = byMod[mod] or {}
+                    byMod[mod][dir] = byMod[mod][dir] or {}
+                    table.insert(byMod[mod][dir], path)
+                end
+            end
+            listing:close()
+            for mod, dirs in pairs(byMod) do
+                local best, bestKey
+                for dir in pairs(dirs) do
+                    local key = versionKey(dir)
+                    if key and key <= GAME_VERSION and (not bestKey or key > bestKey) then best, bestKey = dir, key end
+                end
+                for _, dir in ipairs({ best or "common", "common" }) do
+                    for _, path in ipairs(dirs[dir] or {}) do
+                        local fh = assert(io.open(path, "r"))
+                        if fh:read("a"):find("DAMN.Parts:setContainerAmount(", 1, true) then found[mod] = true end
+                        fh:close()
+                    end
+                end
+            end
+        end
+    end
+    return found
+end
+
 local function suite()
     -- 1. 前提：上游與原版的形狀
-    for _, mod in ipairs({ DAMNLIB, CARS[1], CARS[2], CARS[3] }) do
+    for _, mod in ipairs({ DAMNLIB, table.unpack(CARS) }) do
         check("前提：42.22 載入 " .. (mod.mod or "damnlib") .. " 的 " .. mod.version .. "/", versionDir(mod.root) == mod.version)
     end
     reset({ patch = false })
     check("前提：上游補胎的目標胎壓（tireCTISPressure）等於補丁的 PRESSURE", DAMN.Armor.tireCTISPressure == 35)
     local lists = 0
     local allSame = true
-    for _, path in ipairs({ luaPath(DAMNLIB, "client/DAMN_Armor_Client.lua"), luaPath(CARS[1], CARS[1].file),
-        luaPath(CARS[2], CARS[2].file), luaPath(CARS[3], CARS[3].file) }) do
+    local paths = { luaPath(DAMNLIB, "client/DAMN_Armor_Client.lua") }
+    for _, car in ipairs(CARS) do paths[#paths + 1] = luaPath(car, car.file) end
+    for _, path in ipairs(paths) do
         for body in readFile(path):gmatch("ipairs%s*%(%s*{(.-)}%s*%)") do
             if body:find('"TireFrontLeft"', 1, true) then
                 local ids = {}
@@ -266,11 +315,11 @@ local function suite()
             end
         end
     end
-    check("前提：上游五個輪胎迴圈（CTIS、三台車 temp tire fix、Wolf）都只看那四個輪胎", lists == 5 and allSame)
+    check("前提：上游的輪胎迴圈（CTIS、各車 temp tire fix、Wolf）都只看那四個輪胎", lists == #CARS + 2 and allSame)
     local registered = {}
     for script in pairs(DAMN.Armor.byVehicleScript) do registered[script] = true end
     reset()
-    check("前提：補丁的裝甲車種清單等於三台車 DAMN.Armor:add 登記的全部車種", sameSet(registered, MSP_DamnTirePressure.ARMOR))
+    check("前提：補丁的裝甲車種清單等於各車 DAMN.Armor:add 登記的全部車種", sameSet(registered, MSP_DamnTirePressure.ARMOR))
     local allFix = true
     for script in pairs(registered) do
         local before = sentCount()
@@ -306,7 +355,7 @@ local function suite()
     check("CTIS 補丁：容量 30 的輪胎補到 30；上游照舊每次重送，補丁只同步一次（管理員每次都同步）",
         amount(v) == 30 and sentCount() == 10 and #transmits == 1 and capAdminTx == 10)
 
-    -- 3. temp tire fix（三台車各一個車種、引擎熄火、右後胎 0）
+    -- 3. temp tire fix（各車一個車種、引擎熄火、右後胎 0）
     for _, car in ipairs(CARS) do
         local function flat(level) return function() return newVehicle(car.sample, { tires = { TireRearRight = level } }) end end
         v = drive({ patch = false, vehicle = flat(0), ticks = 5 })
@@ -399,6 +448,9 @@ local function suite()
 end
 
 rawPrint("== damnlib 胎壓補丁")
+local carMods = {}
+for _, car in ipairs(CARS) do carMods[car.mod] = true end
+check("前提：正式服清單裡會送 temp tire fix 的 MOD 正好是 CARS 這幾款", sameSet(tireFixMods(), carMods))
 suite()
 
 if arg and arg[1] == "--mutants" then
@@ -422,6 +474,7 @@ if arg and arg[1] == "--mutants" then
         { name = "不擋重複載入", from = "not isServer() or MSP_DamnTirePressure", to = "not isServer()" },
         { name = "客戶端也安裝", from = "not isServer() or MSP_DamnTirePressure", to = "MSP_DamnTirePressure" },
         { name = "裝甲車種漏一台", from = '"69chargerDemon",', to = "" },
+        { name = "裝甲車種漏一台（F-Series）", from = '"93fordF450SCwrecker",', to = "" },
     }
     rawPrint("== 突變（每個都應至少讓一項 FAIL）")
     local survived = 0
