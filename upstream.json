@@ -435,7 +435,7 @@
       "wid": "3196180339",
       "mod_id": "87chevySuburban",
       "name": "87 Chevrolet Suburban",
-      "acked_time_updated": 1788459086,
+      "acked_time_updated": 1795127742,
       "patches": [
         "client/Patches/MSP_KI5SkeletonTrim.lua",
         "client/Patches/MSP_KI5SkeletonTrimData.lua"

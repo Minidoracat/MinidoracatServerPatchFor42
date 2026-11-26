@@ -122,6 +122,7 @@ vehicles = {
     ["Base.86oshkoshUSMC"] = 1053570579,
     ["Base.87chevySuburban"] = 1560910988,
     ["Base.87chevySuburbanCUCV"] = 1936259725,
+    ["Base.87chevySuburbanDually"] = 426036549,
     ["Base.87chevySuburbanOP"] = 1560910988,
     ["Base.87toyotaMR2"] = 542308598,
     ["Base.87toyotaMR2c"] = 1427086150,
@@ -1151,36 +1152,36 @@ groups = {
       vehicles = { "Base.86oshkoshFRTR55", "Base.86oshkoshKYFD", "Base.86oshkoshUSMC" }, models = {
         { "Base.86oshkoshroofhatch", "vehicles/Vehicles_86oshkoshP19A_Body|p19a_door_rr", "MSP_KI5Trim/Vehicles_86oshkoshP19A_Body__86oshkoshroofhatch|p19a_door_rr", false },
     } },
-    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "23/08/2026 14:30:40.095",
-      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanOP" }, models = {
+    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "18/11/2026 19:39:46.687",
+      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanDually", "Base.87chevySuburbanOP" }, models = {
         { "Base.87chevySuburbanDoorfl", "vehicles/Vehicles_87chevySuburban_Body|87sub_door_fl", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorfl|87sub_door_fl", false },
         { "Base.87chevySuburbanWindowfl", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_fl", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorfl|87sub_window_fl", false },
         { "Base.87chevySuburbanWindowfla", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_flA", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorfl|87sub_window_flA", false },
     } },
-    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "23/08/2026 14:30:40.095",
-      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanOP" }, models = {
+    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "18/11/2026 19:39:46.687",
+      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanDually", "Base.87chevySuburbanOP" }, models = {
         { "Base.87chevySuburbanDoorfr", "vehicles/Vehicles_87chevySuburban_Body|87sub_door_fr", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorfr|87sub_door_fr", false },
         { "Base.87chevySuburbanWindowfr", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_fr", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorfr|87sub_window_fr", false },
         { "Base.87chevySuburbanWindowfra", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_frA", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorfr|87sub_window_frA", false },
     } },
-    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "23/08/2026 14:30:40.095",
-      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanOP" }, models = {
+    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "18/11/2026 19:39:46.687",
+      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanDually", "Base.87chevySuburbanOP" }, models = {
         { "Base.87chevySuburbanDoorrl", "vehicles/Vehicles_87chevySuburban_Body|87sub_door_rl", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorrl|87sub_door_rl", false },
         { "Base.87chevySuburbanWindowrl", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_rl", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorrl|87sub_window_rl", false },
         { "Base.87chevySuburbanWindowrla", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_rlA", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorrl|87sub_window_rlA", false },
     } },
-    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "23/08/2026 14:30:40.095",
-      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanOP" }, models = {
+    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "18/11/2026 19:39:46.687",
+      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanDually", "Base.87chevySuburbanOP" }, models = {
         { "Base.87chevySuburbanDoorrr", "vehicles/Vehicles_87chevySuburban_Body|87sub_door_rr", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorrr|87sub_door_rr", false },
         { "Base.87chevySuburbanWindowrr", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_rr", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorrr|87sub_window_rr", false },
         { "Base.87chevySuburbanWindowrra", "vehicles/Vehicles_87chevySuburban_Body|87sub_window_rrA", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanDoorrr|87sub_window_rrA", false },
     } },
-    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "23/08/2026 14:30:40.095",
-      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanOP" }, models = {
+    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "18/11/2026 19:39:46.687",
+      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanDually", "Base.87chevySuburbanOP" }, models = {
         { "Base.87chevySuburbanHood", "vehicles/Vehicles_87chevySuburban_Body|87sub_hood", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanHood|87sub_hood", false },
     } },
-    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "23/08/2026 14:30:40.095",
-      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanOP" }, models = {
+    { mod = "87chevySuburban", wid = "3196180339", src = "media/models_X/vehicles/Vehicles_87chevySuburban_Body.fbx", stamp = "18/11/2026 19:39:46.687",
+      vehicles = { "Base.87chevySuburban", "Base.87chevySuburbanCUCV", "Base.87chevySuburbanDually", "Base.87chevySuburbanOP" }, models = {
         { "Base.87chevySuburbanTrunkDoor", "vehicles/Vehicles_87chevySuburban_Body|87sub_tailgate", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanTrunkDoor|87sub_tailgate", false },
         { "Base.87chevySuburbanWindshieldRear", "vehicles/Vehicles_87chevySuburban_Body|87sub_windshield_rear_tailgate", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanTrunkDoor|87sub_windshield_rear_tailgate", false },
         { "Base.87chevySuburbanWindshieldReara", "vehicles/Vehicles_87chevySuburban_Body|87sub_windshield_rearA", "MSP_KI5Trim/Vehicles_87chevySuburban_Body__87chevySuburbanTrunkDoor|87sub_windshield_rearA", false },
