@@ -1,7 +1,7 @@
 -- 離線測試：LoadGridsquare 瘦身三補丁（Arcadia／damnlib／rSemiTruck）。載入「未修改的」上游檔（本機 Steam 訂閱副本），
 -- 以同一批 chunk 各跑一次「開關關閉＝上游原樣」與「開關開啟＝補丁」，逐項比對所有副作用，並證明非目標格子不進上游。
 --   lua scripts/test_loadgridsquare_slim.lua             行為等價、邊界、隨機差分
---   lua scripts/test_loadgridsquare_slim.lua --mutants   另對分派器／索引植入錯誤，確認隨機差分抓得到
+--   lua scripts/test_loadgridsquare_slim.lua --mutants   另對分派器／索引／上游檔核對植入錯誤，確認差分或回退比對抓得到
 --   lua scripts/test_loadgridsquare_slim.lua --bench     另跑離線每 chunk 成本比較（標準 Lua，非 Kahlua、非實機）
 -- 引擎模擬依 IsoChunk.doLoadGridsquare（IsoChunk.java:3695-3970）：z＝minLevel..maxLevel、x、y 走訪，只處理非 nil 且
 -- 有物件的格子，先 MapObjects.loadGridSquare（MapObjects.java:184-218，跳過地上物品）再依註冊順序觸發 LoadGridsquare
@@ -34,6 +34,42 @@ local pass, fail = 0, 0
 local rawPrint, printed = print, {}
 local function check(name, cond)
     if cond then pass = pass + 1; rawPrint("  PASS  " .. name) else fail = fail + 1; rawPrint("  FAIL  " .. name) end
+end
+
+-- BufferedReader.readLine 的切行（\n、\r\n、\r；最後一行沒有換行也算一行）：getModFileReader 回傳的就是它
+local function javaLines(text)
+    local lines, pos = {}, 1
+    while pos <= #text do
+        local s, e = text:find("\r\n?", pos)
+        local n = text:find("\n", pos, true)
+        if n and (not s or n < s) then s, e = n, n end
+        if not s then lines[#lines + 1] = text:sub(pos); break end
+        lines[#lines + 1] = text:sub(pos, s - 1)
+        pos = e + 1
+    end
+    return lines
+end
+
+-- damnlib 補丁核對的上游雜湊（與補丁同一算法）
+rawPrint("上游前提（upstream.json recheck）")
+local DAMN_LINES = javaLines(readFile(UP.damn))
+do
+    local h = 0
+    for _, line in ipairs(DAMN_LINES) do
+        for i = 1, #line do h = (h * 31 + line:byte(i)) % 2147483647 end
+        h = (h * 31 + 10) % 2147483647
+    end
+    local patchLines, patchHash = readFile(PATCH.damn):match("lines = (%d+), hash = (%d+)")
+    check(string.format("damnlib 補丁核對的 DAMN_Spawns.lua 和本機副本相同（本機 lines = %d, hash = %d）", #DAMN_LINES, h),
+        tonumber(patchLines) == #DAMN_LINES and tonumber(patchHash) == h)
+end
+
+-- getModFileReader（LuaManager.java:5970-6025）：damnFile 為 false＝讀不到（引擎回 nil）、字串＝換掉檔案內容；每次 boot 重設
+local damnFile
+function getModFileReader(modId, path)
+    if modId ~= "damnlib" or path ~= "media/lua/server/DAMN_Spawns.lua" or damnFile == false then return nil end
+    local all, i = damnFile and javaLines(damnFile) or DAMN_LINES, 0
+    return { readLine = function() i = i + 1; return all[i] end, close = function() end }
 end
 
 -- 突變：{ file = PATCH.x, from = 原文片段, to = 取代 }；只影響本檔載入補丁時讀到的原始碼
@@ -99,6 +135,7 @@ local function resetEnv(modList)
     effects, printed, modDataStore, spriteCallbacks = {}, {}, {}, {}
     counters = { vehicleContainer = 0, getObjects = 0 }
     rngState, rngBetweenState = 12345, 777
+    damnFile = nil
     activeMods = {}
     for _, id in ipairs(modList) do activeMods[id] = true; activeMods["\\" .. id] = true end
     Events = setmetatable({}, { __index = function(t, k) local e = newEvent(k); rawset(t, k, e); return e end })
@@ -649,9 +686,13 @@ local FALLBACKS = {
     { name = "rSemiTruck 座標表形狀不符", toggles = ON, beforePatches = breakSemiTable, mods = SEMI_MODS,
         expect = { ["upstream shape changed"] = 1 } },
     { name = "沙盒開關關閉", toggles = OFF, expect = { ["disabled by sandbox option"] = 2 } },
+    { name = "DAMN_Spawns.lua 與核對版本不同（行數相同）", toggles = ON, mods = { "damnlib" }, guard = true,
+        beforeBoot = function() damnFile = (readFile(UP.damn):gsub("byLocation", "byLocatioN", 1)) end,
+        expect = { ["differs from the reviewed version"] = 1 } },
+    { name = "DAMN_Spawns.lua 讀不到", toggles = ON, mods = { "damnlib" }, guard = true,
+        beforeBoot = function() damnFile = false end, expect = { ["differs from the reviewed version"] = 1 } },
 }
-for _, case in ipairs(FALLBACKS) do
-    local ok, detail = true, ""
+local function fallbackProblem(case)
     for seed = 1, 5 do
         local spec = worldSpec(seed)
         local mods = case.mods or { "damnlib", "rSemiTruck", "RavenCreekB42" }
@@ -668,9 +709,12 @@ for _, case in ipairs(FALLBACKS) do
             for _, line in ipairs(fallback.printed) do if line:find(text, 1, true) then seen = seen + 1 end end
             if seen ~= n or (case.toggles == ON and notInstalled ~= n) then problems[#problems + 1] = "log 行數不符：" .. text end
         end
-        if #problems > 0 then ok, detail = false, " seed " .. seed .. "：" .. table.concat(problems, "；"); break end
+        if #problems > 0 then return " seed " .. seed .. "：" .. table.concat(problems, "；") end
     end
-    check("回退＝上游原樣（上游呼叫、副作用、ModData、註冊、NOT installed 各一行）：" .. case.name .. detail, ok)
+end
+for _, case in ipairs(FALLBACKS) do
+    local problem = fallbackProblem(case)
+    check("回退＝上游原樣（上游呼叫、副作用、ModData、註冊、NOT installed 各一行）：" .. case.name .. (problem or ""), not problem)
 end
 
 -- 3c. 任何組合下，OnInitGlobalModData 之後 Events.LoadGridsquare.Add 都必須正是引擎原本的函式，
@@ -695,6 +739,7 @@ local ADD_CASES = {
     { "分派模組 require 失敗", DS, ON, { noDispatchModule = true }, NEITHER },
     { "rSemiTruck 座標表形狀不符", DS, ON, { beforePatches = breakSemiTable }, { damn = "chunk", semi = "square" } },
     { "上游沒有註冊（改了註冊方式）", DS, ON, { beforePatches = function() Events.OnInitGlobalModData.list = {} end }, {} },
+    { "DAMN_Spawns.lua 與核對版本不同", DS, ON, { beforeBoot = function() damnFile = "changed" end }, { damn = "square", semi = "chunk" } },
 }
 local function upstreamTagOf(fn)
     local source = debug.getinfo(fn, "S").source
@@ -842,6 +887,12 @@ if arg and arg[1] == "--mutants" then
             from = "indexedFrom = nil\n        return originalAdd(...)", to = "return originalAdd(...)" },
         { name = "每個補丁各自暫換／還原 Add（舊版串鏈）", file = PATCH.dispatch,
             from = "    if M.restore then return end\n", to = "" },
+        { name = "不核對上游檔（直接安裝）", file = PATCH.damn,
+            from = "if not upstreamMatches() then", to = "if false then" },
+        { name = "只比行數、不比雜湊", file = PATCH.damn,
+            from = "return n == UPSTREAM.lines and h == UPSTREAM.hash", to = "return n == UPSTREAM.lines" },
+        { name = "讀不到上游檔當成相符", file = PATCH.damn,
+            from = "if not reader then return false end", to = "if not reader then return true end" },
     }
     for _, mutant in ipairs(MUTANTS) do
         MUTATION = mutant
@@ -849,7 +900,12 @@ if arg and arg[1] == "--mutants" then
             local addBroken = addIdentityProblems()
             if #addBroken > 0 then return true, "Add 組合失敗：" .. table.concat(addBroken, "、") end
             local f, firstProblem = runDifferential()
-            return f > 0, firstProblem
+            if f > 0 then return true, firstProblem end
+            for _, case in ipairs(FALLBACKS) do
+                local problem = case.guard and fallbackProblem(case)
+                if problem then return true, case.name .. problem end
+            end
+            return false
         end)
         MUTATION = nil
         check("突變被抓到：" .. mutant.name .. (why and ("（" .. tostring(why):sub(1, 160) .. "）") or ""), ok and killed)

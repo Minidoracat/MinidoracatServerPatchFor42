@@ -12,6 +12,10 @@ upstream.json 有登記（上游檔頭宣告 On Lockdown，repo 不留上游快�
 光是引擎逐 callback 分派本身就有固定成本（`Event.java:52-64`），索引省不掉。
 
 【修法】
+0. 伺服器 `OnGameBoot` 時先以 `getModFileReader` 讀 DAMN_Spawns.lua，重算行數與雜湊；和本檔核對時的不同（或讀不到）就
+   下面兩件都不做、印一行 NOT installed，上游原樣。鍵的格式或 checkSquare 的判斷改了，形狀檢查看不出來，索引卻會靜默漏掉
+   生成點（例：鍵改成 `x,y` 時索引一個點都解析不出來，任何格子都不再交給上游）。這個檔一變（含上游新增更高的版本目錄）就自動
+   退回原樣，重核通過後才更新常數（scripts/test_loadgridsquare_slim.lua 會印出本機副本的值）。
 1. 伺服器 `OnGameBoot` 時替換 `DAMN.Spawns.checkSquare`：先查數字索引 x → y（由 byLocation 的鍵解析而來，
    是 byLocation 的超集），只有命中時才呼叫原本的 checkSquare，其餘直接回 true（原版查不到時的回傳值，:191）。
    索引在第一次使用時建立；`DAMN.Spawns:addInternal`（byLocation 唯一的寫入點，:97-137）被呼叫或 byLocation 整張被換掉
@@ -33,7 +37,7 @@ upstream.json 有登記（上游檔頭宣告 On Lockdown，repo 不留上游快�
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不碰上游檔案、不含上游內容，
 只在執行時包一層座標過濾與分派；另見 upstream.json recheck 的回報作者建議。
 
-【軟依賴】不 require 上游。`getActivatedMods()` 沒有 damnlib 就直接 return。形狀不符印一行 NOT installed，上游原樣。
+【軟依賴】不 require 上游。`getActivatedMods()` 沒有 damnlib 就直接 return。上游檔與核對版本不同、或形狀不符，印一行 NOT installed，上游原樣。
 
 【開關】沙盒 `MinidoracatServerPatchFor42.SlimDamnlibLoad`（預設開；關掉＝上游原樣，重啟生效）。
 ]]
@@ -41,6 +45,8 @@ upstream.json 有登記（上游檔頭宣告 On Lockdown，repo 不留上游快�
 local PREFIX = "[MinidoracatServerPatchFor42][damnlib]"
 local MOD_ID = "damnlib"
 local UPSTREAM_FILE = "/lua/server/damn_spawns.lua"
+-- 核對過的上游檔：行數與雜湊（逐行、每字元 h = (h * 31 + byte) % 2147483647，行尾再加 10；同 MSP_VfeLoadSlim）
+local UPSTREAM = { path = "media/lua/server/DAMN_Spawns.lua", lines = 430, hash = 1355411433 }
 
 local mods = getActivatedMods()
 if not isServer() or not (mods:contains(MOD_ID) or mods:contains("\\" .. MOD_ID)) then return end
@@ -65,10 +71,34 @@ local function buildIndex(byLocation)
     return index
 end
 
+-- 讀不到檔（getModFileReader 回 nil 或拋錯）也當成不符：確認不了前提就不安裝
+local function upstreamMatches()
+    local ok, matches = pcall(function()
+        local reader = getModFileReader(MOD_ID, UPSTREAM.path, false)
+        if not reader then return false end
+        local h, n = 0, 0
+        local line = reader:readLine()
+        while line do
+            for i = 1, #line do h = (h * 31 + string.byte(line, i)) % 2147483647 end
+            h = (h * 31 + 10) % 2147483647
+            n = n + 1
+            line = reader:readLine()
+        end
+        reader:close()
+        return n == UPSTREAM.lines and h == UPSTREAM.hash
+    end)
+    return ok and matches
+end
+
 local function install()
     local options = SandboxVars and SandboxVars.MinidoracatServerPatchFor42
     if options and options.SlimDamnlibLoad == false then
         print(PREFIX .. " spawn index disabled by sandbox option; upstream unchanged")
+        return
+    end
+    if not upstreamMatches() then
+        print(PREFIX .. " spawn index NOT installed: DAMN_Spawns.lua differs from the reviewed version; upstream unchanged;"
+            .. " re-check upstream.json recheck notes")
         return
     end
     local spawns = DAMN and DAMN.Spawns
