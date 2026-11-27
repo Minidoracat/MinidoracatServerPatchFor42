@@ -733,6 +733,23 @@
       "recheck": "上游頁面 All rights reserved（不得重製、改寫或散布），repo 不留內容快照（watch_files 留空），以本機 Steam 副本人工比對；補丁不含上游程式碼。scripts/test_psr_hourly_spread.lua 開頭用特徵文字檢查前提，上游一改形狀就報錯。要核對的前提（42.1/media/lua/server/PSR/PowerBank/PowerBankSystem_Server.lua）：(1) updatePowerbanks 仍以 self:updateNetwork(network, solaroutput) 經表逐網呼叫，呼叫之後到函式結尾只有 PBSystem.reportScanCost（若上游在迴圈後加了要等所有電網結算完的處理，補丁會讓它先於結算執行，要改補丁）；(2) initSystem 仍在 OnSGlobalObjectSystemInit 註冊當下才讀 PBSystem.updatePowerbanks（EveryHours／ChargeFreq=1 時 EveryTenMinutes）；(3) 全 MOD 只有 updatePowerbanks 一處呼叫 updateNetwork（測試會掃整個 lua 樹）；(4) shared/PSR/PowerBankSystem_Shared.lua 的 getNetwork 仍每次回新表、getLuaObjectAt 對已拆 bank 回 nil；(5) updateNetwork 對單一電網的結算仍只看呼叫當下的狀態（未載入成員用快取，不依賴整點那一刻）；(6) PowerBankObject_Server.lua 回傳的類別表仍是 bank 的 __index，其 updateConGenerator 仍以 math.floor(getGameTime():getWorldAgeHours()) 對 self.lastHour 去重、判完寫回 lastHour，updateNetwork 對每個成員仍是先 updateConGenerator 再 saveData（補丁補跑晚到下一小時的電網時，會在這一網結算期間暫換這個類別方法）。上游自己把結算分散到多個 tick 時，本補丁退場。",
       "watch_files": [],
       "acked_title": "Plysken Solar Revolution"
+    },
+    {
+      "wid": "3779642984",
+      "mod_id": "WorkingGunRack",
+      "name": "Working Gun Rack",
+      "acked_time_updated": 1793411197,
+      "patches": [
+        "server/Patches/WorkingGunRack/MSP_GunRackSpriteLoad.lua"
+      ],
+      "recheck": "MSP_GunRackSpriteLoad 在 OnGameBoot 以 getModFileReader 重算 RackRepair.lua、RackState.lua、RackTiles.lua 的行數與雜湊（補丁的 REVIEWED 常數），任一不符或讀不到就 NOT installed、上游原樣；只改其他檔時照樣安裝，所以要逐檔看 diff。重核通過後更新常數（lua scripts/test_gunrack_sprite_load.lua 會印出本機副本的新值）。要核對的前提：(1) RackRepair.onLoadGridsquare 仍只在 RackState.rackOn 找到槍架時才動槍、仍以 Events.LoadGridsquare.Add(RackRepair.onLoadGridsquare) 註冊且 RackRepair.lua 不註冊其他事件（測試會檢查）；(2) rackOn 認槍架仍只看 getSprite():getName() 在 RackTiles.SPRITES 裡（補丁以 SPRITES 的鍵登記 MapObjects.OnLoadWithSprite）；若改用 modData 或其他方式認槍架，補丁要退場或改登記方式；(3) server/GunRack/RackRepair.lua 與 shared/GunRack/RackTiles.lua 仍以 require 回傳模組表（補丁用 require 取快取）；(4) 新增的 server 檔若在 LoadGridsquare 做別的事，與本補丁無關，但要確認不依賴修復在 LoadGridsquare 回呼順序中的位置，也沒有在別的檔覆寫 RackState.rackOn 或 RackRepair.onLoadGridsquare；(5) 上游若自己把修復拿掉或改成只在槍架格子跑，本補丁退場。加裝或更新其他 MOD 時另查：(6) 搜 location_shop_generic_01_110／_111 的所有 OnLoadWithSprite 登記（任何優先度）：優先度 1 會和補丁互相蓋掉；優先度大於 1 的先跑，若移走、換掉槍架物件或改圖塊，Java 會停下、補丁這次不修（上游會修）。有這種 MOD 就關 SlimGunRackLoad 或改補丁。2026-11-27 查過：原版與正式服 146 個 Workshop 項目的 Lua 只有 WorkingGunRack 自己提到這兩個圖塊；(7) 有沒有 MOD 覆寫 GunRack/RackRepair.lua、RackState.lua、RackTiles.lua 同一路徑（雜湊讀的是 WorkingGunRack 自己的副本，require 拿到的是實際載入的那份）。",
+      "watch_files": [
+        "mods/WorkingGunRack/42/media/lua/server/GunRack/RackRepair.lua",
+        "mods/WorkingGunRack/42/media/lua/shared/GunRack/RackState.lua",
+        "mods/WorkingGunRack/42/media/lua/shared/GunRack/RackTiles.lua",
+        "mods/WorkingGunRack/42/mod.info"
+      ],
+      "acked_title": "[B42] Working Gun Rack"
     }
   ]
 }

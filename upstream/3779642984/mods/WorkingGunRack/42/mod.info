@@ -1,0 +1,4 @@
+name=Working Gun Rack
+id=WorkingGunRack
+description=Gun racks hold guns. Right-click a gun rack, place a firearm on it, and it appears racked in its own slot instead of vanishing into a menu. Take it back with a click. Works in multiplayer and survives a save.
+modversion=0.2.0

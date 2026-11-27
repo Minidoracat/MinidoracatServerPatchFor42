@@ -12,6 +12,8 @@
   "Sandbox_MinidoracatServerPatchFor42_SlimVfeLoad_tooltip": "服务器每加载一个地块，Vanilla Foods Expanded 都会先检查地上有没有物品、有没有容器，而大多数地块两样都没有。这个选项改用较快的检查，两样都没有的地块直接跳过，其余照样交给 Vanilla Foods Expanded 处理。物品、熟成与战利品都不变。重启服务器后生效；没有安装该 MOD 时不做任何事。",
   "Sandbox_MinidoracatServerPatchFor42_SlimPsrHourly": "减轻周期负担：太阳能电网结算",
   "Sandbox_MinidoracatServerPatchFor42_SlimPsrHourly_tooltip": "Plysken Solar Revolution 每次结算电力时，会在同一瞬间逐一计算所有电网，服务器在那段时间完全停顿。这个选项把电网分批结算，每次只算到用完一小段时间，通常几秒内全部算完（电网越多越久）；单一大型电网本身仍可能造成短暂停顿。每个电网的计算方式不变，但结算时间会错开，结果也可能不同：每片太阳能板的日照在开始结算时决定，实际充放电则依轮到该电网时的板数、用电与电池状态计算。上一批还没算完就到下一次结算时（例如全员睡觉快进），会先一次算完上一批，那一刻的停顿和原来差不多。结算还没跑完就关闭服务器时，还没轮到的电网少结算一次。重启服务器后生效；没有安装该 MOD 时不做任何事。",
+  "Sandbox_MinidoracatServerPatchFor42_SlimGunRackLoad": "减轻区域加载负担：Working Gun Rack 枪架",
+  "Sandbox_MinidoracatServerPatchFor42_SlimGunRackLoad_tooltip": "Working Gun Rack 会在区域加载时，把 0.2.0 版以前挂上枪架的枪放回原位。这个选项只在有枪架的地块上做这件事，不再逐格检查每个加载区域。修正的枪与做法都不变。重启服务器后生效；没有安装该 MOD 时不做任何事。",
   "Sandbox_BagUpgradePlus": "背包升级增强",
   "Sandbox_BagUpgradePlus_UpgradedBagSpawnChance": "升级背包生成概率",
   "Sandbox_BagUpgradePlus_UpgradedBagSpawnChance_tooltip": "控制僵尸携带升级背包的频率. 0=从不, 100=总是. 默认:10 (稀有)"

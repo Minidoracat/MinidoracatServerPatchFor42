@@ -48,6 +48,14 @@ option MinidoracatServerPatchFor42.SlimPsrHourly
     translation = MinidoracatServerPatchFor42_SlimPsrHourly,
 }
 
+option MinidoracatServerPatchFor42.SlimGunRackLoad
+{
+    type = boolean,
+    default = true,
+    page = MinidoracatServerPatchFor42,
+    translation = MinidoracatServerPatchFor42_SlimGunRackLoad,
+}
+
 option BagUpgradePlus.UpgradedBagSpawnChance
 {
     type = integer,

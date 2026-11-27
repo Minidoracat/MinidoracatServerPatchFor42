@@ -21,6 +21,7 @@
 | `upstream/3770186452/mods/MirageWardrobe/**` | 幻装衣橱：联机幻化 / Mirage Wardrobe [B42]（Workshop [3770186452](https://steamcommunity.com/sharedfiles/filedetails/?id=3770186452)，mod id `MirageWardrobe42`，作者：vvo，modversion 1.0.0） | 未標示；保留原作者一切權利 |
 | `upstream/3786849936/mods/ArcadiaRefillablePropaneTanks_B42/**` | Refillable Propane Tanks（Workshop [3786849936](https://steamcommunity.com/sharedfiles/filedetails/?id=3786849936)，mod id `ArcadiaRefillablePropaneTanks_B42`，modversion 1.9.0-beta.6） | 未標示；保留原作者一切權利 |
 | `upstream/3409472393/mods/rSemiTruck/**` | W900 Semi-Truck（Workshop [3409472393](https://steamcommunity.com/sharedfiles/filedetails/?id=3409472393)，mod id `rSemiTruck`，作者：Lexx、Wipe、Beathoven，version 1.74） | 未標示；保留原作者一切權利 |
+| `upstream/3779642984/mods/WorkingGunRack/**` | [B42] Working Gun Rack（Workshop [3779642984](https://steamcommunity.com/sharedfiles/filedetails/?id=3779642984)，mod id `WorkingGunRack`，作者：ImLandingThisBitch，modversion 0.2.0） | 未標示；保留原作者一切權利 |
 | Git 歷史中的 `upstream/3540297822/mods/TableSaw/**` | [B42][MP]Table Saw（Workshop [3540297822](https://steamcommunity.com/sharedfiles/filedetails/?id=3540297822)，作者：十叁） | 未找到明示再散布條款；保留原作者權利，不納入本專案 MIT |
 
 `upstream/<wid>.files.json` 只含上游檔案的相對路徑與 SHA-256，不含上游內容本身，

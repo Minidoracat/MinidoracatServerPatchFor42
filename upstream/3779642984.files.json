@@ -1,0 +1,15 @@
+{
+ "mods/WorkingGunRack/42/media/lua/client/GunRack/ContextMenu.lua": "078fec090aa00b070216ea43911f27c6a44043a243c5dce4daa16aa645e8da7b",
+ "mods/WorkingGunRack/42/media/lua/client/GunRack/DevTools.lua": "8c290975a09ce5257d018acc5f73adc840b584141164a57064f96bd71fd57954",
+ "mods/WorkingGunRack/42/media/lua/server/GunRack/RackRemoval.lua": "b3ef997c70a5cdb547fb22a61c813a2fbb9592d725e050745d621eb8265cfc61",
+ "mods/WorkingGunRack/42/media/lua/server/GunRack/RackRepair.lua": "f9aa100d00fb12fd676cc86c2903ce6d98bd3c45f8781b21a625d2a2bdf4e35a",
+ "mods/WorkingGunRack/42/media/lua/shared/GunRack/Config.lua": "19c9d869de6f4089950de2c22b87606d129b1aa58e054299eca15665ce721125",
+ "mods/WorkingGunRack/42/media/lua/shared/GunRack/Eligibility.lua": "e012d12bfff4857eeb7bf534c86f3d256650accd8b1577857d28bceeb937c156",
+ "mods/WorkingGunRack/42/media/lua/shared/GunRack/FlipOnRackAction.lua": "53c0709748d14a4923e1b086c41632f128b667fa16846b589f0b81f2cee7665d",
+ "mods/WorkingGunRack/42/media/lua/shared/GunRack/PlaceOnRackAction.lua": "08139449717f14f0b77c11f95ecfe9973feec11fa3a575564f8a2c5248adae3f",
+ "mods/WorkingGunRack/42/media/lua/shared/GunRack/RackState.lua": "cfacd78eddae04f8479d6a915720ea4534e985f6697cddf76dde0145a3838a19",
+ "mods/WorkingGunRack/42/media/lua/shared/GunRack/RackSurface.lua": "ca251cd3e35847934a31514802e973d7cd300718ef1b09a59958d37ee7ab9857",
+ "mods/WorkingGunRack/42/media/lua/shared/GunRack/RackTiles.lua": "d7e13fb65bbc885af66bbe252b1cbb3277b5694c8763f0fb307349e01fb28adb",
+ "mods/WorkingGunRack/42/media/lua/shared/Translate/EN/ContextMenu.json": "099656e23ccf3fb51d1581da18c42a746a40283ca29690f1d66dd1e678389623",
+ "mods/WorkingGunRack/42/mod.info": "37f914943a90c24460fc4050685500d07709980270136a179b59395f72e26ab9"
+}

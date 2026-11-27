@@ -12,6 +12,15 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 效能
+
+- **減輕開車或走進新區域時的伺服器載入負擔（Working Gun Rack）**：槍架 MOD 替舊版掛上的槍做的修正，現在只在有槍架的地塊上跑，不再每個載入的地塊都檢查一次；伺服器更新後重開生效，玩家不用做任何事。
+  - 槍架上的槍、舊槍的修正方式都和原 MOD 相同；原 MOD 改到槍架判斷或修正的那幾個檔時，自動改回原 MOD 的做法，等本補丁重新核對。
+
+> 技術要點：只在伺服器執行，玩家不需改設定（MOD 版本照常由 Steam 同步）。沙盒選項「減輕區域載入負擔：Working Gun Rack 槍架」關掉＝原 MOD 原樣，伺服器 log 印 `sprite load disabled by sandbox option`；原 MOD 那幾個檔改過而自動改回時印 `sprite load NOT installed`。
+
 ## [42.22.2-0.4.23] - 2026-11-27
 
 ### 修正
