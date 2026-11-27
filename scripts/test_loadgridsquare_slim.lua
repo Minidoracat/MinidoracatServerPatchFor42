@@ -62,21 +62,28 @@ do
     local patchLines, patchHash = readFile(PATCH.damn):match("lines = (%d+), hash = (%d+)")
     check(string.format("damnlib 補丁核對的 DAMN_Spawns.lua 和本機副本相同（本機 lines = %d, hash = %d）", #DAMN_LINES, h),
         tonumber(patchLines) == #DAMN_LINES and tonumber(patchHash) == h)
+    check("DAMN_Spawns.lua 是純 ASCII（離線按位元組算、引擎按 UTF-16 字元算，有非 ASCII 時兩邊雜湊不同）",
+        not readFile(UP.damn):find("[\128-\255]"))
 end
 
--- getModFileReader（LuaManager.java:5970-6025）：damnFile 為 false＝讀不到（引擎回 nil）、字串＝換掉檔案內容；每次 boot 重設
+-- getModFileReader（LuaManager.java:5970-6025）：damnFile 為 false＝讀不到（引擎回 nil）、error＝讀檔拋錯、字串＝換掉檔案內容；
+-- 每次 boot 重設
 local damnFile
 function getModFileReader(modId, path)
     if modId ~= "damnlib" or path ~= "media/lua/server/DAMN_Spawns.lua" or damnFile == false then return nil end
+    if damnFile == error then error("boom") end
     local all, i = damnFile and javaLines(damnFile) or DAMN_LINES, 0
     return { readLine = function() i = i + 1; return all[i] end, close = function() end }
 end
 
--- 突變：{ file = PATCH.x, from = 原文片段, to = 取代 }；只影響本檔載入補丁時讀到的原始碼
+-- 突變：{ file = PATCH.x, from = 原文片段, to = 取代 } 或 { file, edit = function(source) 回傳改過的原始碼 }；
+-- 只影響本檔載入補丁時讀到的原始碼
 local MUTATION
 local function loadPatch(path)
     local source = readFile(path)
-    if MUTATION and MUTATION.file == path then
+    if MUTATION and MUTATION.file == path and MUTATION.edit then
+        source = MUTATION.edit(source)
+    elseif MUTATION and MUTATION.file == path then
         local s, e = source:find(MUTATION.from, 1, true)
         if not s then error("突變片段不在原始碼中：" .. MUTATION.name) end
         source = source:sub(1, s - 1) .. MUTATION.to .. source:sub(e + 1)
@@ -691,6 +698,8 @@ local FALLBACKS = {
         expect = { ["differs from the reviewed version"] = 1 } },
     { name = "DAMN_Spawns.lua 讀不到", toggles = ON, mods = { "damnlib" }, guard = true,
         beforeBoot = function() damnFile = false end, expect = { ["differs from the reviewed version"] = 1 } },
+    { name = "DAMN_Spawns.lua 讀檔拋錯", toggles = ON, mods = { "damnlib" }, guard = true,
+        beforeBoot = function() damnFile = error end, expect = { ["differs from the reviewed version"] = 1 } },
 }
 local function fallbackProblem(case)
     for seed = 1, 5 do
@@ -702,6 +711,11 @@ local function fallbackProblem(case)
         if not same(upstream.effects, fallback.effects) then problems[#problems + 1] = "副作用不同" end
         if not same(upstream.store, fallback.store) then problems[#problems + 1] = "ModData 不同" end
         if fallback.loadChunk > 0 or fallback.loadGridsquare ~= upstream.loadGridsquare then problems[#problems + 1] = "註冊不同" end
+        if case.guard then -- 核對不符時 checkSquare／addInternal 必須仍是上游原本的函式（沒被索引包起來）
+            for _, name in ipairs({ "checkSquare", "addInternal" }) do
+                if debug.getinfo(DAMN.Spawns[name], "S").source ~= "@" .. UP.damn then problems[#problems + 1] = name .. " 已被補丁換掉" end
+            end
+        end
         local notInstalled = 0
         for _, line in ipairs(fallback.printed) do if line:find("NOT installed", 1, true) then notInstalled = notInstalled + 1 end end
         for text, n in pairs(case.expect) do
@@ -893,6 +907,17 @@ if arg and arg[1] == "--mutants" then
             from = "return n == UPSTREAM.lines and h == UPSTREAM.hash", to = "return n == UPSTREAM.lines" },
         { name = "讀不到上游檔當成相符", file = PATCH.damn,
             from = "if not reader then return false end", to = "if not reader then return true end" },
+        { name = "讀檔拋錯當成相符", file = PATCH.damn,
+            from = "return ok and matches", to = "return (not ok) or matches" },
+        { name = "核對移到索引包好之後（不符時包裝仍留著）", file = PATCH.damn, edit = function(source)
+            local s = source:find("    if not upstreamMatches() then", 1, true)
+            local _, blockEnd = source:find("\n    end\n", s or 1, true)
+            local anchor = "    spawns.MSP_indexedCheckSquare = spawns.checkSquare\n"
+            local _, at = source:find(anchor, 1, true)
+            if not (s and blockEnd and at) then error("突變片段不在原始碼中：核對移位") end
+            local block = source:sub(s, blockEnd)
+            return source:sub(1, s - 1) .. source:sub(blockEnd + 1, at) .. block .. source:sub(at + 1)
+        end },
     }
     for _, mutant in ipairs(MUTANTS) do
         MUTATION = mutant

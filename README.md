@@ -11,7 +11,7 @@
 - `upstream.json`：每個上游的 Workshop ID、mod id、最後核對過的更新時間、patch 檔、`watch_files`。
 - `upstream/`：`--ack` 時寫下的全 MOD 檔案 hash 與 `watch_files` 快照。
 - `scripts/check_upstream.py`：① Steam 更新時間 ② 檔案清單差異 ③ `watch_files` diff。②③ 需上游副本（本機預設 Steam 訂閱目錄，`PZ_WORKSHOP_DIR` 或 `--source` 可改）。
-- `.github/workflows/upstream-watch.yml`：每天跑；時間戳有變才 steamcmd 下載比對並開 issue，下載失敗仍開。`upstream.json` 標 `"delisted": true` 的上游反過來：查不到是預期狀態，Steam 又查得到時開「重新上架」issue。
+- `.github/workflows/upstream-watch.yml`：每天跑；時間戳有變才 steamcmd 下載比對並開 issue，下載失敗仍開；同一個上游已有 open issue 時，不開新的，改在原 issue 留言並更新標題。`upstream.json` 標 `"delisted": true` 的上游反過來：查不到是預期狀態，Steam 又查得到時開「重新上架」issue。
 
 ## 收錄的下架 MOD
 

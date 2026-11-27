@@ -76,7 +76,7 @@ jobs:
             const LIMIT = 60000;
             for (const c of report) {
               const key = `[upstream] ${c.wid}`;
-              const existing = open.find(i => i.title.startsWith(key));
+              const existing = open.find(i => i.title.startsWith(key + ' '));
               const url = `https://steamcommunity.com/sharedfiles/filedetails/?id=${c.wid}`;
               let title, parts;
               if (c.status === 'unavailable') {
@@ -118,7 +118,7 @@ jobs:
                 // 標題含 Steam 更新時間：同一次更新每天都跳過，issue 開著期間上游再更新才補一則
                 if (existing.title === title) { core.info(`skip ${key}: #${existing.number} 已是最新`); continue; }
                 await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number,
-                  body: `**上游又有變動**（原標題：${existing.title}）。下面的差異仍是和核對過的版本比。\n\n${body}` });
+                  body: `**狀態有變**（原標題：${existing.title}）。` + (c.status === 'unavailable' ? '' : '下面的差異仍是和核對過的版本比。') + `\n\n${body}` });
                 await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, title });
                 core.info(`commented #${existing.number}: ${title}`);
                 continue;

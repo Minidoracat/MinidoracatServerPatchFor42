@@ -1,7 +1,7 @@
 --[[
 MSP_DamnSpawnIndex — damnlib 固定車輛生成：每載入一格就分派一次上游回呼、組一次字串鍵查表
 
-【上游】that DAMN Library（Workshop 3171167894，mod id damnlib，作者 KI5／bikinihorst；42.21.0 載入 `42.20/`）。
+【上游】that DAMN Library（Workshop 3171167894，mod id damnlib，作者 KI5／bikinihorst；42.22 載入 `42.20/`）。
 upstream.json 有登記（上游檔頭宣告 On Lockdown，repo 不留上游快照）。
 
 【缺陷】（行號為上游 42.20/media/lua/server/DAMN_Spawns.lua）
