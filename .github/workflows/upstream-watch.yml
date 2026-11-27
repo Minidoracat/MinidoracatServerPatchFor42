@@ -61,7 +61,7 @@ jobs:
           name: upstream-report
           path: report.json
 
-      - name: 開 issue（每個上游一則，已存在就跳過）
+      - name: 開 issue（每個上游一則；已有 open issue 時，標題不同才補留言並改標題）
         if: steps.ts.outputs.count != '0'
         uses: actions/github-script@v7
         with:
@@ -76,7 +76,7 @@ jobs:
             const LIMIT = 60000;
             for (const c of report) {
               const key = `[upstream] ${c.wid}`;
-              if (open.some(i => i.title.startsWith(key))) { core.info(`skip ${key}: issue 已存在`); continue; }
+              const existing = open.find(i => i.title.startsWith(key));
               const url = `https://steamcommunity.com/sharedfiles/filedetails/?id=${c.wid}`;
               let title, parts;
               if (c.status === 'unavailable') {
@@ -114,6 +114,15 @@ jobs:
               }
               let body = parts.join('\n');
               if (body.length > LIMIT) body = body.slice(0, LIMIT) + '\n\n… 內容過長截斷，完整 diff 見 artifact。';
+              if (existing) {
+                // 標題含 Steam 更新時間：同一次更新每天都跳過，issue 開著期間上游再更新才補一則
+                if (existing.title === title) { core.info(`skip ${key}: #${existing.number} 已是最新`); continue; }
+                await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number,
+                  body: `**上游又有變動**（原標題：${existing.title}）。下面的差異仍是和核對過的版本比。\n\n${body}` });
+                await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, title });
+                core.info(`commented #${existing.number}: ${title}`);
+                continue;
+              }
               await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body, labels: ['upstream-update'] });
               core.info(`opened ${title}`);
             }
