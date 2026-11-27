@@ -1,22 +1,20 @@
-[h1]Minidoracat Server Patch for B42 42.22.2-0.4.22[/h1]
+[h1]Minidoracat Server Patch for B42 42.22.2-0.4.23[/h1]
 [i]2026-11-27[/i]
 
 [b]English summary[/b]
 [list]
-[*] Performance: Plysken Solar Revolution no longer freezes the server for up to a second or more every in-game hour. Power banks now charge and drain in small batches over a few seconds after the hour.
-[*] Each power bank still charges once per hour with the original mod's math. A single very large base can still cause a short freeze.
-[*] Admins can switch this off with the sandbox option "Lighter periodic work: solar grid settlement" to get the original behavior.
+[*] Fix: flat tires on the '93 Ford F-Series (18 variants, including the F-150, F-250, F-350 and F-450) now refill when someone is in the driver's seat, like on other KI5 vehicles.
+[*] Performance: the '87 Chevrolet Suburban uses the lighter part models again after the original mod's update, and the new Suburban Dually gets them too.
+[*] The fixed vehicle spawn speed-up for that DAMN Library now switches itself off if the original mod changes its spawn file, so fixed spawns keep working.
+[/list]
+
+[h3]🔧 修正[/h3]
+[list]
+[*] [b]'93 Ford F-Series 的輪胎沒氣時不會自動補氣[/b]：0.4.20 起，一般玩家開 KI5 車時恢復了原 MOD 的自動補胎，但 '93 Ford F-Series 在原 MOD 11 月 12 日的更新裡也加入了同樣的補氣功能，本補丁當時沒有涵蓋到。現在 F-150、F-250、F-350、F-450 等 18 種車款也一樣：有人坐駕駛座時，沒氣的輪胎會補回原本的胎壓；車上只有乘客時不會補。
 [/list]
 
 [h3]⚡ 效能[/h3]
 [list]
-[*] [b]太陽能電池組讓伺服器每遊戲小時卡住一次（Plysken Solar Revolution）[/b]：現在電池組改成分批充放電，整點的卡頓大幅減少；伺服器更新後重開生效，玩家不用做任何事。原本基地多時，每次會卡住半秒到一秒多。
-[list]
-[*] 每個電池組每小時照樣充放電一次，算法和原 MOD 相同；通常整點後幾秒內全部算完，基地越多越久。
-[*] 特別大的單一基地仍可能卡零點幾秒；全員睡覺時，偶爾會一次算完上一批，那一刻的卡頓和原本差不多。
-[*] 差異：太陽能板的日照照整點那一刻算，實際充放電和要不要供電，看輪到那個基地時的板數、用電、電池與天氣。
-[*] 整點後幾秒內才接上的兩組電池，若其中一組那一小時已經充放電過，要到下一小時才互相平衡。
-[*] 伺服器正好在整點後幾秒內關機時，還沒輪到的電池組會少充放電一次。
-[*] 管理員可以在沙盒選項「減輕週期負擔：太陽能電網結算」關掉，回到原 MOD 的做法；沒有啟用這個 MOD 時，本補丁不做任何事。
-[/list]
+[*] [b]'87 Chevrolet Suburban 重新套用精簡零件模型，新車款一併套用[/b]：原 MOD 11 月 19 日的更新重新製作了車身模型，並新增 '87 Chevrolet Suburban Dually。本補丁依設計自動把車門、引擎蓋與後車廂門改回原版模型，這些零件暫時沒有減輕卡頓的效果。現在已依新版重新核對，這些零件再次改用精簡版，Dually 也一起套用；外觀與開關動作都和原 MOD 新版相同。
+[*] [b]KI5 車輛固定生成點的載入瘦身，原 MOD 改版後自動退回原樣[/b]：本補丁替 that DAMN Library 的固定車輛生成點做的區域載入瘦身，現在開服時會先核對原 MOD 負責生成的檔案；和本補丁核對過的版本不同時，自動改回原 MOD 的做法，等重新核對後才再啟用。這樣原 MOD 改了生成點的記錄方式時，固定生成的車輛不會因為本補丁而不再出現。
 [/list]
