@@ -10,8 +10,8 @@ EveryHours，沙盒 PSR.ChargeFreq=1 時是 EveryTenMinutes）在同一個 tick 
 本服遊戲一小時約 168 秒現實時間，所以每 168 秒卡一次。分到多個 tick 後，一次的停頓降到「最重的單一電網」：
 本機重現正式服 333 網、全部載入時合計約 6.1 秒，多數電網 10～35 ms，但最重單網約 0.34 秒、超過 0.1 秒的有 15 網，
 所以那幾個大基地被載入的輪次，停頓仍有零點幾秒；其中大部分是單一 bank 掃描一棟大建築，所以再把每個 bank 的用電掃描
-拆到幾個 tick（下面「預掃描」），剩下的是扣電與分配那一段。同一台機器、最重的 3 網（4 個 bank）：一輪最長的一段
-從 324 ms 降到 78 ms（每片預掃描最多 21 ms，分 28 個 tick），一輪總耗時 619 → 669 ms，結算結果相同。
+拆到幾個 tick（下面「預掃描」），剩下的是扣電與分配、updateGenerator 重新套用供電範圍那一段。同一台機器、最重的 3 網（4 個 bank）：一輪最長的一段
+從 324 ms 降到 78 ms（每片預掃描最多 21 ms，分 28 個 tick；最長的 tick 含最後一片與結算，325 → 86 ms），一輪總耗時 619 → 669 ms，結算結果相同。
 
 【修法】伺服器 OnGameBoot（全部 Lua 與沙盒都讀完、initSystem 註冊事件之前）把 `PBSystem.updatePowerbanks` 換成 begin：
 - begin 照樣呼叫上游 updatePowerbanks，只是暫時把 `PBSystem.updateNetwork` 換成「記下這個電網與參數」、
@@ -52,7 +52,7 @@ EveryHours，沙盒 PSR.ChargeFreq=1 時是 EveryTenMinutes）在同一個 tick 
   停用（含 prescan=false）後，已掃好的也不用。補跑時不換 getSquare，把暫停中的掃描一次跑完，不重掃。
 與原版的差異：各電網的結算延後到輪到該網時（通常在整點後數秒內）；每片太陽能板的輸出仍用開輪那一刻的值，
 但板數、電量與容量是輪到該網時才讀，供電狀態也看那時的天氣；用電裝置是結算前幾個 tick 內分段掃描的（大建築約 1–3 秒），
-期間手動開關的裝置或發電機、裝置那格載入或卸載，可能照前或照後計入這一小時；這幾秒內有人用 PSR 電腦開關裝置，或開關、拆掉 bank，
+期間手動開關的裝置或發電機、裝置那格載入或卸載，可能照前或照後計入這一次結算；這幾秒內有人用 PSR 電腦開關裝置，或開關、拆掉 bank，
 還沒結算的都照當時重新清點（只開電腦看清單、按重新整理不算：專服上它們不經 updateDrain）；
 輪中才接上的兩個電網，兩邊都還沒結算就一起結算、一起平衡，其中一邊已結算過就只算另一邊、該輪不互相平衡；
 輪中關服時，還沒輪到的電網少結算一輪（伺服器存檔與 quit 沒有 Lua 事件可以先跑完，ServerMap.java）；
@@ -73,6 +73,7 @@ updateGenerator／removePowerCoverage 時只停用預掃描（印 prescan NOT ac
 結算時卻一次都沒經過包裝（上游不再經 PowerBank:updateDrain 掃描）也停用。
 沙盒 MinidoracatServerPatchFor42.SlimPsrHourly=false 停用整個補丁。
 tick 停頓刷新紀錄且達 150 ms 時印一行 slow tick（frame、補跑、最長一段與它的電網座標），用來分辨停頓來源。
+pass 行（第 1、10、100…輪）另印開服以來累計的預掃描、採用、作廢數，用來看正式服的作廢率。
 
 【E2E】`MSP_PsrHourlySpread.begin` 是換上的入口，`.onTick` 是註冊的 OnTick 處理器，`.pending()` 回佇列剩幾網，
 `.upstream` 是上游原函式，`.budgetMs` 可改預算，`.prescan` 可關預掃描，`.prescanOff()` 回停用原因（nil＝啟用中）；
@@ -96,6 +97,7 @@ MSP_PsrHourlySpread = M
 local PBSystem, PowerBank, upstream, pass, upDrain, settling, prescanOff
 local epoch, miss = 0, 0   -- 世代號（見檔頭）；連續幾輪預掃描都沒經過包裝
 local passes, worstTick, warned = 0, 0, false
+local total = { scans = 0, used = 0, dropped = 0 }   -- 開服以來累計的預掃描（pass 行）
 local function key(o) return o.x .. "," .. o.y .. "," .. o.z end
 local function hourNow() return math.floor(getGameTime():getWorldAgeHours()) end   -- 同上游 updateConGenerator
 
@@ -308,18 +310,22 @@ local function finish(p)
         miss = 0
     end
     passes = passes + 1
+    total.scans, total.used, total.dropped = total.scans + p.scans, total.used + p.used, total.dropped + p.dropped
     p.nets = #p.q
     p.q, p.done, p.sys, p.st, p.report, p.pre, p.redo = nil, nil, nil, nil, nil, nil, nil   -- M.last 只留統計
     M.last = p
     local n = passes
     while n % 10 == 0 do n = n / 10 end
     if n == 1 then
-        print(string.format("%s hourly spread pass %d: %d networks, %d ms over %d ticks, max tick %d ms (worst since start %d ms), max network %d ms, flushed %d, errors %d, prescans %d (used %d, dropped %d), max slice %d ms",
-            PREFIX, passes, p.nets, p.ms, p.ticks, p.maxTick, worstTick, p.maxNet, p.flushed, p.errors, p.scans, p.used, p.dropped, p.maxSlice))
+        print(string.format("%s hourly spread pass %d: %d networks, %d ms over %d ticks, max tick %d ms (worst since start %d ms), max network %d ms, flushed %d, errors %d, prescans %d (used %d, dropped %d), max slice %d ms, since start prescans %d (used %d, dropped %d)",
+            PREFIX, passes, p.nets, p.ms, p.ticks, p.maxTick, worstTick, p.maxNet, p.flushed, p.errors, p.scans, p.used, p.dropped, p.maxSlice,
+            total.scans, total.used, total.dropped))
     end
 end
 
 local function run(all)
+    -- 保險：換回 getSquare 的兩行都沒跑到時，下一片 slice 會把 probe 當成原函式，全服 getSquare 無窮遞迴
+    if getSquare == probe then getSquare = real; disable("getSquare left swapped") end
     local p = pass
     if not p then return end
     local t0 = getTimestampMs()

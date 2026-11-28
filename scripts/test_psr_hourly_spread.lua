@@ -78,7 +78,7 @@ do -- 全 MOD 只有 updatePowerbanks 一處呼叫 updateNetwork（不然延後�
     end
 end
 
--- ===== 預掃描的上游前提（補丁把 bank 的 updateDrain 放進 coroutine、暫換全域 getSquare 分 tick；upstream.json recheck (7)-(13)）=====
+-- ===== 預掃描的上游前提（補丁把 bank 的 updateDrain 放進 coroutine、暫換全域 getSquare 分 tick；upstream.json recheck (7)-(14)）=====
 local OBJECT_SRC = readFile(OBJECT_PATH)
 local function code(src) return (src:gsub("%-%-%[(=*)%[.-%]%1%]", ""):gsub("%-%-[^\n]*", "")) end
 local function body(src, header)
@@ -1101,6 +1101,64 @@ local function prescanSuite()
     check("預掃失敗後世代號前進：A 重新預掃成功並採用、同上游", failedMid and M.last.used == 2 and scanCount[key(fw.A)] == 2
         and state(true) == (failBase[1]:gsub("scans=%d+", "scans=-")) and count("prescan failed") == 1 and #fireErrors == 0)
 
+    -- P21. 換回 getSquare 的兩處（resume 的下一行、prescan 裡的保險）都沒跑到：模擬成 tick 之間全域 getSquare 還是 probe。
+    --      下一個 OnTick 的 run 開頭就換回原函式、停用預掃描（不把 probe 記成原函式而無窮遞迴），結算照上游同步掃
+    local function lone() return { A = bank(10, 10, 0, 600) } end
+    local loneBase = upstreamRun(lone, 2)
+    local probeFn
+    local function catchProbe(pb) cellHook[key(pb)] = { at = 5, fn = function() probeFn = getSquare end } end
+    boot({ real = true })
+    local lw2 = lone()
+    catchProbe(lw2.A)
+    fire("EveryHours")
+    drain()
+    local round1 = state() == loneBase[1] and probeFn ~= nil and probeFn ~= origGetSquare
+    getSquare = probeFn   -- 兩輪之間（沒有進行中的一輪）
+    ticks(1)
+    local restored = getSquare == origGetSquare and M.prescanOff() == "getSquare left swapped"
+        and count("prescan NOT active: getSquare left swapped") == 1
+    -- 沒換回就不往下跑：下一片會把 probe 記成原函式而無窮迴圈（突變時記成 FAIL，不是 RUNAWAY）
+    if not restored then getSquare = origGetSquare end
+    local midOk = false
+    if restored then
+        fire("EveryHours")
+        drain()
+        restored = state() == loneBase[2] and M.last.scans == 0 and getSquare == origGetSquare and #fireErrors == 0
+        boot({ real = true })
+        lw2 = lone()
+        probeFn = nil
+        catchProbe(lw2.A)
+        fire("EveryHours")
+        ticks(1)
+        local midScan = #calls == 0 and probeFn ~= nil and getSquare == origGetSquare and scanCount[key(lw2.A)] == 1
+        getSquare = probeFn   -- 預掃到一半
+        drain()
+        midOk = midScan and getSquare == origGetSquare and M.prescanOff() == "getSquare left swapped"
+            and count("prescan NOT active: getSquare left swapped") == 1 and state(true) == (loneBase[1]:gsub("scans=%d+", "scans=-"))
+            and M.last.used == 0 and #fireErrors == 0
+    end
+    check("兩處換回都沒跑到（兩輪之間）：下個 tick 換回原函式、停用預掃描、下一輪照上游同步掃", round1 and restored)
+    check("兩處換回都沒跑到（預掃到一半）：下個 tick 換回原函式、停用預掃描、這一網照上游同步掃、同上游", midOk)
+
+    -- P22. pass 行的開服以來累計（第 1 輪與第 10 輪印）：等於各輪 M.last 的 scans／used／dropped 加總
+    boot({ real = true })
+    local w10 = rworld()
+    local sum, firstTail = { 0, 0, 0 }, nil
+    for r = 1, 10 do
+        fire("EveryHours")
+        if r % 3 == 2 then   -- 第 2、5、8 輪：預掃到一半時 PSR 電腦開關 A 的燈，本輪預掃作廢重來（dropped 不為 0）
+            ticks(1)
+            w10.A:controlDevice(1000, 1000, 0, "lamp", r % 2 == 1)
+        end
+        drain()
+        sum[1], sum[2], sum[3] = sum[1] + M.last.scans, sum[2] + M.last.used, sum[3] + M.last.dropped
+        if r == 1 then firstTail = string.format("since start prescans %d (used %d, dropped %d)", sum[1], sum[2], sum[3]) end
+    end
+    local tenTail = string.format("since start prescans %d (used %d, dropped %d)", sum[1], sum[2], sum[3])
+    local p1, p10 = lines("hourly spread pass 1:"), lines("hourly spread pass 10:")
+    check("pass 行的開服以來累計：第 1 輪是該輪的值、第 10 輪是 10 輪加總（含作廢）", sum[3] > 0 and p1:sub(-#firstTail) == firstTail
+        and p10:sub(-#tenTail) == tenTail and firstTail ~= tenTail and clean())
+
     -- P12. 上游不再經 updateDrain 計費（updateNetwork 換成不掃的 spy）：預掃 ≥3 個都沒經過包裝，連續 3 輪才停用
     boot({ real = true, spy = true })
     rworld()
@@ -1877,7 +1935,12 @@ if arg and arg[1] == "--mutants" then
         { name = "補跑也換 getSquare", from = "if deadline then getSquare = probe end", to = "getSquare = probe" },
         { name = "補跑作廢半途的掃描重來", from = "(job.iso ~= iso or not sameList(job.man, m))", to = "(job.iso ~= iso or not sameList(job.man, m) or not p.dead)" },
         { name = "resume 之後不換回 getSquare", from = "    getSquare = real\n    job.ok, job.err = ok, err", to = "    job.ok, job.err = ok, err" },
-        { name = "沒有換回 getSquare 的保險", from = "    if getSquare == probe then getSquare = real; disable(\"getSquare left swapped\") end", to = "" },
+        { name = "prescan 裡沒有換回 getSquare 的保險", from = "    if getSquare == probe then getSquare = real; disable(\"getSquare left swapped\") end", to = "" },
+        { name = "拿掉 run 開頭的保險", from = "    if getSquare == probe then getSquare = real; disable(\"getSquare left swapped\") end\n    local p = pass",
+            to = "    local p = pass" },
+        { name = "累計不加", from = "    total.scans, total.used, total.dropped = total.scans + p.scans, total.used + p.used, total.dropped + p.dropped\n", to = "" },
+        { name = "累計只記最後一輪", from = "total.scans, total.used, total.dropped = total.scans + p.scans, total.used + p.used, total.dropped + p.dropped",
+            to = "total.scans, total.used, total.dropped = p.scans, p.used, p.dropped" },
         { name = "拿掉 guard（只包一層 pcall）", from = "pcall(guard, job, p.dead, p.from)", to = "pcall(slice, job, p.dead, p.from)" },
         { name = "guard 不包 pcall(slice)", from = "local ok, err = pcall(slice, job, deadline, t0)", to = "local ok, err = true, slice(job, deadline, t0)" },
         { name = "不補外層的錯誤訊息", from = "    if job.ok == nil then job.err = okG and b or a end", to = "" },
