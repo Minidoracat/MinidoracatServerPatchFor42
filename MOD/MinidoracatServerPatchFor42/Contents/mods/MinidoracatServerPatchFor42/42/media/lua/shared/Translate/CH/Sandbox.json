@@ -11,7 +11,7 @@
   "Sandbox_MinidoracatServerPatchFor42_SlimVfeLoad": "減輕區域載入負擔：Vanilla Foods Expanded",
   "Sandbox_MinidoracatServerPatchFor42_SlimVfeLoad_tooltip": "伺服器每載入一個地塊，Vanilla Foods Expanded 都會先檢查地上有沒有物品、有沒有容器，而大多數地塊兩樣都沒有。這個選項改用較快的檢查，兩樣都沒有的地塊直接略過，其餘照樣交給 Vanilla Foods Expanded 處理。物品、熟成與戰利品都不變。重新啟動伺服器後生效；沒有安裝該 MOD 時不做任何事。",
   "Sandbox_MinidoracatServerPatchFor42_SlimPsrHourly": "減輕週期負擔：太陽能電網結算",
-  "Sandbox_MinidoracatServerPatchFor42_SlimPsrHourly_tooltip": "Plysken Solar Revolution 每次結算電力時，會在同一瞬間逐一計算所有電網，伺服器在那段時間完全停頓。這個選項把電網分批結算，每次只算到用完一小段時間，通常幾秒內全部算完（電網越多越久）；單一大型電網本身仍可能造成短暫停頓。每個電網的計算方式不變，但結算時間會錯開，結果也可能不同：每片太陽能板的日照在開始結算時決定，實際充放電則依輪到該電網時的板數、用電與電池狀態計算。上一批還沒算完就到下一次結算時（例如全員睡覺快轉），會先一次算完上一批，那一刻的停頓和原本差不多。結算還沒跑完就關閉伺服器時，還沒輪到的電網少結算一次。重新啟動伺服器後生效；沒有安裝該 MOD 時不做任何事。",
+  "Sandbox_MinidoracatServerPatchFor42_SlimPsrHourly_tooltip": "Plysken Solar Revolution 每次結算電力時，會在同一瞬間逐一計算所有電網，伺服器在那段時間完全停頓。這個選項把電網分批結算，每次只算到用完一小段時間，通常幾秒內全部算完（電網越多越久）；大型建築裡的用電裝置也分成幾小段清點，單一大型電網造成的停頓跟著縮短。每個電網的計算方式不變，但結算時間會錯開，結果也可能不同：每片太陽能板的日照在開始結算時決定，實際充放電則依輪到該電網時的板數與電池狀態計算；用電裝置在結算前幾秒內清點，這幾秒內手動開關的裝置，這一小時可能照開或照關計算（這幾秒內有人用太陽能電腦開關裝置，或開關、拆掉蓄電池庫時，還沒結算的都照當時的狀態重新清點）。上一批還沒算完就到下一次結算時（例如全員睡覺快轉），會先一次算完上一批，那一刻的停頓和原本差不多。結算還沒跑完就關閉伺服器時，還沒輪到的電網少結算一次。重新啟動伺服器後生效；沒有安裝該 MOD 時不做任何事。",
   "Sandbox_MinidoracatServerPatchFor42_SlimGunRackLoad": "減輕區域載入負擔：Working Gun Rack 槍架",
   "Sandbox_MinidoracatServerPatchFor42_SlimGunRackLoad_tooltip": "Working Gun Rack 會在區域載入時，把 0.2.0 版以前掛上槍架的槍放回原位。這個選項只在有槍架的地塊上做這件事，不再逐格檢查每個載入區域。修正的槍與做法都不變。重新啟動伺服器後生效；沒有安裝該 MOD 時不做任何事。",
   "Sandbox_BagUpgradePlus": "背包升級增強",
