@@ -35,13 +35,14 @@ function isServer() return true end
 function writeLog(_, text) logLines[#logLines + 1] = text end
 function getText(key) return key end
 
-local tickHandlers, clientCommandHandlers = {}, {}
+local tickHandlers, clientCommandHandlers, initModDataHandlers = {}, {}, {}
 Events = setmetatable({}, {
     __index = function(_, name)
         return {
             Add = function(fn)
                 if name == "OnTick" then tickHandlers[#tickHandlers + 1] = fn
-                elseif name == "OnClientCommand" then clientCommandHandlers[#clientCommandHandlers + 1] = fn end
+                elseif name == "OnClientCommand" then clientCommandHandlers[#clientCommandHandlers + 1] = fn
+                elseif name == "OnInitGlobalModData" then initModDataHandlers[#initModDataHandlers + 1] = fn end
             end,
         }
     end,
@@ -179,6 +180,47 @@ check(mineTire.amount == 35 and mineTire.synced == 1, "駕駛、數值 35：補�
 print("情境四：damnlib 缺席＝零行為")
 lines = loadTire({ "MinidoracatServerPatchFor42", "rSemiTruck" })
 check(#clientCommandHandlers == 0 and MSP_DamnTirePressure == nil and #lines == 0, "不註冊、不設全域表、不印 log")
+
+-- damnlib 修補防水布（server/Patches/damnlib/MSP_DamnRepairTarp.lua）：包住 DAMN.OnCreate.RepairTarp。上游真檔差分在
+-- scripts/test_damn_repair_tarp.lua；這裡用假上游（同樣讀寫全域 item／skill）守住安裝條件與「每次修自己那塊」（安裝時機在該測試）。
+local TARP = MEDIA .. "/server/Patches/damnlib/MSP_DamnRepairTarp.lua"
+local function loadTarp(mods)
+    local set = {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    MSP_DamnRepairTarp, item, skill = nil, nil, nil
+    Perks = { Mechanics = "Mechanics" }
+    DAMN = { OnCreate = {} }
+    function DAMN.OnCreate.RepairTarp(data)
+        if not item then item = data.tarp end
+        item.cond = item.cond + 1 + (skill or 0)
+    end
+    for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+    local out, realPrint = {}, print
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(function()
+        dofile(TARP)
+        for _, fn in ipairs(initModDataHandlers) do fn(true) end
+    end)
+    print = realPrint
+    if not ok then error(err) end
+    return out
+end
+local mech = { getPerkLevel = function(_, perk) return perk == "Mechanics" and 4 or 0 end }
+
+print("情境四之二：damnlib 在場，修補防水布每次修自己那塊")
+lines = loadTarp({ "damnlib", "MinidoracatServerPatchFor42" })
+check(#lines == 1 and lines[1]:find("repair tarp fix installed", 1, true) ~= nil
+    and DAMN.OnCreate.RepairTarp == MSP_DamnRepairTarp.wrapper, "OnInitGlobalModData 時換上包裝、印一行 installed")
+local tarpA, tarpB = { cond = 10 }, { cond = 10 }
+DAMN.OnCreate.RepairTarp({ tarp = tarpA }, mech)
+DAMN.OnCreate.RepairTarp({ tarp = tarpB }, mech)
+check(tarpA.cond == 15 and tarpB.cond == 15, "A、B 各加在自己身上、照技工 4 級")
+check(item == nil and skill == nil, "全域 item／skill 還原")
+
+print("情境四之三：damnlib 缺席＝零行為")
+lines = loadTarp({ "MinidoracatServerPatchFor42" })
+check(#initModDataHandlers == 0 and MSP_DamnRepairTarp == nil and #lines == 0, "不註冊、不設全域表、不印 log")
 
 -- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
 -- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。
