@@ -180,6 +180,60 @@ print("情境四：damnlib 缺席＝零行為")
 lines = loadTire({ "MinidoracatServerPatchFor42", "rSemiTruck" })
 check(#clientCommandHandlers == 0 and MSP_DamnTirePressure == nil and #lines == 0, "不註冊、不設全域表、不印 log")
 
+-- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
+-- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。
+local PARTS = MEDIA .. "/shared/Patches/MSP_KI5PartRecipes.lua"
+local PARTS_DATA = dofile(MEDIA .. "/shared/Patches/MSP_KI5PartRecipesData.lua")
+local function fakeRecipe()
+    local r = { loads = 0, outputs = 0, n = 0 }
+    local tags = { clear = function() end, add = function() end }
+    local inputs = { size = function() return r.n end, clear = function() r.n = 0 end }
+    function r:getModTags() return tags end
+    function r:getInputs() return inputs end
+    function r:getOutputCount() return self.outputs end
+    function r:OnScriptsLoaded() end
+    function r:Load(_, body)
+        self.loads, self.outputs = self.loads + 1, 1
+        self.n = select(2, body:match("inputs%s*(%b{})"):gsub(",", ""))
+    end
+    return r
+end
+local function loadParts(mods)
+    local set, recipes, out = {}, {}, { inits = 0, loads = 0, lines = {} }
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    function getScriptManager()
+        return {
+            getItem = function(_, full) return { getFullName = function() return full end } end,
+            getCraftRecipe = function(_, full)
+                recipes[full] = recipes[full] or fakeRecipe()
+                return recipes[full]
+            end,
+        }
+    end
+    CraftRecipeManager = { Init = function() out.inits = out.inits + 1 end }
+    local realRequire, realPrint = require, print
+    require = function() return PARTS_DATA end
+    print = function(...) out.lines[#out.lines + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(dofile, PARTS)
+    require, print = realRequire, realPrint
+    if not ok then error(err) end
+    for _, r in pairs(recipes) do out.loads = out.loads + r.loads end
+    return out
+end
+
+print("情境五：KI5 零件配方，上游都缺席＝零行為")
+local parts = loadParts({ "MinidoracatServerPatchFor42", "rSemiTruck" })
+check(parts.loads == 0 and parts.inits == 0 and #parts.lines == 0, "不 Load、不重建索引、不印 log")
+
+print("情境六：KI5 零件配方，上游都在")
+local partMods = {}
+for _, p in ipairs(PARTS_DATA.parts) do partMods[#partMods + 1] = p.mod end
+parts = loadParts(partMods)
+check(parts.loads == #PARTS_DATA.parts and parts.inits == 1, "每條 Load 一次、索引重建一次")
+check(#parts.lines == 1 and parts.lines[1]:find("installed " .. #PARTS_DATA.parts .. " part recipes", 1, true) ~= nil,
+    "只印一行 installed")
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
