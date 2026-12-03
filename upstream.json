@@ -891,7 +891,7 @@
       "wid": "3725311427",
       "mod_id": "PSR",
       "name": "Plysken Solar Revolution",
-      "acked_time_updated": 1795216541,
+      "acked_time_updated": 1796306448,
       "patches": [
         "server/Patches/PSR/MSP_PsrHourlySpread.lua"
       ],
