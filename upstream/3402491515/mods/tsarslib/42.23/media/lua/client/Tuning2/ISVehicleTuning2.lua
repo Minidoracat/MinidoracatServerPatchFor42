@@ -1,5 +1,6 @@
 require "ISUI/ISCollapsableWindow"
 require "ATA2TuningTable"
+require "Tuning2/ATA2TuningRules"
 
 ISVehicleTuning2 = ISCollapsableWindow:derive("ISVehicleTuning2");
 ISVehicleTuning2.instance = nil
@@ -337,40 +338,21 @@ function ISVehicleTuning2:IsRecipeValid(RecipeItem)
         return false 
     end
     
-    if RecipeItem.type == "install" then
-        if RecipeItem.requireModel then
-            if vehiclePart:getModData().tuning2 and  vehiclePart:getModData().tuning2.model ~= RecipeItem.requireModel then
-                -- RecipeItem.error = getText("IGUI_TuningUI_NotInstall")
-                return false
-            end
-        elseif vehiclePart:getInventoryItem() then 
-            RecipeItem.error = getText("IGUI_TuningUI_AlreadyInstall")
-            return false 
-        else
-            RecipeItem.error = nil
-        end
+    -- 42.23: the slot, recipe, skill and required-part rules are the ones the timed actions (and the server) apply
+    -- (ATA2TuningRules.checkState); the window only adds the materials and tools of the nearby containers below.
+    -- Before, the window had its own copy of the rules and did not check requireInstalled / requireUninstalled.
+    if not self.character then return false end
+    local ok, _, code = ATA2TuningRules.checkState(self.character, self.vehicle, vehiclePart, RecipeItem.modelName, RecipeItem.type)
+    if code == "alreadyInstalled" then
+        RecipeItem.error = getText("IGUI_TuningUI_AlreadyInstall")
+    elseif code == "notEmpty" then
+        RecipeItem.error = getText("IGUI_TuningUI_NeedBeEmpty")
+    elseif code == "notInstalled" then
+        RecipeItem.error = getText("IGUI_TuningUI_NotInstall")
     else
-        -- проверяет, что контейнер пустой
-        if round(vehiclePart:getContainerContentAmount(), 3) > 0 then
-            RecipeItem.error = getText("IGUI_TuningUI_NeedBeEmpty")
-            return false 
-        end
-        if not vehiclePart:getInventoryItem() then 
-            RecipeItem.error = getText("IGUI_TuningUI_NotInstall")
-        else
-            RecipeItem.error = nil
-        end
+        RecipeItem.error = nil
     end
-    -- проверка скиллов
-    if RecipeItem.skills then
-        for perkName, perkLevel in pairs(RecipeItem.skills) do
-            local perk = Perks.FromString(perkName)
-            local playerLevel = self.character and self.character:getPerkLevel(perk) or 0
-            if self.character and (playerLevel < perkLevel) then
-                return false 
-            end
-        end
-    end
+    if not ok then return false end
     -- проверяет, что игрок имеет всё нужно для рецепта
     if not self:HasAllRequiredItems(RecipeItem) then 
         -- print("IsRecipeValid: not HasAllRequiredItems")

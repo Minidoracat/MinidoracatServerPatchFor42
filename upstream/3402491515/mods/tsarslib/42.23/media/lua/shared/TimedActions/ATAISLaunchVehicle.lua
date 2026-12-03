@@ -1,4 +1,5 @@
 require "TimedActions/ISBaseTimedAction"
+require "CommonTemplates/TsarActionRules"
 
 local CommonCommands = {}
 
@@ -7,7 +8,8 @@ ATAISLaunchVehicle = ISBaseTimedAction:derive("ATAISLaunchVehicle")
 
 
 function ATAISLaunchVehicle:isValid()
-    return self.trailer and not self.trailer:isRemovedFromWorld();
+    if not (self.trailer and not self.trailer:isRemovedFromWorld()) then return false end
+    return TsarActionRules.isCheating(self.character) or TsarActionRules.canLaunchVehicle(self.character, self.trailer, self.square)
 end
 
 function ATAISLaunchVehicle:update()
@@ -36,6 +38,14 @@ end
 
 
 function ATAISLaunchVehicle:complete()
+    -- 42.23: a dedicated server only runs complete(): loaded trailer near the player, square behind the trailer
+    if not TsarActionRules.isCheating(self.character) then
+        local ok, reason = TsarActionRules.canLaunchVehicle(self.character, self.trailer, self.square)
+        if not ok then
+            print("tsarslib: launch from trailer refused: " .. tostring(reason))
+            return false
+        end
+    end
     local trailer = self.trailer
     if not trailer then
         print("ERROR: Trailer not found! launchVehicle")

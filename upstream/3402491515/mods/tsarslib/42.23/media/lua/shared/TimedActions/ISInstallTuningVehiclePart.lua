@@ -1,12 +1,17 @@
 require "TimedActions/ISBaseTimedAction"
+require "Tuning2/ATA2TuningRules"
 
 ISInstallTuningVehiclePart = ISBaseTimedAction:derive("ISInstallTuningVehiclePart")
 
 function ISInstallTuningVehiclePart:isValid()
 -- print("ISInstallTuningVehiclePart:isValid")
     if ISVehicleMechanics.cheat then return true; end
-    self.character:getModData().tryInstallTuning2Model = self.modelName--TODO check if that must be adapted to B42.13
-    return self.vehicle:canInstallPart(self.character, self.part)
+    -- 42.23: the model reaches ATATuning2.InstallTest.Tuning through a plain Lua field, no longer through the
+    -- character's modData (written on every isValid and saved with the player)
+    ATA2TuningRules.installModel = self.modelName
+    local ok = self.vehicle:canInstallPart(self.character, self.part)
+    ATA2TuningRules.installModel = nil
+    return ok
 end
 
 function ISInstallTuningVehiclePart:waitToStart()
@@ -73,7 +78,9 @@ function ISInstallTuningVehiclePart:complete()
     -- сохраняем состояние первого предмета для передачи в состояние детали.
     local firstCondition = ATA.consumeItems(self.use, self.character)
     
-    ATA2Commands.installTuning(self.vehicle, self.part, self.modelName, firstCondition)
+    if not isClient() then -- ATA2Commands is server-only (MP client crash, fix from Flakheart's tsarslibb42fix)
+        ATA2Commands.installTuning(self.vehicle, self.part, self.modelName, firstCondition)
+    end
     
     return true
 end

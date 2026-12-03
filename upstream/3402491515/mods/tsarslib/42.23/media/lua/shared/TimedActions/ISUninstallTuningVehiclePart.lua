@@ -56,7 +56,9 @@ end
 function ISUninstallTuningVehiclePart:complete()
     ATA.consumeItems(self.use, self.character)
     
-    ATA2Commands.uninstallTuning(self.vehicle, self.part, self.modelName, self.character)
+    if not isClient() then -- ATA2Commands is server-only (MP client crash, fix from Flakheart's tsarslibb42fix)
+        ATA2Commands.uninstallTuning(self.vehicle, self.part, self.modelName, self.character)
+    end
     
     return true
 end
