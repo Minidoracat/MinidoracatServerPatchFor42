@@ -509,6 +509,17 @@ local function suite()
         and MSP_DamnArmorCommandGuard.dataWrapper == nil and printedMatching("armor command guard installed") == 1)
     fire("OnInitGlobalModData", false)
     check("安裝：少了 " .. DATA .. " 時再觸發一次不重包", #printed == 1)
+    -- 三個都不在：第一次就不在、或裝好後上游 reload 全拿掉，都只印一次 NOT installed（再觸發不重印）
+    for _, fresh in ipairs({ true, false }) do
+        reset({ patch = true })
+        for _, name in ipairs({ UPDATE, SAVE, DATA }) do DAMN.ServerHandlers[name] = nil end
+        if fresh then MSP_DamnArmorCommandGuard = nil end
+        printed = {}
+        fire("OnInitGlobalModData", false)
+        fire("OnInitGlobalModData", false)
+        check("安裝：三個都不在（" .. (fresh and "第一次" or "裝好後拿掉") .. "）只印一次 NOT installed",
+            printedMatching("armor command guard NOT installed") == 1 and #printed == 1)
+    end
     reset({ patch = true, mods = { MinidoracatServerPatchFor42 = true } })
     check("軟依賴：damnlib 沒啟用時不註冊事件、不印 log", count("OnInitGlobalModData") == 0 and #printed == 0
         and DAMN.ServerHandlers[UPDATE] == up.update)
@@ -897,6 +908,8 @@ if arg and arg[1] == "--mutants" then
             "wrapper = armorOk and wrapper or nil, saveWrapper = armorOk and saveWrapper or nil," },
         { "少一邊時丟掉原函式", "original = armorOk and original or prev.original, saveOriginal = armorOk and saveOriginal or prev.saveOriginal,",
             "original = armorOk and original or nil, saveOriginal = armorOk and saveOriginal or nil," },
+        { "全都不在時不記狀態", '            .. " missing; re-check upstream.json recheck notes" .. (dataOriginal and "; " .. DATA .. " still refused" or ""))\n    else',
+            '            .. " missing; re-check upstream.json recheck notes" .. (dataOriginal and "; " .. DATA .. " still refused" or ""))\n        if not dataOriginal then return end\n    else' },
     }
     rawPrint("== 突變")
     local survived = 0

@@ -2,8 +2,8 @@
 MSP_DamnPartCommandGuard — damnlib 零件指令（補預設零件、門的動畫同步）的伺服器端驗證
 
 【上游】that DAMN Library（Workshop 3171167894，mod id damnlib，作者 KI5／bikinihorst；42.22.2 載入 `42.20/`），
-以及呼叫 DAMN.Parts:processConfigV2 的各 KI5 車輛 MOD（零件設定在各自的 server/*_server.lua）。upstream.json damnlib 那筆登記本補丁
-（上游宣告 On Lockdown，repo 不留上游快照）。
+以及呼叫 DAMN.Parts:processConfigV2 的各 KI5 車輛 MOD（零件設定在各自的 server/*_server.lua）。upstream.json 有登記本補丁的各筆
+都要照它的 recheck 重核（上游宣告 On Lockdown，repo 不留上游快照）。
 
 【缺陷】42.20/media/lua/server/Commands/DAMN_Parts.lua 的兩個處理器缺少伺服器端驗證：silentPartInstall（補預設零件）與
 syncPartAnimation（門的動畫，伺服器轉發給全部線上玩家；server/DAMN_Server.lua:37-43 也把 vehicle.setDoorOpen 轉給它）。
@@ -15,12 +15,13 @@ shared/DAMN_BackCompat.lua 的 replaceLegacyItems）；syncPartAnimation 只在�
 從表上查，shared/DAMN_Parts.lua:117）：記下各車種零件的預設設定，並在零件 modData 標記已經處理過的槽（客戶端寫不了零件 modData，
 BaseVehicle.java:8274-8281）。silentPartInstall 只放行上游客戶端會送的請求；syncPartAnimation 檢查送的人、零件與動畫名，
 並限制每個玩家每秒的次數。不合格的不交給上游。判斷規則與理由寫在本 repo 不公開的維護文件。
-行為差異：同一個空槽有幾個客戶端同時送時，先到的那筆裝上，後到的不再換掉（上游是後到的換掉）。
+行為差異：同一個空槽有幾個客戶端同時送時，先到的那筆裝上，後到的不再換掉（上游是後到的換掉）；伺服器載入時已經裝著東西、
+或上游記過已補的槽，之後拆空不再自動補（上游有時會再補一次）。
 記錄設定的那段出錯時印一行、上游的 Init 照跑（引擎用 protectedCallVoid 呼叫 Init，VehicleParts.java:443-448，出錯會讓上游的 Init 也不跑）；
-出錯或讀不到舊車資料的那個空槽當成處理過（不補，不放行）。
+讀不到舊車資料時那個空槽照上游原樣處理（上游的 MP 客戶端本來就不讀舊車資料，會再補一次）。
 拒絕時每個玩家第 1、10、100…次各印一行（行數隨次數取對數成長）；log 只印伺服器查到的車種與零件，不印客戶端送的字串。
 兩個處理器各自安裝：上游少了哪個就印 NOT installed、只包另一個。DAMN.Parts.initPartFn 不在時 silentPartInstall 照包，全部拒絕。
-已經是本補丁的包裝就不再包。重包後舊包裝還留在別人的包裝裡時：同一筆請求已經過本補丁的另一層就直接交下去，
+已經是本補丁的包裝就不再包；這次不包的欄位（上游少了它依賴的函式），表上還是上次的包裝就換回原函式。重包後舊包裝還留在別人的包裝裡時：同一筆請求已經過本補丁的另一層就直接交下去，
 自己當入口時照樣檢查（狀態都放在全域表，各次安裝共用）。只在 isServer()（專用服、合作主機）安裝：
 單機的指令經 SinglePlayerServer 在本機觸發 OnClientCommand（同 MSP_DamnItemCommandGuard），玩家沒有對手，不包。
 API：BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，回傳到車身矩形邊的距離平方）、getTimestampMs
@@ -35,7 +36,7 @@ API：BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，回傳
 syncPartAnimation 設回 DAMN.ServerHandlers。rejected／occupied 以玩家帳號為鍵記次數。
 
 【上游更新時要重核】離線測試 scripts/test_damn_part_command_guard.lua 的「前提」照 scripts/ki5trim/prodmods.txt 載入正式服 MOD：
-送 silentPartInstall、setDoorOpen 的地方，零件設定用到的欄位與 default 的寫法，舊物品替換表，上游幾段程式的內容要和現在相同；
+送 silentPartInstall、syncPartAnimation、setDoorOpen 的地方，零件設定用到的欄位與 default 的寫法，舊物品替換表，上游幾段程式的內容要和現在相同；
 不符就 FAIL，照印出的差異重核這裡。
 ]]
 
@@ -97,11 +98,13 @@ local function install()
         local fn = type(t) == "table" and t[name] or nil
         return type(fn) == "function" and fn or nil
     end
-    -- 裝過了，而且每個欄位都還是上次的樣子（本補丁的包裝，或一樣不在）：不再包
+    local managed = type(DAMN) == "table" and type(DAMN.vehicleIsManaged) == "function" -- syncPartAnimation 的包裝要用
+    -- 裝過了，而且每個欄位都還是上次的樣子（本補丁的包裝，上次沒包的是原函式，或一樣不在），
+    -- vehicleIsManaged 也沒有出現或消失：不再包
     if MSP_DamnPartCommandGuard ~= nil then
-        local same = true
+        local same = (prev.wrapper[ANIM] ~= nil) == (current(ANIM) ~= nil and managed)
         for _, name in ipairs({ INSTALL, ANIM, INIT }) do
-            if current(name) ~= prev.wrapper[name] then same = false end
+            if current(name) ~= (prev.wrapper[name] or prev.original[name]) then same = false end
         end
         if same then return end
     end
@@ -167,12 +170,10 @@ local function install()
             local c = G.configs[script] or {}
             G.configs[script] = c
             c[part:getId()] = cfg
-            -- 已經處理過的槽：裝著東西，或有上游的旗標（舊車在這裡補標記）。先記上：查旗標出錯時這個槽不補
+            -- 已經處理過的槽：裝著東西，或有上游的旗標（舊車在這裡補標記）。查旗標出錯時不記：記了就永久補不上，
+            -- 不記等同上游原樣（MP 客戶端不讀舊車資料，shared/DAMN_Helpers.lua:19-33）
             local md = part:getModData()
-            if md[MARK] == nil then
-                md[MARK] = true
-                if part:getInventoryItem() == nil and not flagged(vehicle, part:getId()) then md[MARK] = nil end
-            end
+            if md[MARK] == nil and (part:getInventoryItem() ~= nil or flagged(vehicle, part:getId())) then md[MARK] = true end
         end
         if original[INIT] then
             wrapper[INIT] = function(self, vehicle, part, cfg, ...)
@@ -217,7 +218,7 @@ local function install()
             .. " missing; re-check upstream.json recheck notes")
     end
 
-    if original[ANIM] and type(DAMN.vehicleIsManaged) == "function" then
+    if original[ANIM] and managed then
         wrapper[ANIM] = function(player, args)
             if passed(args) then return original[ANIM](player, args) end
             if type(args) ~= "table" then return end -- 上游讀 args.animation 就丟錯（DAMN_Parts.lua:68），不算拒絕
@@ -252,9 +253,11 @@ local function install()
             .. " missing; re-check upstream.json recheck notes")
     end
 
-    if wrapper[INSTALL] then H[INSTALL] = wrapper[INSTALL] end
-    if wrapper[INIT] then P[INIT] = wrapper[INIT] end
-    if wrapper[ANIM] then H[ANIM] = wrapper[ANIM] end
+    for _, name in ipairs({ INSTALL, ANIM, INIT }) do
+        local t = name == INIT and P or H
+        if wrapper[name] then t[name] = wrapper[name]
+        elseif prev.wrapper[name] ~= nil and current(name) == prev.wrapper[name] then t[name] = original[name] end -- 這次不包：拆掉上次的包裝
+    end
     MSP_DamnPartCommandGuard = { original = original, wrapper = wrapper, rejected = state.rejected, occupied = state.occupied,
         configs = state.configs, swaps = state.swaps, rate = state.rate, MARK = MARK, NEAR = NEAR, RATE_MS = RATE_MS,
         RATE_MAX = RATE_MAX }

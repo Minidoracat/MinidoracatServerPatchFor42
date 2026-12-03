@@ -487,9 +487,15 @@ local function suite()
     reset({ patch = true, remove = { INSTALL } })
     check("上游少了 " .. INSTALL .. "：另一個照包、不包 initPartFn", DAMN.ServerHandlers[ANIM] == MSP_DamnPartCommandGuard.wrapper[ANIM]
         and DAMN.ServerHandlers[INSTALL] == nil and DAMN.Parts.initPartFn == up.init and printedMatching("NOT installed for " .. INSTALL) == 1)
+    fire("OnInitGlobalModData", false)
+    check("上游少了 " .. INSTALL .. "：再觸發一次不重包、不重印", #printed == 2 and DAMN.Parts.initPartFn == up.init
+        and DAMN.ServerHandlers[ANIM] == MSP_DamnPartCommandGuard.wrapper[ANIM] and MSP_DamnPartCommandGuard.original[ANIM] == up.anim)
     reset({ patch = true, remove = { "vehicleIsManaged" } })
     check("上游少了 vehicleIsManaged：不包 " .. ANIM, DAMN.ServerHandlers[ANIM] == up.anim
         and printedMatching("NOT installed for " .. ANIM .. ": DAMN.vehicleIsManaged missing") == 1)
+    fire("OnInitGlobalModData", false)
+    check("上游少了 vehicleIsManaged：再觸發一次不重包、不重印", #printed == 2 and DAMN.ServerHandlers[ANIM] == up.anim
+        and MSP_DamnPartCommandGuard.original[INSTALL] == up.install)
     reset({ patch = true, remove = { "initPartFn" } })
     v = car()
     a = newPlayer("alice")
@@ -515,6 +521,36 @@ local function suite()
     install(a, v, "DAMNBumperFront", "Base.BF1")
     check("裝好後 initPartFn 不見了：重包、舊設定不再用，全部拒絕", printedMatching("initPartFn missing") == 1
         and itemOf(v, "DAMNBumperFront") == "" and rejected("alice") == 1)
+    -- 裝好後上游 reload 拿掉包裝依賴的函式：這次不包的欄位換回原函式（舊包裝會呼叫不在的函式）；補回後只包一層
+    reset({ patch = true })
+    local managedFn = DAMN.vehicleIsManaged
+    DAMN.vehicleIsManaged = nil
+    fire("OnInitGlobalModData", false)
+    check("裝好後 vehicleIsManaged 不見了：" .. ANIM .. " 換回原函式", DAMN.ServerHandlers[ANIM] == up.anim
+        and DAMN.ServerHandlers[INSTALL] == MSP_DamnPartCommandGuard.wrapper[INSTALL])
+    DAMN.vehicleIsManaged = managedFn
+    fire("OnInitGlobalModData", false)
+    check("vehicleIsManaged 補回：" .. ANIM .. " 再包一層", DAMN.ServerHandlers[ANIM] == MSP_DamnPartCommandGuard.wrapper[ANIM]
+        and MSP_DamnPartCommandGuard.original[ANIM] == up.anim)
+    reset({ patch = true })
+    DAMN.ServerHandlers[INSTALL] = nil
+    fire("OnInitGlobalModData", false)
+    local initRestored = DAMN.Parts.initPartFn == up.init
+    DAMN.ServerHandlers[INSTALL] = up.install
+    fire("OnInitGlobalModData", false)
+    g = MSP_DamnPartCommandGuard
+    check("裝好後 " .. INSTALL .. " 不見了：initPartFn 換回原函式，補回後只包一層", initRestored
+        and g.original.initPartFn == up.init and DAMN.Parts.initPartFn == g.wrapper.initPartFn
+        and g.original[INSTALL] == up.install and DAMN.ServerHandlers[INSTALL] == g.wrapper[INSTALL])
+    -- 重包時沿用已記下的設定：先載入車、上游 reload 換掉一個處理器再重包，之後的合法補裝照裝
+    reset({ patch = true })
+    v = car()
+    a = newPlayer("alice")
+    serverLoad(v, ALL)
+    DAMN.ServerHandlers[INSTALL] = up.install
+    fire("OnInitGlobalModData", false)
+    install(a, v, "DAMNBumperFront", "Base.BF1")
+    check("重包後沿用已記下的設定：合法補裝照裝", itemOf(v, "DAMNBumperFront") == "Base.BF1" and rejected("alice") == 0)
     -- 別的 MOD 包在本補丁外層，之後又重包：舊包裝直接交給它包住的函式，合法請求照裝、不重複記數
     reset({ patch = true })
     v = car()
@@ -637,7 +673,7 @@ local function suite()
     end)
     check("舊車：旗標在 mule 零件上的槽（含車身被改成已搬過），原樣照裝、補丁拒絕、沒有讀取錯誤", r.raw[1] == "Base.SS2/0"
         and r.raw[2] == "Base.SS2/0" and r.patched[1] == "/1" and r.patched[2] == "/1" and r.patched.log == 0)
-    -- 讀不到舊車資料（上游拿掉 BackCompat、或讀的時候出錯）：空槽當成處理過、不補，印一行
+    -- 讀不到舊車資料（上游拿掉 BackCompat、或讀的時候出錯）：照上游原樣補一次（MP 客戶端本來就不讀舊車資料），印一行
     for i, how in ipairs({ "missing", "throws", "not a table" }) do
         reset({ patch = true })
         local back = DAMN.BackCompat
@@ -649,8 +685,8 @@ local function suite()
         serverLoad(vv, ALL)
         DAMN.BackCompat = back
         install(p, vv, "DAMNSideSteps", "Base.SS2")
-        check("讀不到舊車資料（" .. how .. "）：空槽當成處理過、拒絕，印一行", itemOf(vv, "DAMNSideSteps") == ""
-            and rejected("carol" .. i) == 1 and printedMatching("could not record part defaults") == 1)
+        check("讀不到舊車資料（" .. how .. "）：空槽照上游原樣補、不算拒絕，印一行", itemOf(vv, "DAMNSideSteps") == "Base.SS2"
+            and rejected("carol" .. i) == 0 and printedMatching("could not record part defaults") == 1)
     end
 
     -- 5. 槽裡有東西：不換、不算拒絕、不印
@@ -950,12 +986,12 @@ if arg and arg[1] == "--mutants" then
             "local c = G.configs[script] or {}\n            G.configs[script] = c", "local c = G.configs.all or {}\n            G.configs.all = c" },
         { "沒有設定也放行", "            if cfg == nil then return reject(player, INSTALL, \"no default for \" .. script .. \" \" .. id) end",
             "            if cfg == nil then return original[INSTALL](player, args) end" },
-        { "Init 不鎖裝著東西的槽", "if part:getInventoryItem() == nil and not flagged(", "if not flagged(" },
-        { "Init 不看旗標", " and not flagged(vehicle, part:getId()) then md[MARK] = nil end", " then md[MARK] = nil end" },
-        { "讀不到舊旗標當沒處理過", 'then error("DAMN.BackCompat.getModData missing") end', "then return false end" },
-        { "讀到的不是表當沒處理過", 'if type(old) ~= "table" then error(', 'if type(old) ~= "table" then do return false end error(' },
-        { "查旗標出錯時放行", "                md[MARK] = true\n                if part:getInventoryItem() == nil and not flagged(vehicle, part:getId()) then md[MARK] = nil end\n",
-            "                if part:getInventoryItem() ~= nil or flagged(vehicle, part:getId()) then md[MARK] = true end\n" },
+        { "Init 不鎖裝著東西的槽", "(part:getInventoryItem() ~= nil or flagged(", "(flagged(" },
+        { "Init 不看旗標", " or flagged(vehicle, part:getId())) then md[MARK] = true end", " or false) then md[MARK] = true end" },
+        { "BackCompat 不在時不印", 'then error("DAMN.BackCompat.getModData missing") end', "then return false end" },
+        { "讀到的不是表時不印", 'if type(old) ~= "table" then error(', 'if type(old) ~= "table" then do return false end error(' },
+        { "讀不到時鎖死", "            if md[MARK] == nil and (part:getInventoryItem() ~= nil or flagged(vehicle, part:getId())) then md[MARK] = true end\n",
+            "            if md[MARK] == nil then\n                md[MARK] = true\n                if part:getInventoryItem() == nil and not flagged(vehicle, part:getId()) then md[MARK] = nil end\n            end\n" },
         { "Init 不看 mule 上的舊旗標", "            if type(B) ~= \"table\" or type(B.getModData)",
             "            do return false end\n            if type(B) ~= \"table\" or type(B.getModData)" },
         { "搬過的記號就不看 mule", "            local B = DAMN.BackCompat\n",
@@ -990,17 +1026,24 @@ if arg and arg[1] == "--mutants" then
         { "重包到自己的包裝", "        if fn ~= nil and fn == prev.wrapper[name] then fn = prev.original[name] end\n", "" },
         { "不擋重包", "        if same then return end\n", "" },
         { "初次安裝全缺不印", "    if MSP_DamnPartCommandGuard ~= nil then\n        local same", "    if true then\n        local same" },
-        { "處理器不見了不算變動", "if current(name) ~= prev.wrapper[name] then same = false end",
-            "if current(name) ~= nil and current(name) ~= prev.wrapper[name] then same = false end" },
+        { "vehicleIsManaged 變動不重包", "local same = (prev.wrapper[ANIM] ~= nil) == (current(ANIM) ~= nil and managed)", "local same = true" },
+        { "處理器不見了不算變動", "if current(name) ~= (prev.wrapper[name] or prev.original[name]) then same = false end",
+            "if current(name) ~= nil and current(name) ~= (prev.wrapper[name] or prev.original[name]) then same = false end" },
         { "initPartFn 不見了仍用舊設定", "configs = original[INIT] and prev.configs or {},", "configs = prev.configs or {}," },
+        { "重包時一律從空表開始", "configs = original[INIT] and prev.configs or {},", "configs = {}," },
         { "舊包裝一律放行", "local function passed(args) return type(args) == \"table\" and MSP_DamnPartCommandGuard.passing == args end",
             "local function passed(args) return type(args) == \"table\" and (MSP_DamnPartCommandGuard.passing == args or MSP_DamnPartCommandGuard.wrapper ~= wrapper) end" },
         { "不標記已檢查", "        G.passing = args\n", "        G.passing = nil\n" },
+        { "不比對 args", "MSP_DamnPartCommandGuard.passing == args end", "MSP_DamnPartCommandGuard.passing ~= nil end" },
         { "log 不節流", "if isPowerOfTen(n) then", "if true then" },
         { "限速次數抄錯", "local RATE_MS, RATE_MAX = 1000, 8", "local RATE_MS, RATE_MAX = 1000, 9" },
         { "initPartFn 不在時放行", '            print(PREFIX .. " part command guard: DAMN.Parts." .. INIT',
             '            state.configs = setmetatable({}, { __index = function() return { DAMNBumperFront = { default = "first" } } end })\n'
             .. '            print(PREFIX .. " part command guard: DAMN.Parts." .. INIT' },
+        { "上次沒包的欄位只比包裝", "if current(name) ~= (prev.wrapper[name] or prev.original[name]) then",
+            "if current(name) ~= prev.wrapper[name] then" },
+        { "這次不包時不拆舊包裝", "        elseif prev.wrapper[name] ~= nil and current(name) == prev.wrapper[name] then t[name] = original[name] end",
+            "        end" },
     }
     rawPrint("== 突變")
     local survived = 0
