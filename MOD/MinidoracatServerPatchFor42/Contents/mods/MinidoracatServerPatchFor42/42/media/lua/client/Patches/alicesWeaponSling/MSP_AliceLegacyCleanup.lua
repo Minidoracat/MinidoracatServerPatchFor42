@@ -9,17 +9,20 @@ MSP_AliceLegacyCleanup — Alice's Weapon Sling 在多人模式清舊版零件�
 
 【修法】只在 MP 客戶端（isClient()）：把上游表 AliceWeaponSling.WeightReductionPart 的 cleanCharacter 與 remove 換掉，
 上游的登入排程（:127、:141）、背包樹清理（:93、:109、:114）與 hotbar 用的 removeLegacyWeaponPart（:70-72）都經這兩個欄位呼叫。
-換上的版本不動物品，只讀判斷：背包樹（containsEvalRecurse，含袋子）有散件、或武器的 Sling 槽裝著它，就送
+換上的版本不動零件，只讀判斷：背包樹（containsEvalRecurse，含袋子）有散件、或武器的 Sling 槽裝著它，就送
 MinidoracatServerPatchFor42.aliceLegacyCleanup（沒有參數）請伺服器清。onlineID 還是 -1 時不送：OnCreatePlayer、OnGameStart
 當下還沒連上，sendClientCommand 只在本機觸發（LuaManager.java:8872-8884、IngameState.java:766-778）；上游第 1、10、30、60 tick
-的排程會再呼叫一次，那時才送得到。兩個欄位都要換：原版 hotbar 在 OnCreatePlayer 當下就 refresh，上游的 attachItem 會先經
-removeLegacyWeaponPart 在本機拆掉掛著的武器上的零件（client/AliceWeaponSling_ISHotbar.lua:328-329），之後就判斷不到。
+的排程會再呼叫一次，那時才送得到。兩個欄位都要換：原版 hotbar 在 OnCreatePlayer 當下就 refresh，上游的 attachItem 掛上武器後
+就經 removeLegacyWeaponPart 在本機拆掉零件（client/AliceWeaponSling_ISHotbar.lua:320-329），之後就判斷不到。
+送之前先拿掉本機背包樹裡裝著舊零件的武器 modData 的舊鍵（伺服器清的時候也拿掉）：伺服器卸零件後送 SyncHandWeaponFields，
+武器 modData 空了封包就不帶 modData，客戶端每個連線重用同一個封包物件、沒帶就沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、
+222-229，PacketsCache.java:38-39），本機那把還有舊鍵（hasModData 為真）就會被換成上一把槍的 modData。
 單機（isClient() 是 false）照上游原樣：沒有網路，本機刪就對了。
 
 【為什麼不改上游】同伺服器檔。
 
 【軟依賴】不 require 上游。不是 MP 客戶端、或 getActivatedMods() 沒有 alicesWeaponSling 就直接 return：不換函式、不印 log。
-上游表的形狀不符（cleanCharacter、remove 不是函式，或 PART_FULL_TYPE、PART_TYPE 不是字串）印一行 NOT installed、不換。
+上游表的形狀不符（cleanCharacter、remove 不是函式，或 PART_FULL_TYPE、PART_TYPE、MODDATA_KEY 不是字串）印一行 NOT installed、不換。
 
 【E2E】負對照把 MSP_AliceLegacyCleanup.enabled 設成 false（兩個欄位都照上游原樣）。
 ]]
@@ -30,7 +33,7 @@ if not (mods:contains("alicesWeaponSling") or mods:contains("\\alicesWeaponSling
 
 local AWS = AliceWeaponSling and AliceWeaponSling.WeightReductionPart
 if type(AWS) ~= "table" or type(AWS.cleanCharacter) ~= "function" or type(AWS.remove) ~= "function"
-    or type(AWS.PART_FULL_TYPE) ~= "string" or type(AWS.PART_TYPE) ~= "string" then
+    or type(AWS.PART_FULL_TYPE) ~= "string" or type(AWS.PART_TYPE) ~= "string" or type(AWS.MODDATA_KEY) ~= "string" then
     print("[MinidoracatServerPatchFor42][alicesWeaponSling] legacy cleanup fix NOT installed: upstream changed shape")
     return
 end
@@ -47,7 +50,10 @@ end
 local function isLegacy(item) return item:getFullType() == AWS.PART_FULL_TYPE or hasLegacyPart(item) end
 
 local function request(character)
-    if character:getOnlineID() ~= -1 then sendClientCommand(character, MODULE, COMMAND, {}) end
+    if character:getOnlineID() == -1 then return end
+    local weapons = character:getInventory():getAllEvalRecurse(hasLegacyPart)
+    for i = 0, weapons:size() - 1 do weapons:get(i):getModData()[AWS.MODDATA_KEY] = nil end
+    sendClientCommand(character, MODULE, COMMAND, {})
 end
 
 local function clean(character)

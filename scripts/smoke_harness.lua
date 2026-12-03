@@ -509,7 +509,7 @@ local LEGACY_SERVER = MEDIA .. "/server/Patches/alicesWeaponSling/MSP_AliceLegac
 local LEGACY_CLIENT = MEDIA .. "/client/Patches/alicesWeaponSling/MSP_AliceLegacyCleanup.lua"
 local function fakeAws()
     local clean, remove = function() end, function() end
-    AliceWeaponSling = { WeightReductionPart = { cleanCharacter = clean, remove = remove, PART_FULL_TYPE = "Base.X", PART_TYPE = "Sling" } }
+    AliceWeaponSling = { WeightReductionPart = { cleanCharacter = clean, remove = remove, PART_FULL_TYPE = "Base.X", PART_TYPE = "Sling", MODDATA_KEY = "K" } }
     return clean, remove
 end
 
