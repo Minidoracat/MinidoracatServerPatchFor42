@@ -3,7 +3,7 @@
 -- 差分：同一份背包（主背包、袋子、袋中袋的散件，主背包、袋子、手上裝著舊零件的武器，對照用的別的零件與 modData 舊鍵），
 -- 「上游原樣在單機」的結果＝「MP 客戶端送指令、伺服器處理後」的結果；MP 客戶端不動零件，只送指令。
 -- 伺服器卸零件後 modData 空了的武器：上游原樣的同步封包不帶 modData、客戶端沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、222-229，
--- 照引擎的收法套到客戶端那份）；補丁先放標記，清理的同步與之後原版的同步都帶 modData（各種到達順序都試）。
+-- 照引擎的收法套到客戶端那份）；補丁先放標記，清理的同步與之後原版的同步都帶 modData（各種到達順序都試；只比 modData 與零件，不模擬彈量）。
 -- 假引擎：背包與袋子（getItems 0 起算、Remove、containsEvalRecurse／getItemWithIDRecursiv 會進袋子，ItemContainer.java:1194、1263-1290、3125；
 -- getCharacter 沿袋子往上找主人）、HandWeapon（getWeaponPart、detachWeaponPart 不放回容器，HandWeapon.java:1814-1840）、
 -- sendRemoveItemFromContainer、syncHandWeaponFields、sendClientCommand、getTimestampMs、getOnlinePlayers、
