@@ -14,15 +14,14 @@ MinidoracatServerPatchFor42.aliceLegacyCleanup（沒有參數）請伺服器清�
 當下還沒連上，sendClientCommand 只在本機觸發（LuaManager.java:8872-8884、IngameState.java:766-778）；上游第 1、10、30、60 tick
 的排程會再呼叫一次，那時才送得到。兩個欄位都要換：原版 hotbar 在 OnCreatePlayer 當下就 refresh，上游的 attachItem 掛上武器後
 就經 removeLegacyWeaponPart 在本機拆掉零件（client/AliceWeaponSling_ISHotbar.lua:320-329），之後就判斷不到。
-送之前先拿掉本機背包樹裡裝著舊零件的武器 modData 的舊鍵（伺服器清的時候也拿掉）：伺服器卸零件後送 SyncHandWeaponFields，
-武器 modData 空了封包就不帶 modData，客戶端每個連線重用同一個封包物件、沒帶就沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、
-222-229，PacketsCache.java:38-39），本機那把還有舊鍵（hasModData 為真）就會被換成上一把槍的 modData。
+收到伺服器的 aliceLegacyCleared（參數 ids）就把那幾把武器的 modData 清空：伺服器卸完零件後 modData 空了的武器，同步封包不帶
+modData，客戶端會沿用上一包的（原因寫在伺服器檔「修法」）。
 單機（isClient() 是 false）照上游原樣：沒有網路，本機刪就對了。
 
 【為什麼不改上游】同伺服器檔。
 
 【軟依賴】不 require 上游。不是 MP 客戶端、或 getActivatedMods() 沒有 alicesWeaponSling 就直接 return：不換函式、不印 log。
-上游表的形狀不符（cleanCharacter、remove 不是函式，或 PART_FULL_TYPE、PART_TYPE、MODDATA_KEY 不是字串）印一行 NOT installed、不換。
+上游表的形狀不符（cleanCharacter、remove 不是函式，或 PART_FULL_TYPE、PART_TYPE 不是字串）印一行 NOT installed、不換。
 
 【E2E】負對照把 MSP_AliceLegacyCleanup.enabled 設成 false（兩個欄位都照上游原樣）。
 ]]
@@ -33,12 +32,12 @@ if not (mods:contains("alicesWeaponSling") or mods:contains("\\alicesWeaponSling
 
 local AWS = AliceWeaponSling and AliceWeaponSling.WeightReductionPart
 if type(AWS) ~= "table" or type(AWS.cleanCharacter) ~= "function" or type(AWS.remove) ~= "function"
-    or type(AWS.PART_FULL_TYPE) ~= "string" or type(AWS.PART_TYPE) ~= "string" or type(AWS.MODDATA_KEY) ~= "string" then
+    or type(AWS.PART_FULL_TYPE) ~= "string" or type(AWS.PART_TYPE) ~= "string" then
     print("[MinidoracatServerPatchFor42][alicesWeaponSling] legacy cleanup fix NOT installed: upstream changed shape")
     return
 end
 
-local MODULE, COMMAND = "MinidoracatServerPatchFor42", "aliceLegacyCleanup"
+local MODULE, COMMAND, CLEARED = "MinidoracatServerPatchFor42", "aliceLegacyCleanup", "aliceLegacyCleared"
 local upstreamClean, upstreamRemove = AWS.cleanCharacter, AWS.remove
 
 local function hasLegacyPart(weapon)
@@ -50,10 +49,7 @@ end
 local function isLegacy(item) return item:getFullType() == AWS.PART_FULL_TYPE or hasLegacyPart(item) end
 
 local function request(character)
-    if character:getOnlineID() == -1 then return end
-    local weapons = character:getInventory():getAllEvalRecurse(hasLegacyPart)
-    for i = 0, weapons:size() - 1 do weapons:get(i):getModData()[AWS.MODDATA_KEY] = nil end
-    sendClientCommand(character, MODULE, COMMAND, {})
+    if character:getOnlineID() ~= -1 then sendClientCommand(character, MODULE, COMMAND, {}) end
 end
 
 local function clean(character)
@@ -68,5 +64,23 @@ local function remove(character, weapon)
     return false
 end
 
-MSP_AliceLegacyCleanup = { enabled = true, clean = clean, remove = remove, upstreamClean = upstreamClean, upstreamRemove = upstreamRemove }
+local function onServerCommand(module, command, args)
+    if module ~= MODULE or command ~= CLEARED or type(args) ~= "table" or type(args.ids) ~= "table" then return end
+    for p = 0, getNumActivePlayers() - 1 do
+        local player = getSpecificPlayer(p)
+        if player then
+            local inventory = player:getInventory()
+            for _, id in ipairs(args.ids) do
+                local weapon = inventory:getItemWithIDRecursiv(id)
+                if weapon and instanceof(weapon, "HandWeapon") then table.wipe(weapon:getModData()) end
+            end
+        end
+    end
+end
+
+MSP_AliceLegacyCleanup = {
+    enabled = true, clean = clean, remove = remove, onServerCommand = onServerCommand,
+    upstreamClean = upstreamClean, upstreamRemove = upstreamRemove,
+}
 AWS.cleanCharacter, AWS.remove = clean, remove
+Events.OnServerCommand.Add(onServerCommand)
