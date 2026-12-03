@@ -222,6 +222,53 @@ print("情境四之三：damnlib 缺席＝零行為")
 lines = loadTarp({ "MinidoracatServerPatchFor42" })
 check(#initModDataHandlers == 0 and MSP_DamnRepairTarp == nil and #lines == 0, "不註冊、不設全域表、不印 log")
 
+-- damnlib 焊槍拆電池（server/Patches/damnlib/MSP_DamnWeldingGunBattery.lua）：上游缺 OnCreate 時補上。上游真檔差分、
+-- 電量換算與安裝時機在 scripts/test_damn_welding_gun_battery.lua；這裡守住安裝條件與「電量搬進電池、焊槍歸 0」。
+local WELD = MEDIA .. "/server/Patches/damnlib/MSP_DamnWeldingGunBattery.lua"
+local function loadWeld(mods)
+    local set = {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    MSP_DamnWeldingGunBattery = nil
+    DAMN = { OnCreate = {} }
+    for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+    local out, realPrint = {}, print
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(function()
+        dofile(WELD)
+        for _, fn in ipairs(initModDataHandlers) do fn(true) end
+    end)
+    print = realPrint
+    if not ok then error(err) end
+    return out
+end
+local function drainable(uses, max)
+    local it = { uses = uses, max = max, syncs = 0 }
+    function it:getCurrentUses() return self.uses end
+    function it:getMaxUses() return self.max end
+    function it:setCurrentUsesFrom(o) self.uses = math.floor(o.uses / o.max * self.max) end
+    function it:setCurrentUsesFloat(f) self.uses = math.floor(f * self.max + 0.5) end
+    function it:syncItemFields() self.syncs = self.syncs + 1 end
+    return it
+end
+
+print("情境四之四：damnlib 在場，焊槍拆電池把電量搬進電池")
+lines = loadWeld({ "damnlib", "MinidoracatServerPatchFor42" })
+check(#lines == 1 and lines[1]:find("welding gun battery fix installed", 1, true) ~= nil
+    and DAMN.OnCreate.PlasticWeldingGunBatteryRemoval == MSP_DamnWeldingGunBattery.handler,
+    "OnInitGlobalModData 時補上 OnCreate、印一行 installed")
+local gun, battery = drainable(556, 1111), drainable(142, 142)
+DAMN.OnCreate.PlasticWeldingGunBatteryRemoval({
+    getFirstInputItemWithFlag = function(_, flag) if flag == "NotEmpty" then return gun end end,
+    getAllCreatedItems = function() return { size = function() return 1 end, get = function() return battery end } end,
+}, {})
+check(gun.uses == 0 and battery.uses == 71 and battery.syncs == 1, "焊槍 556/1111 → 電池 71/142、焊槍 0、電池同步一次")
+
+print("情境四之五：damnlib 缺席＝零行為")
+lines = loadWeld({ "MinidoracatServerPatchFor42" })
+check(#initModDataHandlers == 0 and MSP_DamnWeldingGunBattery == nil and #lines == 0
+    and DAMN.OnCreate.PlasticWeldingGunBatteryRemoval == nil, "不註冊、不設全域表、不印 log、不補函式")
+
 -- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
 -- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。
 local PARTS = MEDIA .. "/shared/Patches/MSP_KI5PartRecipes.lua"
