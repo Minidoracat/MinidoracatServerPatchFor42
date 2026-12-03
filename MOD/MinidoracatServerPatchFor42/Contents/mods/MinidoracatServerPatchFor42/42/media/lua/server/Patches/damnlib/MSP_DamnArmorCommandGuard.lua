@@ -6,21 +6,21 @@ MSP_DamnArmorCommandGuard — damnlib 裝甲同步指令的伺服器端驗證
 （上游宣告 On Lockdown，repo 不留上游快照）。
 
 【缺陷】裝甲同步的兩個伺服器處理器（42.20/media/lua/server/Commands/DAMN_Armor.lua 的 savePartsCondition、
-updatePartConditions）缺少伺服器端驗證；同目錄 DAMN_Data.lua 的 setPartModData 也沒有驗證，能改到裝甲驗證依賴的零件資料。
-細節不寫在公開檔。正常遊玩時裝甲同步的兩個指令只由有裝甲程式的車（客戶端 DAMN.Armor:add 登記的車種）上的玩家客戶端自動送；
-正式服的 MOD 沒有送 setPartModData 的。
+updatePartConditions）缺少伺服器端驗證；同目錄 DAMN_Data.lua 的 setPartModData 也沒有驗證，能寫任何零件資料，
+包括裝甲驗證依賴的欄位。細節不寫在公開檔。正常遊玩時裝甲同步的兩個指令只由有裝甲程式的車（客戶端 DAMN.Armor:add 登記的車種）
+上的玩家客戶端自動送；正式服的 MOD 沒有送 setPartModData 的。
 
 【修法】在 OnInitGlobalModData 包住這三個處理器（處理器在呼叫當下從表上查，DAMN_Server.lua:36，換表上的欄位就生效）。
-裝甲同步的兩個：交給上游前檢查送的人、車種與送上來的耐久，不合格的整筆或該項不交給上游。setPartModData：交給上游前拿掉
-裝甲驗證依賴的欄位，其他欄位照原樣。判斷規則與理由寫在本 repo 不公開的維護文件。
+裝甲同步的兩個：交給上游前檢查送的人、車種與送上來的耐久，不合格的整筆或該項不交給上游。setPartModData：沒有合法的送出者，
+帶資料的請求整筆不交給上游。判斷規則與理由寫在本 repo 不公開的維護文件。
 ARMOR 表是上游客戶端會替它送的車種：伺服器不載 client/，只能照抄正式服各 MOD 的登記。FLOOR 表是各車裝甲程式的固定下限。
 拒絕時每個玩家第 1、10、100…次各印一行（行數隨次數取對數成長）。
-裝甲同步的兩個處理器有一個不在就印 NOT installed、三個都不包；setPartModData 不在時只包另外兩個。已經是本補丁的包裝就不再包。只在 isServer()（專用服、合作主機）安裝：
+裝甲同步的兩個處理器有一個不在就印 NOT installed、這兩個都不包，setPartModData 照樣包；setPartModData 不在時只包另外兩個。已經是本補丁的包裝就不再包。只在 isServer()（專用服、合作主機）安裝：
 單機的指令經 SinglePlayerServer 在本機觸發 OnClientCommand（同 MSP_DamnItemCommandGuard），玩家沒有對手，不包。
 API：BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，回傳到車身矩形邊的距離平方）、getTimestampMs
 （LuaManager.java:9231）、VehiclePart.setCondition 夾在 0～100（VehiclePart.java:870-872）。
 
-【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換兩個表欄位；
+【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換三個表欄位；
 ARMOR 與 FLOOR 表是從各車輛 MOD 的客戶端裝甲程式抄下的車種、零件名與數字。
 
 【軟依賴】不 require 上游。不是伺服器、或 getActivatedMods() 沒有 damnlib 就直接 return：不註冊事件、不印 log。
@@ -219,13 +219,10 @@ local function install()
     local save = type(handlers) == "table" and handlers[SAVE]
     local data = type(handlers) == "table" and handlers[DATA]
     local prev = MSP_DamnArmorCommandGuard or {}
-    if prev.wrapper ~= nil and update == prev.wrapper and save == prev.saveWrapper
-        and (type(data) ~= "function" or data == prev.dataWrapper) then return end
-    if type(update) ~= "function" or type(save) ~= "function" then
-        print(PREFIX .. " armor command guard NOT installed: DAMN.ServerHandlers." .. UPDATE .. "/" .. SAVE
-            .. " missing; re-check upstream.json recheck notes")
-        return
-    end
+    local armorOk = type(update) == "function" and type(save) == "function"
+    local dataDone = type(data) ~= "function" or data == prev.dataWrapper
+    if MSP_DamnArmorCommandGuard ~= nil and dataDone and (armorOk and update == prev.wrapper and save == prev.saveWrapper
+        or not armorOk and not prev.armorOn) then return end
     -- 只有一邊被上游 reload 換掉時，另一邊拆回原函式再包，不包到自己的包裝
     local original = update == prev.wrapper and prev.original or update
     local saveOriginal = save == prev.saveWrapper and prev.saveOriginal or save
@@ -337,21 +334,28 @@ local function install()
         return saveOriginal(player, args)
     end
 
+    -- 正式服沒有 MOD 送這個指令：整筆不交給上游。沒帶 data 的上游本來就不動作，不算拒絕
     local function dataWrapper(player, args)
-        if type(args) == "table" and type(args.data) == "table" and args.data.saveCond ~= nil then
-            args.data.saveCond = nil
-            reject(player, DATA, "saveCond")
-        end
-        return dataOriginal(player, args)
+        if type(args) == "table" and args.data ~= nil then reject(player, DATA, "refused") end
     end
 
-    handlers[UPDATE] = wrapper
-    handlers[SAVE] = saveWrapper
     if dataOriginal then handlers[DATA] = dataWrapper end
-    MSP_DamnArmorCommandGuard = { original = original, saveOriginal = saveOriginal, wrapper = wrapper, saveWrapper = saveWrapper,
+    if not armorOk then
+        -- setPartModData 的拒絕不靠裝甲同步的兩個處理器，照樣包
+        print(PREFIX .. " armor command guard NOT installed: DAMN.ServerHandlers." .. UPDATE .. "/" .. SAVE
+            .. " missing; re-check upstream.json recheck notes" .. (dataOriginal and "; " .. DATA .. " still refused" or ""))
+        if not dataOriginal then return end
+    else
+        handlers[UPDATE] = wrapper
+        handlers[SAVE] = saveWrapper
+    end
+    -- 少一邊時留著上次的包裝與原函式：另一邊還掛著舊包裝，補回時才認得出來、不包第二層
+    MSP_DamnArmorCommandGuard = { armorOn = armorOk,
+        original = armorOk and original or prev.original, saveOriginal = armorOk and saveOriginal or prev.saveOriginal,
+        wrapper = armorOk and wrapper or prev.wrapper, saveWrapper = armorOk and saveWrapper or prev.saveWrapper,
         dataOriginal = dataOriginal, dataWrapper = dataOriginal and dataWrapper or nil,
         rejected = rejected, recent = recent, ARMOR = ARMOR, FLOOR = FLOOR, NEAR = NEAR, RECENT_MS = RECENT_MS, RFS_COND = RFS_COND }
-    print(PREFIX .. " armor command guard installed")
+    if armorOk then print(PREFIX .. " armor command guard installed") end
 end
 
 Events.OnInitGlobalModData.Add(install)

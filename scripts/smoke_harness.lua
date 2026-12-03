@@ -417,11 +417,12 @@ local ARMOR = "/server/Patches/damnlib/MSP_DamnArmorCommandGuard.lua"
 function instanceof(o, class) return type(o) == "table" and o.class == class end
 Vector2f = { new = function() return {} end }
 local function armorDamn()
-    local damn = { ServerHandlers = {}, updates = 0 }
+    local damn = { ServerHandlers = {}, updates = 0, dataWrites = 0 }
     function damn.ServerHandlers.updatePartConditions(_, args)
         for _ in pairs(args.conditions) do damn.updates = damn.updates + 1 end
     end
     function damn.ServerHandlers.savePartsCondition() end
+    function damn.ServerHandlers.setPartModData() damn.dataWrites = damn.dataWrites + 1 end
     return damn
 end
 local function armorCar(x)
@@ -452,6 +453,13 @@ DAMN.ServerHandlers.updatePartConditions(rider, { _vehicle = mineCar, conditions
 print = realPrint
 check(DAMN.updates == 1 and #armorLog == 1 and armorLog[1]:find("not in or next to Base.87chevySuburban", 1, true) ~= nil,
     "別台車的請求拒絕並印一行、自己車上補回基準照收")
+local dataLog = {}
+print = function(...) dataLog[#dataLog + 1] = table.concat({ ... }, " ") end
+DAMN.ServerHandlers.setPartModData({ getUsername = function() return "smoke-data" end },
+    { _vehicle = mineCar, part = "WindowFrontLeft", data = { saveCond = 100 } })
+print = realPrint
+check(DAMN.dataWrites == 0 and DAMN.ServerHandlers.setPartModData == MSP_DamnArmorCommandGuard.dataWrapper and #dataLog == 1
+    and dataLog[1]:find("setPartModData from smoke-data: refused", 1, true) ~= nil, "setPartModData 帶資料的整筆拒絕並印一行")
 
 print("情境四之十五：單機與 damnlib 缺席＝裝甲同步補丁零行為")
 for _, case in ipairs({ { "單機", false, { "damnlib", "MinidoracatServerPatchFor42" } }, { "damnlib 缺席", true, { "MinidoracatServerPatchFor42" } } }) do
@@ -540,6 +548,88 @@ lines = loadSling(LEGACY_CLIENT, SLING_MODS, true)
 check(MSP_AliceLegacyCleanup == nil and #lines == 1 and lines[1]:find("legacy cleanup fix NOT installed", 1, true) ~= nil
     and AliceWeaponSling.WeightReductionPart.cleanCharacter == legacyClean, "客戶端、上游形狀不符：印一行 NOT installed、不換")
 AliceWeaponSling = nil
+
+-- damnlib 零件指令驗證（server/Patches/damnlib/MSP_DamnPartCommandGuard.lua）：上游真檔差分、正式服零件設定掃描與突變在
+-- scripts/test_damn_part_command_guard.lua；這裡守住安裝條件與「伺服器沒記到預設設定的補裝請求拒絕」。
+local PART_GUARD = "/server/Patches/damnlib/MSP_DamnPartCommandGuard.lua"
+local function partDamn()
+    local damn = { ServerHandlers = {}, Parts = {}, installs = 0 }
+    function damn.ServerHandlers.silentPartInstall() damn.installs = damn.installs + 1 end
+    function damn.ServerHandlers.syncPartAnimation() end
+    function damn.Parts.initPartFn() end
+    function damn.vehicleIsManaged() return true end
+    return damn
+end
+
+print("情境四之二十：專用服 damnlib 在場，零件指令先驗證")
+MSP_DamnPartCommandGuard = nil
+lines = loadDamn(PART_GUARD, { "damnlib", "MinidoracatServerPatchFor42" }, partDamn())
+local partWrap = MSP_DamnPartCommandGuard and MSP_DamnPartCommandGuard.wrapper or {}
+check(#lines == 1 and lines[1]:find("part command guard installed", 1, true) ~= nil
+    and DAMN.ServerHandlers.silentPartInstall == partWrap.silentPartInstall and partWrap.silentPartInstall ~= nil
+    and DAMN.ServerHandlers.syncPartAnimation == partWrap.syncPartAnimation and partWrap.syncPartAnimation ~= nil
+    and DAMN.Parts.initPartFn == partWrap.initPartFn and partWrap.initPartFn ~= nil, "OnInitGlobalModData 時換上三個包裝、印一行 installed")
+local slot = { modData = {} }
+function slot:getInventoryItem() return nil end
+function slot:getModData() return self.modData end
+local partCar = { class = "BaseVehicle" }
+function partCar:getPartById(id) if id == "DAMNBumperFront" then return slot end end
+function partCar:getScript() return { getFullName = function() return "Base.SmokeCar" end } end
+local partLog = {}
+print = function(...) partLog[#partLog + 1] = table.concat({ ... }, " ") end
+DAMN.ServerHandlers.silentPartInstall(guardPlayer, { _vehicle = partCar, part = "DAMNBumperFront", item = "Base.Katana" })
+print = realPrint
+check(DAMN.installs == 0 and #partLog == 1 and partLog[1]:find("no default for Base.SmokeCar DAMNBumperFront", 1, true) ~= nil,
+    "伺服器沒記到預設設定的補裝請求拒絕並印一行")
+
+print("情境四之二十一：單機與 damnlib 缺席＝零件指令補丁零行為")
+for _, case in ipairs({ { "單機", false, { "damnlib", "MinidoracatServerPatchFor42" } }, { "damnlib 缺席", true, { "MinidoracatServerPatchFor42" } } }) do
+    isServer = function() return case[2] end
+    MSP_DamnPartCommandGuard = nil
+    local d = partDamn()
+    local handler = d.ServerHandlers.silentPartInstall
+    lines = loadDamn(PART_GUARD, case[3], d)
+    check(#initModDataHandlers == 0 and MSP_DamnPartCommandGuard == nil and #lines == 0
+        and DAMN.ServerHandlers.silentPartInstall == handler, case[1] .. "：不註冊、不設全域表、不印 log、不換函式")
+end
+isServer = realIsServer
+
+-- '67 GT500／'82 911 的 KI5:sendVehicleCommandWrapper（client/Patches/MSP_KI5ArmorCommandWrapper.lua）：上游真檔差分與突變在
+-- scripts/test_ki5_armor_command_wrapper.lua；這裡守住安裝條件：不是伺服器、damnlib 與兩車之一在場，OnGameBoot 時才補。
+local KI5_WRAP = MEDIA .. "/client/Patches/MSP_KI5ArmorCommandWrapper.lua"
+local function loadKI5Wrap(mods, server, defined)
+    local set, applied, out = {}, {}, {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    KI5 = { sendVehicleCommandWrapper = defined }
+    DAMN = { Armor = { setPartCondition = function(_, part, c) applied[#applied + 1] = { part = part, c = c } end } }
+    for i = #gameBootHandlers, 1, -1 do gameBootHandlers[i] = nil end
+    isServer = function() return server end
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(function()
+        dofile(KI5_WRAP)
+        for _, fn in ipairs(gameBootHandlers) do fn() end
+    end)
+    print, isServer = realPrint, realIsServer
+    if not ok then error(err) end
+    return out, applied
+end
+
+print("情境四之二十二：客戶端 damnlib 與 '67 GT500 在場，OnGameBoot 時補上 KI5:sendVehicleCommandWrapper")
+local applied
+lines, applied = loadKI5Wrap({ "damnlib", "67gt500", "MinidoracatServerPatchFor42" }, false)
+local engine = {}
+KI5:sendVehicleCommandWrapper(nil, engine, "setPartCondition", { condition = 80 })
+check(#lines == 0 and #gameBootHandlers == 1 and #applied == 1 and applied[1].part == engine and applied[1].c == 80,
+    "定義函式、轉給 DAMN.Armor:setPartCondition、不印 log")
+
+print("情境四之二十三：伺服器、兩車都缺席、已有定義＝KI5 補丁零行為")
+lines = loadKI5Wrap({ "damnlib", "67gt500", "MinidoracatServerPatchFor42" }, true)
+check(#gameBootHandlers == 0 and KI5.sendVehicleCommandWrapper == nil and #lines == 0, "伺服器：不註冊、不定義")
+lines = loadKI5Wrap({ "damnlib", "MinidoracatServerPatchFor42" }, false)
+check(#gameBootHandlers == 0 and KI5.sendVehicleCommandWrapper == nil and #lines == 0, "兩車都缺席：不註冊、不定義")
+lines = loadKI5Wrap({ "damnlib", "82porsche911", "MinidoracatServerPatchFor42" }, false, noop)
+check(KI5.sendVehicleCommandWrapper == noop and #lines == 0, "已經有人定義：不蓋掉")
 
 -- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
 -- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。

@@ -164,6 +164,8 @@ end
 local PREMISE = {} -- 給 suite 比對補丁的表：armor＝正式服登記的車種、rfs＝上游 tireRFSCondition
 local function premise()
     local files = U.prodLuaFiles("scripts/ki5trim/prodmods.txt", WORKSHOP)
+    -- 本 MOD 的補丁不是上游的送出者（KI5 補的 sendVehicleCommandWrapper 轉送的值由 test_ki5_armor_command_wrapper.lua 核對）
+    for rel, f in pairs(files) do if f.id == "MinidoracatServerPatchFor42" then files[rel] = nil end end
     local rels = {}
     for rel, f in pairs(files) do
         if U.luaCode(U.readFile(f.path)):find("DAMN%.Armor") then rels[#rels + 1] = rel end
@@ -475,9 +477,31 @@ local function suite()
         and MSP_DamnArmorCommandGuard.dataOriginal == up.data and DAMN.ServerHandlers[DATA] == MSP_DamnArmorCommandGuard.dataWrapper)
     for _, missing in ipairs({ UPDATE, SAVE }) do
         reset({ patch = true, remove = missing })
-        check("安裝：上游少了 " .. missing .. " 時印 NOT installed、另一個也不包",
-            MSP_DamnArmorCommandGuard == nil and printedMatching("armor command guard NOT installed") == 1
+        local m = MSP_DamnArmorCommandGuard
+        check("安裝：上游少了 " .. missing .. " 時印 NOT installed、另一個不包、" .. DATA .. " 照包",
+            m ~= nil and m.wrapper == nil and m.dataOriginal == up.data and DAMN.ServerHandlers[DATA] == m.dataWrapper
+            and printedMatching("armor command guard NOT installed") == 1 and printedMatching("still refused") == 1
+            and printedMatching("armor command guard installed") == 0
             and DAMN.ServerHandlers[missing == UPDATE and SAVE or UPDATE] == (missing == UPDATE and up.save or up.update))
+        fire("OnInitGlobalModData", false)
+        check("安裝：少了 " .. missing .. " 時再觸發一次不重包", #printed == 1 and DAMN.ServerHandlers[DATA] == m.dataWrapper)
+        local car = newVehicle(1, "Base.87chevySuburban", { GasTank = 20 }, 100, 100)
+        car.parts.GasTank.modData.saveCond = 20
+        send(newPlayer("alice", 100, 100), DATA, car, { part = "GasTank", data = { saveCond = 100 } })
+        check("安裝：少了 " .. missing .. " 時 " .. DATA .. " 照樣不寫零件資料", saved(car, "GasTank") == 20)
+    end
+    -- 裝好後少一邊、之後又補回：表上還掛著的舊包裝認得出來，不包第二層
+    for _, missing in ipairs({ UPDATE, SAVE }) do
+        reset({ patch = true })
+        DAMN.ServerHandlers[missing] = nil
+        fire("OnInitGlobalModData", false)
+        DAMN.ServerHandlers[missing] = missing == UPDATE and up.update or up.save
+        fire("OnInitGlobalModData", false)
+        local m = MSP_DamnArmorCommandGuard
+        check("安裝：裝好後少了 " .. missing .. " 又補回時只包一層、原函式是上游的", m.armorOn and m.original == up.update
+            and m.saveOriginal == up.save and DAMN.ServerHandlers[UPDATE] == m.wrapper and DAMN.ServerHandlers[SAVE] == m.saveWrapper
+            and DAMN.ServerHandlers[DATA] == m.dataWrapper and m.dataOriginal == up.data
+            and printedMatching("armor command guard installed") == 2)
     end
     reset({ patch = true, remove = DATA })
     check("安裝：上游少了 " .. DATA .. " 時另外兩個照包、不補一個", MSP_DamnArmorCommandGuard ~= nil
@@ -772,7 +796,7 @@ local function suite()
     check("偽造 _vehicle（不是車，含 false）：兩個指令都拒絕、不丟錯誤", MSP_DamnArmorCommandGuard.rejected.alice == 3
         and printedMatching("alice: not a vehicle (1 total)") == 1)
 
-    -- 9. setPartModData：拿掉 saveCond、其他欄位照原樣，之後的升高仍照原本的基準
+    -- 9. setPartModData：沒有合法的送出者，帶 data 的整筆拒絕
     r = both(function()
         local car = newVehicle(1, "Base.87chevySuburban", { GasTank = 20 }, 100, 100)
         car.parts.GasTank.modData.saveCond = 20
@@ -781,19 +805,24 @@ local function suite()
         send(al, DATA, car, { part = "GasTank", data = { saveCond = 100, other = 7 } })
         local s, o = saved(car, "GasTank"), car.parts.GasTank.modData.other
         update(al, car, { GasTank = 100 })
-        return { s = s, o = o, gas = cond(car, "GasTank"), log = printedMatching("setPartModData from alice: saveCond (1 total)") }
+        return { s = s, o = o, gas = cond(car, "GasTank"), log = printedMatching("setPartModData from alice: refused (1 total)") }
     end)
-    check("差分 " .. DATA .. "：上游照寫 saveCond，之後的升高照收", r.raw.s == 100 and r.raw.o == 7 and r.raw.gas == 100)
-    check("差分 " .. DATA .. "：補丁拿掉 saveCond、其他欄位照寫、印一行，之後的升高仍擋", r.patched.s == 20 and r.patched.o == 7
+    check("差分 " .. DATA .. "：上游照寫 saveCond 與其他欄位，之後的升高照收", r.raw.s == 100 and r.raw.o == 7 and r.raw.gas == 100)
+    check("差分 " .. DATA .. "：補丁整筆不寫、印一行，之後的升高仍擋", r.patched.s == 20 and r.patched.o == nil
         and r.patched.gas == 20 and r.patched.log == 1)
+    -- 只帶 vehicle id、沒有 _vehicleId：上游走第二條路徑寫入（DAMN_Data.lua:46）
+    r = both(function()
+        local car = newVehicle(1, "Base.87chevySuburban", { GasTank = 20 }, 100, 100)
+        fire("OnClientCommand", "that_damn_lib", DATA, newPlayer("alice", 300, 300), { vehicle = 1, part = "GasTank", data = { other = 3 } })
+        return { o = car.parts.GasTank.modData.other, n = MSP_DamnArmorCommandGuard and MSP_DamnArmorCommandGuard.rejected.alice }
+    end)
+    check("差分 " .. DATA .. "：只帶 vehicle id 時上游照寫、補丁拒絕", r.raw.o == 3 and r.patched.o == nil and r.patched.n == 1)
     reset({ patch = true })
     v = newVehicle(1, "Base.87chevySuburban", { GasTank = 20 }, 100, 100)
     a = newPlayer("alice", 100, 100)
-    send(a, DATA, v, { part = "GasTank", data = { other = 3 } })
-    -- data 不是表時上游自己丟錯誤（pairs），補丁照原樣交給上游，不另外處理
     send(a, DATA, v, { part = "GasTank" })
-    check(DATA .. "：沒有 saveCond 時照原樣、不算拒絕；沒有 data 時不丟錯誤", v.parts.GasTank.modData.other == 3
-        and next(MSP_DamnArmorCommandGuard.rejected) == nil)
+    fire("OnClientCommand", "that_damn_lib", DATA, a, { _vehicleId = -1, vehicle = -1 })
+    check(DATA .. "：沒帶 data（含被清成 -1 的請求）不算拒絕、不丟錯誤", next(MSP_DamnArmorCommandGuard.rejected) == nil)
 
     -- 10. log 節流：每個玩家第 1、10、100…次
     reset({ patch = true })
@@ -843,22 +872,31 @@ if arg and arg[1] == "--mutants" then
         { "超過上限仍照收", "                    if n <= c then", "                    if true then" },
         { "車不存在算拒絕", "        if v == nil then return original(player, args) end",
             "        if v == nil then reject(player, UPDATE, \"none\") return original(player, args) end" },
-        { "不擋重包", "    if prev.wrapper ~= nil and update == prev.wrapper and save == prev.saveWrapper\n"
-            .. "        and (type(data) ~= \"function\" or data == prev.dataWrapper) then return end\n", "" },
+        { "不擋重包", "    if MSP_DamnArmorCommandGuard ~= nil and dataDone and (armorOk and update == prev.wrapper and save == prev.saveWrapper\n"
+            .. "        or not armorOk and not prev.armorOn) then return end\n", "" },
         { "reload 後包到自己的包裝", "    local saveOriginal = save == prev.saveWrapper and prev.saveOriginal or save", "    local saveOriginal = save" },
-        { "少一個處理器仍裝", "if type(update) ~= \"function\" or type(save) ~= \"function\" then", "if type(update) ~= \"function\" then" },
+        { "少一個處理器仍裝", 'local armorOk = type(update) == "function" and type(save) == "function"',
+            'local armorOk = type(update) == "function"' },
         { "log 不節流", "if isPowerOfTen(n) then", "if true then" },
         { "次數不分玩家", "rejected[name] or 0) + 1\n        rejected[name] = n", "rejected.all or 0) + 1\n        rejected.all = n" },
         { "單機也裝", "if not isServer() then return end", "if isClient() then return end" },
         { "不檢查上游啟用", 'if not (mods:contains("damnlib") or mods:contains("\\\\damnlib")) then return end', "" },
         { "FLOOR 少一台車", '"87chevySuburbanCUCV", ', "" },
         { "FLOOR 下限抄錯", "{ TruckBed = 53 }", "{ TruckBed = 54 }" },
-        { DATA .. " 不拿掉 saveCond", "            args.data.saveCond = nil\n", "" },
+        { DATA .. " 仍交給上游", 'reject(player, DATA, "refused") end', 'reject(player, DATA, "refused") end return dataOriginal(player, args)' },
+        { DATA .. " 只擋 saveCond", "args.data ~= nil then", "args.data ~= nil and args.data.saveCond ~= nil then" },
+        { DATA .. " 沒有 data 也算拒絕", "args.data ~= nil then", "true then" },
         { DATA .. " 不包", "    if dataOriginal then handlers[DATA] = dataWrapper end", "" },
         { DATA .. " 重包到自己的包裝", "(data == prev.dataWrapper and prev.dataOriginal or data)", "data" },
-        { "只換 " .. DATA .. " 時不重包", "        and (type(data) ~= \"function\" or data == prev.dataWrapper) then return end", " then return end" },
-        { "少了 " .. DATA .. " 就整個不裝", "if type(update) ~= \"function\" or type(save) ~= \"function\" then",
-            "if type(update) ~= \"function\" or type(save) ~= \"function\" or type(data) ~= \"function\" then" },
+        { "只換 " .. DATA .. " 時不重包", 'local dataDone = type(data) ~= "function" or data == prev.dataWrapper', "local dataDone = true" },
+        { "少了 " .. DATA .. " 就整個不裝", 'local armorOk = type(update) == "function" and type(save) == "function"',
+            'local armorOk = type(update) == "function" and type(save) == "function" and type(data) == "function"' },
+        { "少一邊時 " .. DATA .. " 也不包", "    if dataOriginal then handlers[DATA] = dataWrapper end\n    if not armorOk then",
+            "    if not armorOk then return end\n    if dataOriginal then handlers[DATA] = dataWrapper end\n    if not armorOk then" },
+        { "少一邊時丟掉舊包裝", "wrapper = armorOk and wrapper or prev.wrapper, saveWrapper = armorOk and saveWrapper or prev.saveWrapper,",
+            "wrapper = armorOk and wrapper or nil, saveWrapper = armorOk and saveWrapper or nil," },
+        { "少一邊時丟掉原函式", "original = armorOk and original or prev.original, saveOriginal = armorOk and saveOriginal or prev.saveOriginal,",
+            "original = armorOk and original or nil, saveOriginal = armorOk and saveOriginal or nil," },
     }
     rawPrint("== 突變")
     local survived = 0
