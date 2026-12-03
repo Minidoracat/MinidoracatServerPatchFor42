@@ -473,7 +473,7 @@ local function loadSling(file, mods, client)
     local set = {}
     for _, id in ipairs(mods) do set[id] = true end
     function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
-    MSP_AliceSlingToggleServer, MSP_AliceSlingToggle = nil, nil
+    MSP_AliceSlingToggleServer, MSP_AliceSlingToggle, MSP_AliceLegacyCleanupServer, MSP_AliceLegacyCleanup = nil, nil, nil, nil
     for i = #clientCommandHandlers, 1, -1 do clientCommandHandlers[i] = nil end
     local realIsClient = isClient
     isClient, isServer = function() return client end, function() return not client end
@@ -502,6 +502,44 @@ lines = loadSling(SLING_SERVER, SLING_MODS, true)
 check(#clientCommandHandlers == 0 and MSP_AliceSlingToggleServer == nil, "伺服器檔在客戶端不載入")
 lines = loadSling(SLING_CLIENT, SLING_MODS, false)
 check(MSP_AliceSlingToggle == nil, "客戶端檔在伺服器（含單機）不載入")
+
+-- Alice's Weapon Sling 多人模式清舊零件（server/…/MSP_AliceLegacyCleanupServer.lua、client/…/MSP_AliceLegacyCleanup.lua）：
+-- 上游真檔差分與突變在 scripts/test_alice_legacy_cleanup.lua；這裡守住安裝條件，上游表用假的。
+local LEGACY_SERVER = MEDIA .. "/server/Patches/alicesWeaponSling/MSP_AliceLegacyCleanupServer.lua"
+local LEGACY_CLIENT = MEDIA .. "/client/Patches/alicesWeaponSling/MSP_AliceLegacyCleanup.lua"
+local function fakeAws()
+    local clean, remove = function() end, function() end
+    AliceWeaponSling = { WeightReductionPart = { cleanCharacter = clean, remove = remove, PART_FULL_TYPE = "Base.X", PART_TYPE = "Sling" } }
+    return clean, remove
+end
+
+print("情境四之十八：alicesWeaponSling 在場，伺服器註冊清舊零件指令、MP 客戶端換上游清理的兩個函式")
+fakeAws()
+lines = loadSling(LEGACY_SERVER, SLING_MODS, false)
+check(#clientCommandHandlers == 1 and MSP_AliceLegacyCleanupServer ~= nil and #lines == 1
+    and lines[1]:find("legacy cleanup fix installed", 1, true) ~= nil, "伺服器：註冊一個處理器、印一行 installed")
+fakeAws()
+lines = loadSling(LEGACY_CLIENT, SLING_MODS, true)
+check(MSP_AliceLegacyCleanup ~= nil and AliceWeaponSling.WeightReductionPart.cleanCharacter == MSP_AliceLegacyCleanup.clean
+    and AliceWeaponSling.WeightReductionPart.remove == MSP_AliceLegacyCleanup.remove and #lines == 0, "MP 客戶端：換上兩個函式、不印 log")
+
+print("情境四之十九：alicesWeaponSling 缺席、載錯一側或形狀不符＝清舊零件補丁零行為")
+AliceWeaponSling = nil
+lines = loadSling(LEGACY_SERVER, { "MinidoracatServerPatchFor42" }, false)
+check(#clientCommandHandlers == 0 and MSP_AliceLegacyCleanupServer == nil and #lines == 0, "伺服器、上游缺席：不註冊、不設全域表、不印 log")
+lines = loadSling(LEGACY_CLIENT, { "MinidoracatServerPatchFor42" }, true)
+check(MSP_AliceLegacyCleanup == nil and #lines == 0, "客戶端、上游缺席：不設全域表、不印 log")
+local legacyClean, legacyRemove = fakeAws()
+lines = loadSling(LEGACY_SERVER, SLING_MODS, true)
+check(#clientCommandHandlers == 0 and MSP_AliceLegacyCleanupServer == nil, "伺服器檔在客戶端不載入")
+lines = loadSling(LEGACY_CLIENT, SLING_MODS, false)
+check(MSP_AliceLegacyCleanup == nil and AliceWeaponSling.WeightReductionPart.cleanCharacter == legacyClean
+    and AliceWeaponSling.WeightReductionPart.remove == legacyRemove, "客戶端檔在伺服器（含單機）不載入、不換函式")
+AliceWeaponSling.WeightReductionPart.remove = nil
+lines = loadSling(LEGACY_CLIENT, SLING_MODS, true)
+check(MSP_AliceLegacyCleanup == nil and #lines == 1 and lines[1]:find("legacy cleanup fix NOT installed", 1, true) ~= nil
+    and AliceWeaponSling.WeightReductionPart.cleanCharacter == legacyClean, "客戶端、上游形狀不符：印一行 NOT installed、不換")
+AliceWeaponSling = nil
 
 -- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
 -- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。

@@ -1,0 +1,474 @@
+-- 離線測試：Alice's Weapon Sling 在多人模式清舊版零件（MSP_AliceLegacyCleanup 客戶端＋MSP_AliceLegacyCleanupServer 伺服器）。
+-- 載入「未修改的」上游（本機 Steam 訂閱副本）alicesWeaponSling <不高於 42.22 的最大版本目錄>/media/lua/shared/AliceWeaponSling_Cleanup.lua，
+-- 差分：同一份背包（主背包、袋子、袋中袋的散件，主背包、袋子、手上裝著舊零件的武器，對照用的別的零件與 modData 舊鍵），
+-- 「上游原樣在單機」的結果＝「MP 客戶端送指令、伺服器處理後」的結果；MP 客戶端自己不動物品。
+-- 假引擎：背包與袋子（getItems 0 起算、Remove、containsEvalRecurse 會進袋子，ItemContainer.java:1194、1265-1290；
+-- getCharacter 沿袋子往上找主人）、HandWeapon（getWeaponPart、detachWeaponPart 不放回容器，HandWeapon.java:1814-1840）、
+-- sendRemoveItemFromContainer、syncHandWeaponFields、sendClientCommand、getTimestampMs、OnCreatePlayer／OnGameStart／OnTick 換成假的。
+--   lua scripts/test_alice_legacy_cleanup.lua             行為與邊界
+--   lua scripts/test_alice_legacy_cleanup.lua --mutants   另對補丁植入錯誤，確認測試抓得到
+
+local U = dofile("scripts/lib_upstream_version.lua")
+local ROOT = "D:/SteamLibrary/steamapps/workshop/content/108600/3775549570/mods/alicesWeaponSling/"
+local MEDIA = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/"
+local CLIENT = MEDIA .. "client/Patches/alicesWeaponSling/MSP_AliceLegacyCleanup.lua"
+local SERVER = MEDIA .. "server/Patches/alicesWeaponSling/MSP_AliceLegacyCleanupServer.lua"
+local VERSION = U.pick(ROOT)
+local UPLUA = ROOT .. VERSION .. "/media/lua/"
+local UPFILE = UPLUA .. "shared/AliceWeaponSling_Cleanup.lua"
+local UPSRC = U.readFile(UPFILE):gsub("\r\n", "\n")
+local ITEMS = U.readFile(ROOT .. VERSION .. "/media/scripts/clothing/AliceWeaponSling_items.txt"):gsub("\r\n", "\n")
+local LEGACY, KEY = "Base.AliceWeaponSlingWeightReductionPart", "AliceWeaponSlingWeightReductionPart"
+local MODULE, COMMAND = "MinidoracatServerPatchFor42", "aliceLegacyCleanup"
+local INTERVAL = 10000
+
+local pass, fail = 0, 0
+local rawPrint = print
+local quiet = false
+local function check(name, cond)
+    if cond then pass = pass + 1 else fail = fail + 1 end
+    if not quiet then rawPrint((cond and "  PASS  " or "  FAIL  ") .. name) end
+end
+
+-- ===== 假引擎 =====
+local handlers, printed, active, side, log, clock, players
+function print(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
+    printed[#printed + 1] = table.concat(parts, " ")
+end
+local function printedMatching(text)
+    local n = 0
+    for _, line in ipairs(printed) do if line:find(text, 1, true) then n = n + 1 end end
+    return n
+end
+Events = setmetatable({}, { __index = function(_, name)
+    return { Add = function(fn)
+        handlers[name] = handlers[name] or {}
+        table.insert(handlers[name], fn)
+    end, Remove = function(fn)
+        for i, f in ipairs(handlers[name] or {}) do if f == fn then table.remove(handlers[name], i) return end end
+    end }
+end })
+local function fire(name, ...)
+    for _, fn in ipairs({ table.unpack(handlers[name] or {}) }) do fn(...) end
+end
+local function count(name) return #(handlers[name] or {}) end
+function isClient() return side == "client" end
+function isServer() return side == "server" end
+function getActivatedMods() return { contains = function(_, id) return active[id] == true end } end
+function instanceof(o, cls) return type(o) == "table" and o.class == cls end
+function getTimestampMs() return clock end
+function getNumActivePlayers() return #players + 1 end
+function getSpecificPlayer(i) return players[i] end
+function sendRemoveItemFromContainer(c, it) log[#log + 1] = { "remove", c, it } end
+function syncHandWeaponFields(p, w) log[#log + 1] = { "sync", p, w } end
+function sendClientCommand(p, module, command, args) log[#log + 1] = { "command", p, module, command, args } end
+
+local function newContainer(owner)
+    local c = { list = {}, owner = owner }
+    function c:getItems()
+        local l = self.list
+        return { size = function() return #l end, get = function(_, i) return l[i + 1] end }
+    end
+    function c:AddItem(it)
+        self.list[#self.list + 1] = it
+        it.container = self
+        return it
+    end
+    function c:Remove(it)
+        for i, x in ipairs(self.list) do if x == it then table.remove(self.list, i) it.container = nil return end end
+    end
+    function c:getCharacter()
+        if self.owner then return self.owner end
+        local bag = self.containingItem
+        return bag and bag.container and bag.container:getCharacter() or nil
+    end
+    function c:containsEval(fn)
+        for _, x in ipairs(self.list) do if fn(x) == true then return true end end
+        return false
+    end
+    function c:containsEvalRecurse(fn)
+        if self:containsEval(fn) then return true end
+        for _, x in ipairs(self.list) do if x.inner and x.inner:containsEvalRecurse(fn) then return true end end
+        return false
+    end
+    return c
+end
+local function newItem(fullType, name, class)
+    local it = { class = class or "InventoryItem", fullType = fullType, name = name, modData = {} }
+    function it:getFullType() return self.fullType end
+    function it:getModData() return self.modData end
+    function it:getContainer() return self.container end
+    return it
+end
+local function newWeapon(name, parts)
+    local w = newItem("Base.HuntingRifle", name, "HandWeapon")
+    w.parts = {}
+    for t, fullType in pairs(parts) do w.parts[t] = newItem(fullType, name .. "." .. t, "WeaponPart") end
+    function w:getWeaponPart(t) return self.parts[t] end
+    -- 上游先呼叫 (character, part)，失敗才 (part)
+    function w:detachWeaponPart(a, b)
+        local part = b or a
+        for t, x in pairs(self.parts) do
+            if x == part then
+                self.parts[t] = nil
+                log[#log + 1] = { "detach", self, part }
+            end
+        end
+    end
+    return w
+end
+local function newBag(container, name)
+    local bag = newItem("Base.Bag_Schoolbag", name, "InventoryContainer")
+    bag.inner = newContainer()
+    bag.inner.containingItem = bag
+    function bag:getInventory() return self.inner end
+    container:AddItem(bag)
+    return bag
+end
+local function newPlayer(name)
+    local p = { class = "IsoPlayer", onlineID = 0 }
+    p.inv = newContainer(p)
+    function p:getUsername() return name end
+    function p:getOnlineID() return self.onlineID end
+    function p:getInventory()
+        if self.failInventory then
+            self.failInventory = false
+            error("inventory not ready")
+        end
+        return self.inv
+    end
+    function p:getPrimaryHandItem() return self.primary end
+    function p:getSecondaryHandItem() return self.secondary end
+    return p
+end
+
+-- which：all（全部）、none（沒有舊零件）、deep（只在袋中袋有散件）、weapon（只有裝在武器上的）
+local function fixture(p, which)
+    which = which or "all"
+    local r = {}
+    local inv = p.inv
+    local bag = newBag(inv, "bag")
+    local bag2 = newBag(bag.inner, "bag2")
+    if which == "all" then
+        r.mainLoose = inv:AddItem(newItem(LEGACY, "mainLoose"))
+        r.bagLoose = bag.inner:AddItem(newItem(LEGACY, "bagLoose"))
+    end
+    if which == "all" or which == "deep" then r.deepLoose = bag2.inner:AddItem(newItem(LEGACY, "deepLoose")) end
+    if which == "all" or which == "weapon" then
+        r.mainRifle = inv:AddItem(newWeapon("mainRifle", { Sling = LEGACY, Scope = "Base.x2Scope" }))
+        r.bagRifle = bag.inner:AddItem(newWeapon("bagRifle", { Sling = LEGACY }))
+    end
+    if which == "all" then
+        r.handRifle = inv:AddItem(newWeapon("handRifle", { Sling = LEGACY }))
+        p.primary = r.handRifle
+    end
+    r.otherSling = inv:AddItem(newWeapon("otherSling", { Sling = "Base.OtherSling" }))
+    r.plain = inv:AddItem(newWeapon("plain", {}))
+    r.plain.modData[KEY] = true
+    r.apple = inv:AddItem(newItem("Base.Apple", "apple"))
+    return r
+end
+
+-- 背包樹的內容（名稱、零件、modData 舊鍵），排序後比對
+local function snapshot(p)
+    local out = {}
+    local function walk(c, path)
+        for _, it in ipairs(c.list) do
+            local s = path .. "/" .. it.name
+            if it.parts then
+                local ps = {}
+                for t, part in pairs(it.parts) do ps[#ps + 1] = t .. "=" .. part.fullType end
+                table.sort(ps)
+                s = s .. "[" .. table.concat(ps, ",") .. "]" .. (it.modData[KEY] and "{key}" or "")
+            end
+            out[#out + 1] = s
+            if it.inner then walk(it.inner, s) end
+        end
+    end
+    walk(p.inv, "")
+    table.sort(out)
+    return table.concat(out, "\n")
+end
+local function logged(kind)
+    local out = {}
+    for _, e in ipairs(log) do if e[1] == kind then out[#out + 1] = e end end
+    return out
+end
+local function loggedNames(kind)
+    local out = {}
+    for _, e in ipairs(logged(kind)) do out[#out + 1] = e[3].name end
+    table.sort(out)
+    return table.concat(out, ",")
+end
+
+local MUTATION
+local function loadFile(path)
+    local source = U.readFile(path)
+    if MUTATION and MUTATION[1] == path then
+        local s, e = source:find(MUTATION[2], 1, true)
+        assert(s, "突變找不到原文：" .. MUTATION[2])
+        source = source:sub(1, s - 1) .. MUTATION[3] .. source:sub(e + 1)
+    end
+    assert(load(source, "@" .. path))()
+end
+local function isUpstream(fn) return type(fn) == "function" and debug.getinfo(fn, "S").source == "@" .. UPFILE end
+local function aws() return AliceWeaponSling and AliceWeaponSling.WeightReductionPart end
+
+-- opts.side：client（MP 客戶端）、sp（單機）、server；opts.mods：啟用的 MOD；opts.upstream＝false 不載上游；
+-- opts.shape(AWS)：載完上游、載入補丁前改上游表。兩個補丁檔每一側都載入，守衛要自己擋掉不該在這一側的。
+local function reset(opts)
+    opts = opts or {}
+    handlers, printed, log, clock = {}, {}, {}, opts.clock or 100000
+    active = opts.mods or { alicesWeaponSling = true, MinidoracatServerPatchFor42 = true }
+    side = opts.side or "client"
+    AliceWeaponSling, MSP_AliceLegacyCleanup, MSP_AliceLegacyCleanupServer = nil, nil, nil
+    players = { [0] = newPlayer("alice") }
+    if opts.upstream ~= false then assert(load(UPSRC, "@" .. UPFILE))() end
+    if opts.shape then opts.shape(aws()) end
+    loadFile(CLIENT)
+    loadFile(SERVER)
+    return players[0]
+end
+local function login(p)
+    fire("OnCreatePlayer", 0, p)
+    fire("OnGameStart")
+end
+local function ticks(n) for _ = 1, n do fire("OnTick") end end
+local function command(p, module, command_)
+    fire("OnClientCommand", module or MODULE, command_ or COMMAND, p, {})
+end
+
+local function suite()
+    -- 1. 前提（失敗＝上游改了，照 upstream.json 3775549570 的 recheck 重核）
+    local function occurrences(src, text)
+        local n, at = 0, 1
+        while true do
+            local s, e = src:find(text, at, true)
+            if not s then return n end
+            n, at = n + 1, e + 1
+        end
+    end
+    check("前提：上游的常數、登入排程與經表呼叫的入口沒變",
+        UPSRC:find('AWS.PART_FULL_TYPE = "Base.AliceWeaponSlingWeightReductionPart"', 1, true)
+        and UPSRC:find('AWS.PART_TYPE = "Sling"', 1, true) and UPSRC:find('AWS.MODDATA_KEY = "AliceWeaponSlingWeightReductionPart"', 1, true)
+        and UPSRC:find("for _, delay in ipairs({ 1, 10, 30, 60 }) do", 1, true)
+        and UPSRC:find("Events.OnCreatePlayer.Add(onCreatePlayer)\nEvents.OnGameStart.Add(onGameStart)", 1, true)
+        and UPSRC:find("function AliceWeaponSling.removeLegacyWeaponPart(character, weapon)\n    return AWS.remove(character, weapon)\nend", 1, true)
+        and occurrences(UPSRC, "AWS.cleanCharacter") == 3 and occurrences(UPSRC, "AWS.remove") == 5
+        and occurrences(UPSRC, "function AWS.cleanCharacter(") == 1 and occurrences(UPSRC, "function AWS.remove(") == 1
+        and occurrences(UPSRC, "cleanCharacter") == 3)
+    -- 其他檔只有 hotbar 的四個呼叫點經 removeLegacyWeaponPart 進來；新增的呼叫者可能在補丁換表之前先抓住上游函式
+    local files = U.listDirs("lua", { UPLUA, ROOT .. "common/media/lua/" })
+    local callers, other = {}, {}
+    for dir, list in pairs(files) do
+        for _, rel in ipairs(list) do
+            if dir .. rel ~= UPFILE then
+                local src = U.readFile(dir .. rel)
+                local n = occurrences(src, "removeLegacyWeaponPart(")
+                if n > 0 then callers[#callers + 1] = rel .. "=" .. n end
+                if src:find("cleanCharacter", 1, true) or src:find("WeightReductionPart", 1, true) then other[#other + 1] = rel end
+            end
+        end
+    end
+    table.sort(callers)
+    check("前提：上游其他檔只有 hotbar 的四個 removeLegacyWeaponPart 呼叫點，沒有直接用清理表",
+        table.concat(callers, ";") == "client/AliceWeaponSling_ISHotbar.lua=2;shared/TimedActions/ISAttachItemHotbar_AliceWeaponSling.lua=2"
+        and #other == 0)
+    local block = ITEMS:match("item AliceWeaponSlingWeightReductionPart%s*(%b{})")
+    check("前提：舊零件是 Sling 槽的 weaponpart、沒有 OnDetach／CanDetach 回呼",
+        block ~= nil and block:find("ItemType = base:weaponpart", 1, true) and block:find("PartType = Sling", 1, true)
+        and block:find("Detach", 1, true) == nil)
+
+    -- 2. 單機：補丁零行為，上游原樣清掉散件、卸掉舊零件、清掉 modData 舊鍵（＝差分的基準）
+    local p = reset({ side = "sp" })
+    local r = fixture(p)
+    login(p)
+    ticks(61)
+    local spSnap, spRemoved, spSynced = snapshot(p), loggedNames("remove"), loggedNames("sync")
+    check("單機：補丁不設全域表、不換上游函式、不註冊指令、不印 log", MSP_AliceLegacyCleanup == nil and MSP_AliceLegacyCleanupServer == nil
+        and isUpstream(aws().cleanCharacter) and isUpstream(aws().remove) and count("OnClientCommand") == 0 and #printed == 0)
+    check("單機：上游清掉三件散件、卸掉三把武器的舊零件、不動別的零件與 Sling 槽的別種零件",
+        spRemoved == "bagLoose,deepLoose,mainLoose" and spSynced == "bagRifle,handRifle,mainRifle"
+        and r.mainRifle.parts.Sling == nil and r.mainRifle.parts.Scope ~= nil and r.otherSling.parts.Sling ~= nil
+        and r.plain.modData[KEY] == nil and #logged("command") == 0)
+
+    -- 3. MP 客戶端：不動物品，連上之後才送指令
+    p = reset()
+    p.onlineID = -1
+    r = fixture(p)
+    local before = snapshot(p)
+    login(p)
+    check("MP 客戶端：OnCreatePlayer／OnGameStart 當下（onlineID -1）不送指令、不動物品",
+        #logged("command") == 0 and #logged("remove") == 0 and #logged("detach") == 0 and snapshot(p) == before)
+    p.onlineID = 7
+    ticks(61)
+    local cmds = logged("command")
+    local wellFormed = #cmds > 0
+    for _, c in ipairs(cmds) do
+        if c[2] ~= p or c[3] ~= MODULE or c[4] ~= COMMAND or type(c[5]) ~= "table" or next(c[5]) ~= nil then wellFormed = false end
+    end
+    check("MP 客戶端：上游的 tick 排程連上後送指令（沒有參數），客戶端自己不刪不拆、不送刪除", wellFormed
+        and #logged("remove") == 0 and #logged("detach") == 0 and #logged("sync") == 0 and snapshot(p) == before)
+    check("MP 客戶端：換上補丁的兩個函式、不印 log", aws().cleanCharacter == MSP_AliceLegacyCleanup.clean
+        and aws().remove == MSP_AliceLegacyCleanup.remove and isUpstream(MSP_AliceLegacyCleanup.upstreamClean)
+        and isUpstream(MSP_AliceLegacyCleanup.upstreamRemove) and #printed == 0)
+    log = {}
+    AliceWeaponSling.removeLegacyWeaponPart(p, r.mainRifle)
+    check("MP 客戶端：hotbar 入口（removeLegacyWeaponPart）不拆、送一筆指令", #logged("command") == 1 and #logged("detach") == 0
+        and r.mainRifle.parts.Sling ~= nil)
+    log = {}
+    AliceWeaponSling.removeLegacyWeaponPart(p, r.otherSling)
+    AliceWeaponSling.removeLegacyWeaponPart(p, r.plain)
+    AliceWeaponSling.removeLegacyWeaponPart(p, r.apple)
+    p.onlineID = -1
+    AliceWeaponSling.removeLegacyWeaponPart(p, r.mainRifle)
+    check("MP 客戶端：hotbar 入口遇到別種零件、沒零件、不是武器或還沒連上都不送", #logged("command") == 0 and r.otherSling.parts.Sling ~= nil)
+    for _, case in ipairs({ { "none", 0, "沒有舊零件：整輪 0 筆" }, { "deep", 1, "只有袋中袋的散件：會送" },
+        { "weapon", 1, "只有裝在武器上的：會送" } }) do
+        p = reset()
+        fixture(p, case[1])
+        login(p)
+        ticks(61)
+        check("MP 客戶端：" .. case[3], (#logged("command") > 0 and 1 or 0) == case[2] and #logged("remove") == 0 and #logged("detach") == 0)
+    end
+
+    -- 4. 伺服器：處理一筆指令的結果＝單機上游的結果
+    p = reset({ side = "server" })
+    r = fixture(p)
+    check("伺服器：註冊一個處理器、印一行 installed、不換上游函式", count("OnClientCommand") == 1 and #printed == 1
+        and printedMatching("legacy cleanup fix installed") == 1 and isUpstream(aws().cleanCharacter) and MSP_AliceLegacyCleanup == nil)
+    command(p)
+    local ownerOk = #logged("remove") == 3
+    for _, e in ipairs(logged("remove")) do if e[2]:getCharacter() ~= p then ownerOk = false end end
+    check("差分：伺服器處理後的背包樹＝單機上游的結果", snapshot(p) == spSnap)
+    check("差分：伺服器送的刪除與武器同步＝單機上游呼叫的（刪除的容器主人是送的人）",
+        loggedNames("remove") == spRemoved and loggedNames("sync") == spSynced and ownerOk)
+
+    -- 節流：同一個人 INTERVAL 內只處理一次，時間在呼叫上游前記下
+    local loose = p.inv:AddItem(newItem(LEGACY, "again"))
+    command(p)
+    clock = clock + INTERVAL - 1
+    command(p)
+    check("伺服器：同一個人 MIN_INTERVAL_MS 內的指令不處理", loose.container == p.inv)
+    clock = clock + 1
+    command(p)
+    check("伺服器：過了 MIN_INTERVAL_MS 再處理", loose.container == nil)
+    clock = clock - 5000
+    loose = p.inv:AddItem(newItem(LEGACY, "backwards"))
+    command(p)
+    check("伺服器：時鐘倒退就放行", loose.container == nil)
+    local b = newPlayer("bob")
+    local bobLoose = b.inv:AddItem(newItem(LEGACY, "bobLoose"))
+    loose = p.inv:AddItem(newItem(LEGACY, "afterBob"))
+    command(b)
+    check("伺服器：節流分玩家、只清送的人的背包", bobLoose.container == nil and loose.container == p.inv)
+    for _, case in ipairs({ { "Other", COMMAND, p }, { MODULE, "aliceSlingToggle", p }, { MODULE, COMMAND, nil } }) do
+        clock = clock + INTERVAL
+        command(case[3], case[1], case[2])
+    end
+    check("伺服器：別的 module／command 或沒有玩家不處理", loose.container == p.inv)
+    clock = clock + INTERVAL
+    p.failInventory = true
+    local ok = pcall(command, p)
+    check("伺服器：上游丟錯時印一行、處理器不丟錯", ok and printedMatching("legacy cleanup failed for alice") == 1)
+    command(p)
+    check("伺服器：上游丟錯後同一段時間內不重試（時間在呼叫前記下）", loose.container == p.inv)
+
+    -- 5. 負對照（E2E 用）：enabled＝false 兩個入口都照上游原樣
+    p = reset()
+    fixture(p)
+    MSP_AliceLegacyCleanup.enabled = false
+    login(p)
+    ticks(61)
+    check("enabled＝false：MP 客戶端照上游自己刪、自己送刪除（原本被踢的那條路），不送指令",
+        snapshot(p) == spSnap and loggedNames("remove") == spRemoved and #logged("command") == 0)
+    p = reset()
+    r = fixture(p, "weapon")
+    MSP_AliceLegacyCleanup.enabled = false
+    AliceWeaponSling.removeLegacyWeaponPart(p, r.mainRifle)
+    check("enabled＝false：hotbar 入口照上游在本機拆", r.mainRifle.parts.Sling == nil and #logged("command") == 0)
+
+    -- 6. 安裝條件
+    reset({ upstream = false, mods = { MinidoracatServerPatchFor42 = true } })
+    check("上游缺席（客戶端）：不設全域表、不印 log", MSP_AliceLegacyCleanup == nil and #printed == 0)
+    reset({ side = "server", upstream = false, mods = { MinidoracatServerPatchFor42 = true } })
+    check("上游缺席（伺服器）：不註冊、不設全域表、不印 log", count("OnClientCommand") == 0 and MSP_AliceLegacyCleanupServer == nil and #printed == 0)
+    reset({ mods = { ["\\alicesWeaponSling"] = true, MinidoracatServerPatchFor42 = true } })
+    check("mod id 寫成 \\alicesWeaponSling：客戶端照樣裝", MSP_AliceLegacyCleanup ~= nil)
+    reset({ side = "server", mods = { ["\\alicesWeaponSling"] = true, MinidoracatServerPatchFor42 = true } })
+    check("mod id 寫成 \\alicesWeaponSling：伺服器照樣裝", MSP_AliceLegacyCleanupServer ~= nil and count("OnClientCommand") == 1)
+    for _, case in ipairs({ { "缺 remove", function(a) a.remove = nil end }, { "缺 cleanCharacter", function(a) a.cleanCharacter = nil end },
+        { "PART_TYPE 不是字串", function(a) a.PART_TYPE = 1 end }, { "PART_FULL_TYPE 不是字串", function(a) a.PART_FULL_TYPE = nil end } }) do
+        reset({ shape = case[2] })
+        check("上游形狀不符（" .. case[1] .. "）：客戶端印一行 NOT installed、不換", MSP_AliceLegacyCleanup == nil
+            and printedMatching("legacy cleanup fix NOT installed") == 1 and #printed == 1
+            and (aws().cleanCharacter == nil or isUpstream(aws().cleanCharacter)) and (aws().remove == nil or isUpstream(aws().remove)))
+    end
+    reset({ side = "server", shape = function(a) a.cleanCharacter = nil end })
+    check("上游形狀不符：伺服器印一行 NOT installed、不註冊", MSP_AliceLegacyCleanupServer == nil and count("OnClientCommand") == 0
+        and printedMatching("legacy cleanup fix NOT installed") == 1 and #printed == 1)
+    reset()
+    check("伺服器檔在客戶端不載入", MSP_AliceLegacyCleanupServer == nil and count("OnClientCommand") == 0)
+    loadFile(CLIENT)
+    check("客戶端重複載入：還是第一次換上的、記的上游是原函式", aws().cleanCharacter == MSP_AliceLegacyCleanup.clean
+        and isUpstream(MSP_AliceLegacyCleanup.upstreamClean) and isUpstream(MSP_AliceLegacyCleanup.upstreamRemove))
+    reset({ side = "server" })
+    loadFile(SERVER)
+    check("客戶端檔在伺服器不載入；伺服器重複載入只註冊一次", MSP_AliceLegacyCleanup == nil and isUpstream(aws().cleanCharacter)
+        and isUpstream(aws().remove) and count("OnClientCommand") == 1)
+end
+
+rawPrint("== Alice's Weapon Sling 多人模式清舊零件（上游 " .. VERSION .. "）")
+suite()
+
+if arg and arg[1] == "--mutants" then
+    local mutants = {
+        { CLIENT, "單機也換", "if not isClient() or MSP_AliceLegacyCleanup then return end", "if isServer() or MSP_AliceLegacyCleanup then return end" },
+        { CLIENT, "只換 cleanCharacter", "AWS.cleanCharacter, AWS.remove = clean, remove", "AWS.cleanCharacter = clean" },
+        { CLIENT, "包裝裡照樣呼叫上游", "    if not MSP_AliceLegacyCleanup.enabled then return upstreamClean(character) end\n",
+            "    upstreamClean(character)\n" },
+        { CLIENT, "沒連上也送", "    if character:getOnlineID() ~= -1 then sendClientCommand(character, MODULE, COMMAND, {}) end",
+            "    sendClientCommand(character, MODULE, COMMAND, {})" },
+        { CLIENT, "不進袋子", "containsEvalRecurse(isLegacy)", "containsEval(isLegacy)" },
+        { CLIENT, "只看散件", " or hasLegacyPart(item) end", " end" },
+        { CLIENT, "沒東西也送", "if character and character:getInventory():containsEvalRecurse(isLegacy) then", "if character then" },
+        { CLIENT, "enabled＝false 不回上游（cleanCharacter）",
+            "    if not MSP_AliceLegacyCleanup.enabled then return upstreamClean(character) end\n", "" },
+        { CLIENT, "enabled＝false 不回上游（remove）",
+            "    if not MSP_AliceLegacyCleanup.enabled then return upstreamRemove(character, weapon) end\n", "" },
+        { CLIENT, "不看形狀", ' or type(AWS.remove) ~= "function"', "" },
+        { CLIENT, "別種 Sling 零件也算", "return part ~= nil and part:getFullType() == AWS.PART_FULL_TYPE", "return part ~= nil" },
+        { CLIENT, "客戶端不檢查上游啟用", 'if not (mods:contains("alicesWeaponSling") or mods:contains("\\\\alicesWeaponSling")) then return end', "" },
+        { SERVER, "不節流", "    if t and now >= t and now - t < MIN_INTERVAL_MS then return end\n", "" },
+        { SERVER, "成功才記時間", "    last[name] = now\n    local ok, err = pcall(upstream, player)\n",
+            "    local ok, err = pcall(upstream, player)\n    if ok then last[name] = now end\n" },
+        { SERVER, "節流不分玩家", "local name, now = player:getUsername(), getTimestampMs()", 'local name, now = "all", getTimestampMs()' },
+        { SERVER, "時鐘倒退不放行", "if t and now >= t and now - t < MIN_INTERVAL_MS", "if t and now - t < MIN_INTERVAL_MS" },
+        { SERVER, "不 pcall", "local ok, err = pcall(upstream, player)", "local ok, err = true, upstream(player)" },
+        { SERVER, "不比對 command", "if module ~= MODULE or command ~= COMMAND or player == nil", "if module ~= MODULE or player == nil" },
+        { SERVER, "伺服器檔在客戶端也載入", "if not isServer() or MSP_AliceLegacyCleanupServer then return end",
+            "if MSP_AliceLegacyCleanupServer then return end" },
+        { SERVER, "伺服器不檢查上游啟用", 'if not (mods:contains("alicesWeaponSling") or mods:contains("\\\\alicesWeaponSling")) then return end', "" },
+    }
+    rawPrint("== 突變")
+    local survived = 0
+    for _, m in ipairs(mutants) do
+        MUTATION = { m[1], m[3], m[4] }
+        local before, beforePass = fail, pass
+        quiet = true
+        local ok, err = pcall(suite)
+        quiet = false
+        local missing = not ok and tostring(err):find("突變找不到原文", 1, true) ~= nil
+        local killed = not missing and (not ok or fail > before)
+        fail, pass = before, beforePass
+        if not killed then survived = survived + 1 end
+        rawPrint((killed and "  KILLED    " or "  SURVIVED  ") .. m[2] .. (ok and "" or "（" .. tostring(err):sub(1, 80) .. "）"))
+    end
+    MUTATION = nil
+    check("所有突變都被抓到", survived == 0)
+end
+
+rawPrint(string.format("結果：%d PASS，%d FAIL", pass, fail))
+os.exit(fail == 0 and 0 or 1)
