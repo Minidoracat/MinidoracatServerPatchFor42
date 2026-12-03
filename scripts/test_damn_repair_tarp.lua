@@ -195,6 +195,17 @@ local function suite()
     local thrower = { getPerkLevel = function() error("perk lookup failed") end }
     local okThrow = pcall(DAMN.OnCreate.RepairTarp, newData(newTarp(10)), thrower)
     check("取技能等級就出錯：錯誤照丟，全域放回原值", not okThrow and item == other and skill == 7)
+    -- Kahlua：pcall 失敗多回一個堆疊字串，error 的第二個參數是堆疊（KahluaThread.java:1456-1463、BaseLib.java:248-256）
+    local rawPcall, rawError, gotTrace = pcall, error, nil
+    pcall = function(f, ...)
+        local r = table.pack(rawPcall(f, ...))
+        if r[1] then return table.unpack(r, 1, r.n) end
+        return false, r[2], "kahlua stack"
+    end
+    error = function(msg, trace) gotTrace = trace; rawError(msg, 0) end
+    local _, okK = rawPcall(repair, nil, newPlayer(10))
+    pcall, error = rawPcall, rawError
+    check("Kahlua 的 pcall 有堆疊時，照丟的錯誤帶回同一份堆疊", okK == false and gotTrace == "kahlua stack")
 
     -- 5. 安裝條件
     reset({ patch = "after", side = "sp", mods = { ["\\damnlib"] = true } })
@@ -248,9 +259,10 @@ if arg and arg[1] == "--mutants" then
         { "不還原 item", "item, skill = savedItem, savedSkill", "skill = savedSkill" },
         { "不還原 skill", "item, skill = savedItem, savedSkill", "item = savedItem" },
         { "還原成 nil", "item, skill = savedItem, savedSkill", "item, skill = nil, nil" },
-        { "出錯不還原", "        item, skill = savedItem, savedSkill\n        if not ok then error(err, 0) end",
-            "        if not ok then error(err, 0) end\n        item, skill = savedItem, savedSkill" },
-        { "吞掉錯誤", "        if not ok then error(err, 0) end\n", "" },
+        { "出錯不還原", "        item, skill = savedItem, savedSkill\n        if not ok then error(err, trace or 0) end",
+            "        if not ok then error(err, trace or 0) end\n        item, skill = savedItem, savedSkill" },
+        { "吞掉錯誤", "        if not ok then error(err, trace or 0) end\n", "" },
+        { "錯誤堆疊不傳回", "error(err, trace or 0)", "error(err, 0)" },
         { "少傳 character", "pcall(original, data, character)", "pcall(original, data)" },
         { "載入時就換", "Events.OnInitGlobalModData.Add(install)", "install()" },
         { "客戶端也裝", "if isClient() then return end", "" },

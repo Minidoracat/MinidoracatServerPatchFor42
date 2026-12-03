@@ -13,7 +13,8 @@ Large 也修軟頂 damnSoftTop）的 OnCreate 是 DAMN.OnCreate.RepairTarp（42.
 正式服的其他 MOD 都沒有寫全域 item／skill（2026-12-03 luac -l 掃過），所以重開後第一次修補改的是對的那塊。
 
 【修法】包住上游函式，不換公式：每次呼叫前先取這個玩家的 Perks.Mechanics 等級，再把全域 item 設成 nil（上游自己查這一次的
-防水布，:653）、skill 設成那個等級，呼叫完把兩個全域還原成呼叫前的值（別的 MOD 外漏的值不歸本補丁管），上游的錯誤照樣丟出去。
+防水布，:653）、skill 設成那個等級，呼叫完把兩個全域還原成呼叫前的值（別的 MOD 外漏的值不歸本補丁管），上游的錯誤照樣丟出去
+（Kahlua 的 pcall 第三個回傳值是堆疊、error 的第二參數收堆疊字串：KahluaThread.java:1456-1463、BaseLib.java:248-256，42.22.2；離線 Lua 沒有第三值走 level 0）。
 修復量照上游原意：L 級加 ZombRand(2+5L, 5+10L)，1 級 7～14、10 級 52～104，最多到耐久上限。
 安裝在 OnInitGlobalModData：上游檔載入時重建整張 DAMN.OnCreate（:10），Lua 檔照 Mods= 逐 MOD 載入（LuaManager.java:1151-1193），
 載入時就換可能被蓋掉；單機的 server/ 到進存檔才載入（GameLoadingState.java:149），OnGameBoot 早就過了。
@@ -52,9 +53,9 @@ local function install()
         local level = character and character:getPerkLevel(Perks.Mechanics)
         local savedItem, savedSkill = item, skill
         item, skill = nil, level
-        local ok, err = pcall(original, data, character)
+        local ok, err, trace = pcall(original, data, character)
         item, skill = savedItem, savedSkill
-        if not ok then error(err, 0) end
+        if not ok then error(err, trace or 0) end
     end
     onCreate.RepairTarp = repairTarp
     MSP_DamnRepairTarp = { original = original, wrapper = repairTarp }

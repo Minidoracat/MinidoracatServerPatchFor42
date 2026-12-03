@@ -35,14 +35,15 @@ function isServer() return true end
 function writeLog(_, text) logLines[#logLines + 1] = text end
 function getText(key) return key end
 
-local tickHandlers, clientCommandHandlers, initModDataHandlers = {}, {}, {}
+local tickHandlers, clientCommandHandlers, initModDataHandlers, gameBootHandlers = {}, {}, {}, {}
 Events = setmetatable({}, {
     __index = function(_, name)
         return {
             Add = function(fn)
                 if name == "OnTick" then tickHandlers[#tickHandlers + 1] = fn
                 elseif name == "OnClientCommand" then clientCommandHandlers[#clientCommandHandlers + 1] = fn
-                elseif name == "OnInitGlobalModData" then initModDataHandlers[#initModDataHandlers + 1] = fn end
+                elseif name == "OnInitGlobalModData" then initModDataHandlers[#initModDataHandlers + 1] = fn
+                elseif name == "OnGameBoot" then gameBootHandlers[#gameBootHandlers + 1] = fn end
             end,
         }
     end,
@@ -268,6 +269,147 @@ print("情境四之五：damnlib 缺席＝零行為")
 lines = loadWeld({ "MinidoracatServerPatchFor42" })
 check(#initModDataHandlers == 0 and MSP_DamnWeldingGunBattery == nil and #lines == 0
     and DAMN.OnCreate.PlasticWeldingGunBatteryRemoval == nil, "不註冊、不設全域表、不印 log、不補函式")
+
+-- damnlib 焊槍電量不足時用光（MSP_DamnWeldingGunCharge.lua）、製作產物同步（MSP_DamnCraftResultSync.lua）：
+-- 上游真檔差分與突變在 scripts/test_damn_welding_gun_charge.lua、test_damn_craft_result_sync.lua；這裡守住安裝條件與 installed log。
+local function loadDamn(file, mods, damn)
+    local set = {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    MSP_DamnWeldingGunCharge, MSP_DamnCraftResultSync = nil, nil
+    DAMN = damn
+    for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+    local out, realPrint = {}, print
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(function()
+        dofile(MEDIA .. file)
+        for _, fn in ipairs(initModDataHandlers) do fn(true) end
+    end)
+    print = realPrint
+    if not ok then error(err) end
+    return out
+end
+local CHARGE = "/server/Patches/damnlib/MSP_DamnWeldingGunCharge.lua"
+local SYNC = "/server/Patches/damnlib/MSP_DamnCraftResultSync.lua"
+local SYNC_NAMES = { "PackStuff", "UnpackStuff", "PassSecondCond", "CombineFirstTwo", "CombineFirstFour",
+    "MakePlasterMold", "RemoveOldPartFromMold", "PourPasteInMold" }
+local function noop() end
+
+print("情境四之六：damnlib 在場，焊槍電量低於單次消耗量時用光")
+lines = loadDamn(CHARGE, { "damnlib", "MinidoracatServerPatchFor42" }, { OnCreate = { RepairPlastic = noop, GunRubberCrafting = noop } })
+check(#lines == 1 and lines[1]:find("welding gun charge fix installed (RepairPlastic, GunRubberCrafting)", 1, true) ~= nil
+    and DAMN.OnCreate.RepairPlastic == MSP_DamnWeldingGunCharge.wrappers.RepairPlastic, "OnInitGlobalModData 時換上包裝、印一行 installed")
+local lowGun = drainable(30, 1111)
+lowGun.getFullType = function() return "damnCraft.PlasticWeldingGun" end
+DAMN.OnCreate.RepairPlastic({ getAllKeepInputItems = function() return javaList({ lowGun }) end }, {})
+check(lowGun.uses == 0, "上游沒扣的低電量焊槍歸 0")
+
+print("情境四之七：damnlib 缺席＝焊槍電量補丁零行為")
+lines = loadDamn(CHARGE, { "MinidoracatServerPatchFor42" }, { OnCreate = { RepairPlastic = noop, GunRubberCrafting = noop } })
+check(#initModDataHandlers == 0 and MSP_DamnWeldingGunCharge == nil and #lines == 0 and DAMN.OnCreate.RepairPlastic == noop,
+    "不註冊、不設全域表、不印 log、不換函式")
+
+print("情境四之八：damnlib 在場，製作產物同步")
+local syncFns = {}
+for _, name in ipairs(SYNC_NAMES) do syncFns[name] = noop end
+lines = loadDamn(SYNC, { "damnlib", "MinidoracatServerPatchFor42" }, { OnCreate = syncFns })
+check(#lines == 1 and lines[1]:find("craft result sync fix installed (8 handlers)", 1, true) ~= nil
+    and DAMN.OnCreate.UnpackStuff == MSP_DamnCraftResultSync.wrappers.UnpackStuff, "OnInitGlobalModData 時換上 8 個包裝、印一行 installed")
+local made = { syncs = 0 }
+function made:syncItemFields() self.syncs = self.syncs + 1 end
+DAMN.OnCreate.UnpackStuff({ getAllCreatedItems = function() return javaList({ made }) end }, {})
+check(made.syncs == 1, "上游跑完後產物同步一次")
+
+print("情境四之九：damnlib 缺席＝產物同步補丁零行為")
+syncFns = { UnpackStuff = noop }
+lines = loadDamn(SYNC, { "MinidoracatServerPatchFor42" }, { OnCreate = syncFns })
+check(#initModDataHandlers == 0 and MSP_DamnCraftResultSync == nil and #lines == 0 and DAMN.OnCreate.UnpackStuff == noop,
+    "不註冊、不設全域表、不印 log、不換函式")
+
+-- Lock-Mart M577 砲塔（client/Patches/lockMartM577/MSP_M577Turret.lua）：輪盤 slice 的動作換成原版開關門。上游真檔差分在
+-- scripts/test_m577_turret.lua；這裡守住安裝條件（兩個 MOD 都在才裝）與 installed log。
+local M577 = MEDIA .. "/client/Patches/lockMartM577/MSP_M577Turret.lua"
+local function loadM577(mods)
+    local set = {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    MSP_M577Turret = nil
+    DAMN = { VehicleMenu = { conditionalSlices = { toggle_M577RemoteTurret = noop } } }
+    for i = #gameBootHandlers, 1, -1 do gameBootHandlers[i] = nil end
+    local out, realPrint = {}, print
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(function()
+        dofile(M577)
+        for _, fn in ipairs(gameBootHandlers) do fn() end
+    end)
+    print = realPrint
+    if not ok then error(err) end
+    return out
+end
+
+print("情境四之十：damnlib 與 lockMartM577 都在，砲塔 slice 換上包裝")
+lines = loadM577({ "damnlib", "lockMartM577", "MinidoracatServerPatchFor42" })
+check(#lines == 1 and lines[1]:find("[lockMartM577] turret slice fix installed", 1, true) ~= nil
+    and DAMN.VehicleMenu.conditionalSlices.toggle_M577RemoteTurret == MSP_M577Turret.wrapper
+    and MSP_M577Turret.original == noop, "OnGameBoot 時換上包裝、印一行 installed")
+
+print("情境四之十一：只有其中一個在＝砲塔補丁零行為")
+for _, only in ipairs({ "damnlib", "lockMartM577" }) do
+    lines = loadM577({ only, "MinidoracatServerPatchFor42" })
+    check(#gameBootHandlers == 0 and MSP_M577Turret == nil and #lines == 0
+        and DAMN.VehicleMenu.conditionalSlices.toggle_M577RemoteTurret == noop, "只有 " .. only .. "：不註冊、不設全域表、不印 log")
+end
+
+-- damnlib 給物品指令來源檢查（server/Patches/damnlib/MSP_DamnItemCommandGuard.lua）：上游真檔差分、節流與突變在
+-- scripts/test_damn_item_command_guard.lua；這裡守住安裝條件（只在伺服器、damnlib 在場）與「客戶端指令不生物品、製作回呼照常」。
+local GUARD = "/server/Patches/damnlib/MSP_DamnItemCommandGuard.lua"
+local function guardDamn()
+    local damn = { ServerHandlers = {}, given = 0 }
+    function damn.ServerHandlers.addItemsToPlayerInventory() damn.given = damn.given + 1 end
+    function damn:addItemsToPlayerInventory(items, source, playerObj) self.ServerHandlers.addItemsToPlayerInventory(playerObj, {}) end
+    return damn
+end
+local guardPlayer = { getUsername = function() return "smoke" end }
+
+print("情境四之十二：專用服 damnlib 在場，給物品指令只接受伺服器自己的製作回呼")
+MSP_DamnItemCommandGuard = nil
+lines = loadDamn(GUARD, { "damnlib", "MinidoracatServerPatchFor42" }, guardDamn())
+check(#lines == 1 and lines[1]:find("item command guard installed", 1, true) ~= nil
+    and DAMN.ServerHandlers.addItemsToPlayerInventory == MSP_DamnItemCommandGuard.wrapper, "OnInitGlobalModData 時換上包裝、印一行 installed")
+local guardLog, realPrint = {}, print
+print = function(...) guardLog[#guardLog + 1] = table.concat({ ... }, " ") end
+DAMN.ServerHandlers.addItemsToPlayerInventory(guardPlayer, {})
+print = realPrint
+check(DAMN.given == 0 and #guardLog == 1 and guardLog[1]:find("(1 total)", 1, true) ~= nil, "客戶端指令不生物品、印一行 rejected")
+DAMN:addItemsToPlayerInventory({ itemId = "Base.Nails" }, "smoke", guardPlayer)
+check(DAMN.given == 1, "製作回呼經 DAMN:addItemsToPlayerInventory 照常給物品")
+MSP_DamnItemCommandGuard = nil
+local noShared = guardDamn()
+noShared.addItemsToPlayerInventory = nil
+lines = loadDamn(GUARD, { "damnlib", "MinidoracatServerPatchFor42" }, noShared)
+check(#lines == 2 and lines[1]:find("all item requests rejected", 1, true) ~= nil
+    and lines[2]:find("item command guard installed", 1, true) ~= nil
+    and DAMN.ServerHandlers.addItemsToPlayerInventory == MSP_DamnItemCommandGuard.wrapper, "共用方法不在：處理器照包、印說明行與 installed")
+print = function() end
+DAMN.ServerHandlers.addItemsToPlayerInventory(guardPlayer, {})
+print = realPrint
+check(DAMN.given == 0, "共用方法不在：客戶端指令仍不生物品")
+
+print("情境四之十三：單機與 damnlib 缺席＝給物品指令補丁零行為")
+local realIsServer = isServer
+isServer = function() return false end
+MSP_DamnItemCommandGuard = nil
+local spDamn = guardDamn()
+local spHandler = spDamn.ServerHandlers.addItemsToPlayerInventory
+lines = loadDamn(GUARD, { "damnlib", "MinidoracatServerPatchFor42" }, spDamn)
+isServer = realIsServer
+check(#initModDataHandlers == 0 and MSP_DamnItemCommandGuard == nil and #lines == 0
+    and DAMN.ServerHandlers.addItemsToPlayerInventory == spHandler, "單機：不註冊、不設全域表、不印 log、不換函式")
+local absentDamn = guardDamn()
+local absentHandler = absentDamn.ServerHandlers.addItemsToPlayerInventory
+lines = loadDamn(GUARD, { "MinidoracatServerPatchFor42" }, absentDamn)
+check(#initModDataHandlers == 0 and MSP_DamnItemCommandGuard == nil and #lines == 0
+    and DAMN.ServerHandlers.addItemsToPlayerInventory == absentHandler, "damnlib 缺席：不註冊、不設全域表、不印 log、不換函式")
 
 -- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
 -- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。

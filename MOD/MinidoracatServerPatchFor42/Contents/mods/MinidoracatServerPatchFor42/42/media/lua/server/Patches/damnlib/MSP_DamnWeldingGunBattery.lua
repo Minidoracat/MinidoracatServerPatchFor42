@@ -22,7 +22,7 @@ DAMN_damnCraft.lua:570-584）。引擎用名字查不到就不呼叫（CraftReci
 剩餘次數可能和伺服器不同，客戶端照電量篩選的操作（例：電燈開關的裝電池選單只列電量大於 0 的）跟著受影響。電池的 syncItemFields
 在背包送 SyncItemFields 再送 ItemStats、在腳下只送 ItemStats（DrainableComboItem.java:388-398、InventoryItem.java:4421-4439）；
 ItemStats 用 uses×UseDelta 換算、客戶端乘回最大次數再截斷，常比伺服器少 1 次，伺服器 1 次的電池在客戶端是 0（ItemStatsPacket.java:162、567）。
-修正封包和新增封包不在同一個排序串流，修正先到會被客戶端丟掉、那顆電池顯示滿電（推測，MP 實測沒發生）。
+修正封包和新增封包不在同一個排序串流（修正是 RELIABLE，不保證順序），修正先到會被客戶端丟掉、那顆電池顯示滿電（MP 實測沒發生，不代表協定保證；原版 OnBreak.lua:156-166 同一模式）。
 安裝在 OnInitGlobalModData：上游檔載入時重建整張 DAMN.OnCreate（DAMN_damnCraft.lua:10），載入時就補會被蓋掉；單機的 server/
 到進存檔才載入（GameLoadingState.java:149）。引擎查不到的名字不快取（LuaManager.java:1440-1447），補上後下一次製作就生效。
 執行期 reload 上游 DAMN_damnCraft.lua 會重建 DAMN.OnCreate，回到上游原樣直到重開。
