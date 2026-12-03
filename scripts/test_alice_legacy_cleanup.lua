@@ -2,8 +2,8 @@
 -- 載入「未修改的」上游（本機 Steam 訂閱副本）alicesWeaponSling <不高於 42.22 的最大版本目錄>/media/lua/shared/AliceWeaponSling_Cleanup.lua，
 -- 差分：同一份背包（主背包、袋子、袋中袋的散件，主背包、袋子、手上裝著舊零件的武器，對照用的別的零件與 modData 舊鍵），
 -- 「上游原樣在單機」的結果＝「MP 客戶端送指令、伺服器處理後」的結果；MP 客戶端不動零件，只送指令。
--- 伺服器卸零件後的武器同步照引擎的收法套到客戶端那份（modData 空了不帶、客戶端沿用上一包的，SyncHandWeaponFieldsPacket.java:185-194、222-229），
--- 再套伺服器的 aliceLegacyCleared 通知（早到、晚到都試）。
+-- 伺服器卸零件後 modData 空了的武器：上游原樣的同步封包不帶 modData、客戶端沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、222-229，
+-- 照引擎的收法套到客戶端那份）；補丁改發 aliceLegacyDetached，客戶端在本機照上游卸（通知早到、晚到都試）。
 -- 假引擎：背包與袋子（getItems 0 起算、Remove、containsEvalRecurse／getItemWithIDRecursiv 會進袋子，ItemContainer.java:1194、1263-1290、3125；
 -- getCharacter 沿袋子往上找主人）、HandWeapon（getWeaponPart、detachWeaponPart 不放回容器，HandWeapon.java:1814-1840）、
 -- sendRemoveItemFromContainer、syncHandWeaponFields、sendClientCommand、sendServerCommand、getTimestampMs、getOnlinePlayers、
@@ -149,11 +149,12 @@ local function newBag(container, name)
     return bag
 end
 local function newPlayer(name)
-    local p = { class = "IsoPlayer", onlineID = 0, square = {} }
+    local p = { class = "IsoPlayer", onlineID = 0, current = {}, square = {} }
     p.inv = newContainer(p)
     function p:getUsername() return name end
     function p:getOnlineID() return self.onlineID end
-    function p:getSquare() return self.square end
+    function p:getSquare() return self.current or self.square end -- IsoMovingObject.java:553-555
+    function p:getMovingObjectIndex() return self.square and 0 or -1 end -- IsoObject.java:4877-4879
     function p:getInventory()
         if self.failInventory then
             self.failInventory = false
@@ -358,8 +359,8 @@ local function suite()
         check("MP 客戶端：" .. case[3], (#logged("command") > 0 and 1 or 0) == case[2] and #logged("remove") == 0 and #logged("detach") == 0)
     end
 
-    -- 伺服器卸零件後的武器同步：帶 modData 的那把先（上游倒著掃，後加的先處理），只有舊鍵的那把後（modData 空了不帶）；
-    -- 照引擎的收法套到客戶端那份（沒帶 modData 而客戶端那把 hasModData 為真，就套上一包的），再套伺服器的通知
+    -- 伺服器卸零件後 modData 空了的武器：同步照引擎的收法套到客戶端那份（封包帶零件清單；沒帶 modData 而客戶端那把
+    -- hasModData 為真，就套上一包的）
     local function staleFixture(pl)
         local onlyKey = pl.inv:AddItem(newWeapon("onlyKey", { Sling = LEGACY }))
         onlyKey.modData[KEY] = true
@@ -369,18 +370,25 @@ local function suite()
     end
     p = reset({ side = "server" })
     local sa, sb = staleFixture(p)
+    aws().cleanCharacter(p)
+    local packets = logged("sync")
+    check("前提：上游原樣先同步帶 modData 的那把，只有舊鍵的那把同步時不帶 modData",
+        #packets == 2 and packets[1][3] == sa and packets[1].md ~= nil and packets[2][3] == sb and packets[2].md == nil)
+    p = reset({ side = "server" })
+    sa, sb = staleFixture(p)
     command(p)
-    local packets, notes = logged("sync"), logged("server")
-    check("前提：伺服器先同步帶 modData 的那把，只有舊鍵的那把同步時不帶 modData",
-        #packets == 2 and packets[1][3] == sa and packets[1].md ~= nil and packets[2].md == nil)
-    check("伺服器：清完通知主人 modData 空了的武器（只有那把），呼叫完換回全域 syncHandWeaponFields",
-        #notes == 1 and notes[1][2] == p and notes[1][3] == MODULE and notes[1][4] == "aliceLegacyCleared"
-        and #notes[1][5].ids == 1 and notes[1][5].ids[1] == sb:getID() and syncHandWeaponFields == SYNC)
+    packets = logged("sync")
+    local notes = logged("server")
+    check("伺服器：帶 modData 的照走原版同步，modData 空了的不同步、清完通知主人（onlineID、那把的 ID），呼叫完換回全域 syncHandWeaponFields",
+        #packets == 1 and packets[1][3] == sa and packets[1].md ~= nil
+        and #notes == 1 and notes[1][2] == p and notes[1][3] == MODULE and notes[1][4] == "aliceLegacyDetached"
+        and notes[1][5].onlineID == p:getOnlineID() and #notes[1][5].ids == 1 and notes[1][5].ids[1] == sb:getID()
+        and syncHandWeaponFields == SYNC)
     for _, early in ipairs({ true, false }) do
         p = reset()
         local ca, cb = staleFixture(p)
         ca.id, cb.id = sa.id, sb.id
-        local function notify() fire("OnServerCommand", MODULE, "aliceLegacyCleared", notes[1][5]) end
+        local function notify() fire("OnServerCommand", MODULE, "aliceLegacyDetached", notes[1][5]) end
         if early then notify() end
         local cached
         for _, e in ipairs(packets) do
@@ -390,23 +398,34 @@ local function suite()
                 table.wipe(w.modData)
                 for k, v in pairs(cached) do w.modData[k] = v end
             end
+            w.parts.Sling = nil
         end
-        if not early then notify() end
-        check("MP 客戶端：通知比同步" .. (early and "早到" or "晚到") .. "，只有舊鍵的那把最後 modData 是空的，另一把是伺服器那份",
-            ca.modData.other == "A" and ca.modData[KEY] == nil and next(cb.modData) == nil)
+        if not early then
+            cb.modData.newer = 1
+            notify()
+        end
+        check("MP 客戶端：通知比同步" .. (early and "早到" or "晚到（之間那把又寫進別的 modData）")
+            .. "，兩把都卸掉舊零件、清掉舊鍵；另一把是伺服器那份，只有舊鍵的那把不沾上一把的 modData",
+            ca.modData.other == "A" and ca.modData[KEY] == nil and ca.parts.Sling == nil and cb.parts.Sling == nil
+            and cb.modData[KEY] == nil and cb.modData.other == nil and (early and next(cb.modData) == nil or cb.modData.newer == 1))
     end
     p = reset()
     r = fixture(p)
-    r.bagRifle.modData.x, r.apple.modData.x, r.mainRifle.modData.x = 1, 1, 1
-    local ids = { ids = { r.bagRifle:getID(), r.apple:getID(), 99999 } }
-    for _, case in ipairs({ { "Other", "aliceLegacyCleared", ids }, { MODULE, "aliceSlingToggle", ids },
-        { MODULE, "aliceLegacyCleared", nil }, { MODULE, "aliceLegacyCleared", { ids = 5 } } }) do
+    r.plain.modData.x = 1
+    local args = { onlineID = p:getOnlineID(), ids = { r.bagRifle:getID(), r.apple:getID(), r.plain:getID(), 99999 } }
+    for _, case in ipairs({ { "Other", "aliceLegacyDetached", args }, { MODULE, "aliceSlingToggle", args },
+        { MODULE, "aliceLegacyDetached", nil }, { MODULE, "aliceLegacyDetached", { onlineID = args.onlineID, ids = 5 } },
+        { MODULE, "aliceLegacyDetached", { onlineID = 99, ids = args.ids } } }) do
         fire("OnServerCommand", case[1], case[2], case[3])
     end
-    local untouched = r.bagRifle.modData.x == 1
-    fire("OnServerCommand", MODULE, "aliceLegacyCleared", ids)
-    check("MP 客戶端：通知只認自己的 module／command 與 ids 表；清袋子裡 ID 對得上的武器，不清別的物品、別把武器",
-        untouched and next(r.bagRifle.modData) == nil and r.apple.modData.x == 1 and r.mainRifle.modData.x == 1)
+    local untouched = r.bagRifle.parts.Sling ~= nil and r.plain.modData[KEY] == true
+    fire("OnServerCommand", MODULE, "aliceLegacyDetached", args)
+    fire("OnServerCommand", MODULE, "aliceLegacyDetached", args)
+    check("MP 客戶端：通知只認自己的 module／command、ids 表與本機玩家的 onlineID；在本機卸掉袋子裡那把的舊零件、清掉列到那把的舊鍵，"
+        .. "別的物品與沒列到的武器不動，重複收到不多做、不送東西",
+        untouched and r.bagRifle.parts.Sling == nil and r.plain.modData[KEY] == nil and r.plain.modData.x == 1
+        and r.mainRifle.parts.Sling ~= nil and r.apple.container == p.inv
+        and #logged("detach") == 1 and #logged("command") == 0 and #logged("remove") == 0)
 
     -- 4. 伺服器：處理一筆指令的結果＝單機上游的結果
     p = reset({ side = "server" })
@@ -417,8 +436,16 @@ local function suite()
     local ownerOk = #logged("remove") == 3
     for _, e in ipairs(logged("remove")) do if e[2]:getCharacter() ~= p then ownerOk = false end end
     check("差分：伺服器處理後的背包樹＝單機上游的結果", snapshot(p) == spSnap)
-    check("差分：伺服器送的刪除與武器同步＝單機上游呼叫的（刪除的容器主人是送的人）",
-        loggedNames("remove") == spRemoved and loggedNames("sync") == spSynced and ownerOk)
+    notes = logged("server")
+    local handled = {}
+    for _, e in ipairs(logged("sync")) do handled[#handled + 1] = e[3].name end
+    for _, id in ipairs(notes[1] and notes[1][5].ids or {}) do
+        for _, it in pairs(r) do if it.id == id then handled[#handled + 1] = it.name end end
+    end
+    table.sort(handled)
+    check("差分：伺服器送的刪除＝單機上游的（容器主人是送的人）；上游同步的武器，帶 modData 的走原版同步、空的列進通知",
+        loggedNames("remove") == spRemoved and table.concat(handled, ",") == spSynced and ownerOk and #notes == 1
+        and notes[1][5].onlineID == p:getOnlineID())
 
     -- 節流：同一個人 INTERVAL 內只處理一次，時間在呼叫上游前記下
     local loose = p.inv:AddItem(newItem(LEGACY, "again"))
@@ -449,7 +476,7 @@ local function suite()
     local held = loose.container == p.inv and count("OnTick") == 1
     p.square = {}
     ticks(1)
-    check("伺服器：角色還沒站上地圖（getSquare 是 nil）先不做，站上去之後的 tick 才做", held and loose.container == nil
+    check("伺服器：角色的 square 欄位還是 nil（getSquare 已回 current）先不做，有值之後的 tick 才做", held and loose.container == nil
         and count("OnTick") == 0)
     loose = p.inv:AddItem(newItem(LEGACY, "offline"))
     command(p)
@@ -543,9 +570,9 @@ if arg and arg[1] == "--mutants" then
             "    upstreamClean(character)\n" },
         { CLIENT, "沒連上也送", "    if character:getOnlineID() ~= -1 then sendClientCommand(character, MODULE, COMMAND, {}) end\n",
             "    sendClientCommand(character, MODULE, COMMAND, {})\n" },
-        { CLIENT, "收到通知不清", "then table.wipe(weapon:getModData()) end", "then end" },
-        { CLIENT, "通知不比對 command", " or command ~= CLEARED", "" },
-        { CLIENT, "通知不限武器", 'if weapon and instanceof(weapon, "HandWeapon") then', "if weapon then" },
+        { CLIENT, "收到通知不卸", "if weapon then upstreamRemove(player, weapon) end", "" },
+        { CLIENT, "通知不比對 command", " or command ~= DETACHED", "" },
+        { CLIENT, "通知不看 onlineID", "if player and player:getOnlineID() == args.onlineID then", "if player then" },
         { CLIENT, "不註冊通知處理器", "Events.OnServerCommand.Add(onServerCommand)", "" },
         { CLIENT, "不進袋子", "containsEvalRecurse(isLegacy)", "containsEval(isLegacy)" },
         { CLIENT, "只看散件", " or hasLegacyPart(item) end", " end" },
@@ -563,16 +590,20 @@ if arg and arg[1] == "--mutants" then
         { SERVER, "節流不分玩家", "local name, now = player:getUsername(), getTimestampMs()", 'local name, now = "all", getTimestampMs()' },
         { SERVER, "時鐘倒退不放行", "t == nil or now < t or now - t", "t == nil or now - t" },
         { SERVER, "期間的指令丟掉不補做", "    pending[name] = player\n", "" },
-        { SERVER, "補做不等到期", "        elseif due(name, now) and player:getSquare() ~= nil then\n", "        elseif player:getSquare() ~= nil then\n" },
-        { SERVER, "補做不等站上地圖", "        elseif due(name, now) and player:getSquare() ~= nil then\n", "        elseif due(name, now) then\n" },
-        { SERVER, "指令不等站上地圖", "if due(name, now) and player:getSquare() ~= nil then return run", "if due(name, now) then return run" },
+        { SERVER, "補做不等到期", "        elseif due(name, now) and ready(player) then\n", "        elseif ready(player) then\n" },
+        { SERVER, "補做不等站上地圖", "        elseif due(name, now) and ready(player) then\n", "        elseif due(name, now) then\n" },
+        { SERVER, "指令不等站上地圖", "if due(name, now) and ready(player) then return run", "if due(name, now) then return run" },
+        { SERVER, "用 getSquare 判斷", "local function ready(player) return player:getMovingObjectIndex() >= 0 end",
+            "local function ready(player) return player:getSquare() ~= nil end" },
         { SERVER, "補做不看在線", "        if not online[player] then\n", "        if false then\n" },
         { SERVER, "做完不清待辦", "    last[name], pending[name] = now, nil\n", "    last[name] = now\n" },
         { SERVER, "離線不清待辦", "            pending[name] = nil\n", "" },
         { SERVER, "補做完不拿掉 OnTick", "        Events.OnTick.Remove(onTick)\n", "" },
         { SERVER, "還有沒到期的也拿掉 OnTick", "            waiting = true\n", "" },
-        { SERVER, "不通知主人", "    if #cleared > 0 then sendServerCommand(player, MODULE, CLEARED, { ids = cleared }) end\n", "" },
-        { SERVER, "帶 modData 的也通知", "if not weapon:hasModData() then", "if true then" },
+        { SERVER, "不通知主人",
+            "    if #detached > 0 then sendServerCommand(player, MODULE, DETACHED, { onlineID = player:getOnlineID(), ids = detached }) end\n", "" },
+        { SERVER, "通知不帶 onlineID", "{ onlineID = player:getOnlineID(), ids = detached }", "{ ids = detached }" },
+        { SERVER, "modData 空了也走原版同步", "if weapon:hasModData() then", "if true then" },
         { SERVER, "不換回全域", "    syncHandWeaponFields = sync\n", "" },
         { SERVER, "不 pcall", "local ok, err = pcall(upstream, player)", "local ok, err = true, upstream(player)" },
         { SERVER, "不比對 command", "if module ~= MODULE or command ~= COMMAND or player == nil", "if module ~= MODULE or player == nil" },

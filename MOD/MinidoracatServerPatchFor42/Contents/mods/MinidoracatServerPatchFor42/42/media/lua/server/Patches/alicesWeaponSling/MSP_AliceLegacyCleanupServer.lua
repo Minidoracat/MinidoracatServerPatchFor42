@@ -17,12 +17,15 @@ MSP_AliceLegacyCleanupServer — Alice's Weapon Sling 在多人模式清舊版�
 這裡收到後對送的人呼叫上游原本的 AWS.cleanCharacter（伺服器載入時抓下來）：在伺服器上它的 Remove＋sendRemoveItemFromContainer 由
 伺服器送給主人（GameServer.java:2487-2489），卸零件後 syncHandWeaponFields 由伺服器送出零件清單與數值（SyncHandWeaponFieldsPacket.java），
 清的範圍與單機相同。指令沒有參數、只清送的人自己的背包。另外三件事：
-- 角色還沒站上地圖（getSquare() 是 nil）先不做：袋子裡的東西，刪除與同步封包要用角色所在的格子標出容器（ContainerID.java:150-158），
-  格子是 nil 就送不出去（E2E 實見 NullPointerException，客戶端漏掉袋子裡那兩筆）。登入後第一筆指令可能比這早到。
-- 卸零件後 modData 空了的武器，記下 ID，清完用 aliceLegacyCleared（參數 ids）通知主人，客戶端把那幾把的 modData 清空。
-  modData 空了，同步封包就不帶 modData；客戶端每個連線重用同一個封包物件，沒帶就沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、
-  222-229，PacketsCache.java:38-39），本機那把還有舊鍵（hasModData 為真）就會被換成上一把槍的 modData。通知比同步早到也一樣：
-  先清空，同步時 hasModData 為假就不套。記錄的方法是呼叫上游期間暫換全域 syncHandWeaponFields（上游每次同步都讀全域），呼叫完換回。
+- 等角色的 square 欄位有值才做：袋子裡的東西，刪除與同步封包用角色的 square 標出容器（ContainerID.java:150-158），是 nil 就
+  NullPointerException、送不出去（E2E 實見：伺服器刪了，客戶端漏掉袋子裡那兩筆）。登入後第一筆指令可能比這早到。getSquare()
+  先回 current（IsoMovingObject.java:553-555），current 有值時 square 可能還沒設（:1125 才 square = current），不能拿來判斷；
+  getMovingObjectIndex() 讀的就是 square 欄位（IsoObject.java:4877-4879），是 -1 就等。
+- 卸零件後 modData 空了的武器不走原版同步：modData 空了封包就不帶 modData，客戶端每個連線重用同一個封包物件、沒帶就沿用上一包的
+  （SyncHandWeaponFieldsPacket.java:185-194、222-229，PacketsCache.java:38-39），本機那把還有舊鍵（hasModData 為真）就會被換成
+  上一把槍的 modData。呼叫上游期間暫換全域 syncHandWeaponFields（上游每次同步都讀全域），這種武器只記 ID；清完用
+  aliceLegacyDetached（參數 onlineID、ids）通知主人，客戶端在本機照上游同樣卸一次。只動舊零件與舊鍵，重複收到、比別的同步
+  晚到都不會蓋掉較新的資料。卸零件只改零件與由零件決定的數值，兩邊算法相同。
 - 每個玩家 MIN_INTERVAL_MS 內只處理一次（正常客戶端一次登入會連送幾筆；每次處理都要在 Lua 掃整個背包樹，不限次數就能被洗）。
   期間收到的指令合併成一筆，到期時（OnTick，有待辦才註冊）補做，不然期間新拿到、掛上的武器要等下次登入。補做只對送指令的那個
   角色、而且還在線；離線或換了角色就丟，下次登入客戶端會再送。時間在呼叫上游前就記下，上游丟錯也不會被連續重試。上游丟錯印一行。
@@ -53,7 +56,7 @@ if type(upstream) ~= "function" then
     return
 end
 
-local MODULE, COMMAND, CLEARED = "MinidoracatServerPatchFor42", "aliceLegacyCleanup", "aliceLegacyCleared"
+local MODULE, COMMAND, DETACHED = "MinidoracatServerPatchFor42", "aliceLegacyCleanup", "aliceLegacyDetached"
 local MIN_INTERVAL_MS = 10000
 local last, pending = {}, {}
 local ticking = false
@@ -64,19 +67,21 @@ local function due(name, now)
     return t == nil or now < t or now - t >= MIN_INTERVAL_MS
 end
 
+local function ready(player) return player:getMovingObjectIndex() >= 0 end
+
 local function run(player, name, now)
     last[name], pending[name] = now, nil
-    local sync, cleared = syncHandWeaponFields, {}
+    local sync, detached = syncHandWeaponFields, {}
     if type(sync) == "function" then
         syncHandWeaponFields = function(character, weapon)
-            if not weapon:hasModData() then cleared[#cleared + 1] = weapon:getID() end
-            return sync(character, weapon)
+            if weapon:hasModData() then return sync(character, weapon) end
+            detached[#detached + 1] = weapon:getID()
         end
     end
     local ok, err = pcall(upstream, player)
     syncHandWeaponFields = sync
     if not ok then print(PREFIX .. " legacy cleanup failed for " .. tostring(name) .. ": " .. tostring(err)) end
-    if #cleared > 0 then sendServerCommand(player, MODULE, CLEARED, { ids = cleared }) end
+    if #detached > 0 then sendServerCommand(player, MODULE, DETACHED, { onlineID = player:getOnlineID(), ids = detached }) end
 end
 
 local function onTick()
@@ -88,7 +93,7 @@ local function onTick()
         local player = pending[name]
         if not online[player] then
             pending[name] = nil
-        elseif due(name, now) and player:getSquare() ~= nil then
+        elseif due(name, now) and ready(player) then
             run(player, name, now)
         else
             waiting = true
@@ -103,7 +108,7 @@ end
 local function onCommand(module, command, player)
     if module ~= MODULE or command ~= COMMAND or player == nil then return end
     local name, now = player:getUsername(), getTimestampMs()
-    if due(name, now) and player:getSquare() ~= nil then return run(player, name, now) end
+    if due(name, now) and ready(player) then return run(player, name, now) end
     pending[name] = player
     if not ticking then
         ticking = true
@@ -113,7 +118,7 @@ end
 
 MSP_AliceLegacyCleanupServer = {
     onCommand = onCommand, onTick = onTick, last = last, pending = pending,
-    MODULE = MODULE, COMMAND = COMMAND, CLEARED = CLEARED,
+    MODULE = MODULE, COMMAND = COMMAND, DETACHED = DETACHED,
 }
 Events.OnClientCommand.Add(onCommand)
 print(PREFIX .. " legacy cleanup fix installed")

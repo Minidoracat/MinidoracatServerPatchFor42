@@ -14,8 +14,9 @@ MinidoracatServerPatchFor42.aliceLegacyCleanup（沒有參數）請伺服器清�
 當下還沒連上，sendClientCommand 只在本機觸發（LuaManager.java:8872-8884、IngameState.java:766-778）；上游第 1、10、30、60 tick
 的排程會再呼叫一次，那時才送得到。兩個欄位都要換：原版 hotbar 在 OnCreatePlayer 當下就 refresh，上游的 attachItem 掛上武器後
 就經 removeLegacyWeaponPart 在本機拆掉零件（client/AliceWeaponSling_ISHotbar.lua:320-329），之後就判斷不到。
-收到伺服器的 aliceLegacyCleared（參數 ids）就把那幾把武器的 modData 清空：伺服器卸完零件後 modData 空了的武器，同步封包不帶
-modData，客戶端會沿用上一包的（原因寫在伺服器檔「修法」）。
+收到伺服器的 aliceLegacyDetached（參數 onlineID、ids）就對那個本機玩家背包樹裡的那幾把武器呼叫上游原本的 remove，在本機照樣卸：
+伺服器卸完零件後 modData 空了的武器不走原版同步（原因寫在伺服器檔「修法」）。上游 remove 只拆 Sling 槽的舊零件、清舊鍵，
+在客戶端它的 syncHandWeaponFields 不送任何東西（LuaManager.java:12334-12342），重複收到也不會多做。
 單機（isClient() 是 false）照上游原樣：沒有網路，本機刪就對了。
 
 【為什麼不改上游】同伺服器檔。
@@ -37,7 +38,7 @@ if type(AWS) ~= "table" or type(AWS.cleanCharacter) ~= "function" or type(AWS.re
     return
 end
 
-local MODULE, COMMAND, CLEARED = "MinidoracatServerPatchFor42", "aliceLegacyCleanup", "aliceLegacyCleared"
+local MODULE, COMMAND, DETACHED = "MinidoracatServerPatchFor42", "aliceLegacyCleanup", "aliceLegacyDetached"
 local upstreamClean, upstreamRemove = AWS.cleanCharacter, AWS.remove
 
 local function hasLegacyPart(weapon)
@@ -65,14 +66,14 @@ local function remove(character, weapon)
 end
 
 local function onServerCommand(module, command, args)
-    if module ~= MODULE or command ~= CLEARED or type(args) ~= "table" or type(args.ids) ~= "table" then return end
+    if module ~= MODULE or command ~= DETACHED or type(args) ~= "table" or type(args.ids) ~= "table" then return end
     for p = 0, getNumActivePlayers() - 1 do
         local player = getSpecificPlayer(p)
-        if player then
+        if player and player:getOnlineID() == args.onlineID then
             local inventory = player:getInventory()
             for _, id in ipairs(args.ids) do
                 local weapon = inventory:getItemWithIDRecursiv(id)
-                if weapon and instanceof(weapon, "HandWeapon") then table.wipe(weapon:getModData()) end
+                if weapon then upstreamRemove(player, weapon) end
             end
         end
     end
