@@ -19,16 +19,17 @@ MSP_AliceLegacyCleanupServer — Alice's Weapon Sling 在多人模式清舊版�
 清的範圍與單機相同。指令沒有參數、只清送的人自己的背包。另外三件事：
 - 等角色的 square 欄位有值才做：袋子裡的東西，刪除與同步封包用角色的 square 標出容器（ContainerID.java:150-158），是 nil 就
   NullPointerException、送不出去（E2E 實見：伺服器刪了，客戶端漏掉袋子裡那兩筆）。登入後第一筆指令可能比這早到。getSquare()
-  先回 current（IsoMovingObject.java:553-555），current 有值時 square 可能還沒設（:1125 才 square = current），不能拿來判斷；
-  getMovingObjectIndex() 讀的就是 square 欄位（IsoObject.java:4877-4879），是 -1 就等。
-- 卸零件後 modData 空了的武器不走原版同步：modData 空了封包就不帶 modData，客戶端每個連線重用同一個封包物件、沒帶就沿用上一包的
-  （SyncHandWeaponFieldsPacket.java:185-194、222-229，PacketsCache.java:38-39），本機那把還有舊鍵（hasModData 為真）就會被換成
-  上一把槍的 modData。呼叫上游期間暫換全域 syncHandWeaponFields（上游每次同步都讀全域），這種武器只記 ID；清完用
-  aliceLegacyDetached（參數 onlineID、ids）通知主人，客戶端在本機照上游同樣卸一次。只動舊零件與舊鍵，重複收到、比別的同步
-  晚到都不會蓋掉較新的資料。卸零件只改零件與由零件決定的數值，兩邊算法相同。
+  先回 current（IsoMovingObject.java:553-555），收到玩家位置就先設 current（NetworkPlayerAI.java:555），square 要等角色更新才設
+  （IsoGameCharacter.java:9236、IsoMovingObject.java:1019），不能拿來判斷；getMovingObjectIndex() 讀的就是 square 欄位
+  （IsoObject.java:4877-4879），是 -1 就等。
+- 上游會動到舊零件或舊鍵的武器，先在 modData 放一個標記 MARKER 再讓上游清：modData 空了的武器，同步封包不帶 modData，客戶端每個
+  連線重用同一個封包物件、沒帶就沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、222-229，PacketsCache.java:38-39），本機
+  那把還有舊鍵（hasModData 為真）就會被換成上一把槍的 modData。放了標記，上游這次同步、之後原版的同步（例如上彈）都帶 modData，
+  不靠封包順序。只有舊鍵、沒有零件的武器上游清鍵後不同步，伺服器那份也留著標記，下一次原版同步就蓋掉客戶端的舊鍵。標記留著不拿掉
+  （一個布林值）。呼叫上游期間暫換 AWS.remove（上游每次都經表呼叫），呼叫完換回。
 - 每個玩家 MIN_INTERVAL_MS 內只處理一次（正常客戶端一次登入會連送幾筆；每次處理都要在 Lua 掃整個背包樹，不限次數就能被洗）。
   期間收到的指令合併成一筆，到期時（OnTick，有待辦才註冊）補做，不然期間新拿到、掛上的武器要等下次登入。補做只對送指令的那個
-  角色、而且還在線；離線或換了角色就丟，下次登入客戶端會再送。時間在呼叫上游前就記下，上游丟錯也不會被連續重試。上游丟錯印一行。
+  角色、而且還在線、沒死；離線、死了或換了角色就丟，下次登入客戶端會再送。時間在呼叫上游前就記下，上游丟錯也不會被連續重試。上游丟錯印一行。
 不在玩家連線時由伺服器主動清：伺服器沒有玩家登入的 Lua 事件（LuaEventManager 只有客戶端的 OnConnected），客戶端的上游清理
 也一樣得攔。
 
@@ -36,7 +37,8 @@ MSP_AliceLegacyCleanupServer — Alice's Weapon Sling 在多人模式清舊版�
 本補丁是自己寫的，只呼叫上游自己的清理函式。
 
 【軟依賴】不 require 上游。不是伺服器、或 getActivatedMods() 沒有 alicesWeaponSling 就直接 return：不註冊事件、不印 log。
-上游的 AliceWeaponSling.WeightReductionPart.cleanCharacter 不是函式時印一行 NOT installed、不註冊。
+上游的 AliceWeaponSling.WeightReductionPart 沒有 cleanCharacter、remove 函式，或 MODDATA_KEY、PART_TYPE、PART_FULL_TYPE 不是字串時
+印一行 NOT installed、不註冊。
 
 【E2E】MSP_AliceLegacyCleanupServer.onCommand 是註冊的處理器，last 是節流紀錄、pending 是待做（都以 username 為鍵，pending 的值是送指令的角色）。
 
@@ -51,12 +53,13 @@ if not (mods:contains("alicesWeaponSling") or mods:contains("\\alicesWeaponSling
 
 local AWS = AliceWeaponSling and AliceWeaponSling.WeightReductionPart
 local upstream = type(AWS) == "table" and AWS.cleanCharacter
-if type(upstream) ~= "function" then
+if type(upstream) ~= "function" or type(AWS.remove) ~= "function" or type(AWS.MODDATA_KEY) ~= "string"
+    or type(AWS.PART_TYPE) ~= "string" or type(AWS.PART_FULL_TYPE) ~= "string" then
     print(PREFIX .. " legacy cleanup fix NOT installed: upstream changed shape")
     return
 end
 
-local MODULE, COMMAND, DETACHED = "MinidoracatServerPatchFor42", "aliceLegacyCleanup", "aliceLegacyDetached"
+local MODULE, COMMAND, MARKER = "MinidoracatServerPatchFor42", "aliceLegacyCleanup", "MSP_AliceLegacyCleaned"
 local MIN_INTERVAL_MS = 10000
 local last, pending = {}, {}
 local ticking = false
@@ -69,19 +72,22 @@ end
 
 local function ready(player) return player:getMovingObjectIndex() >= 0 end
 
+local function mark(weapon)
+    if weapon == nil or not instanceof(weapon, "HandWeapon") then return end
+    local data, part = weapon:getModData(), weapon:getWeaponPart(AWS.PART_TYPE)
+    if data[AWS.MODDATA_KEY] ~= nil or (part ~= nil and part:getFullType() == AWS.PART_FULL_TYPE) then data[MARKER] = true end
+end
+
 local function run(player, name, now)
     last[name], pending[name] = now, nil
-    local sync, detached = syncHandWeaponFields, {}
-    if type(sync) == "function" then
-        syncHandWeaponFields = function(character, weapon)
-            if weapon:hasModData() then return sync(character, weapon) end
-            detached[#detached + 1] = weapon:getID()
-        end
+    local remove = AWS.remove
+    AWS.remove = function(character, weapon)
+        mark(weapon)
+        return remove(character, weapon)
     end
     local ok, err = pcall(upstream, player)
-    syncHandWeaponFields = sync
+    AWS.remove = remove
     if not ok then print(PREFIX .. " legacy cleanup failed for " .. tostring(name) .. ": " .. tostring(err)) end
-    if #detached > 0 then sendServerCommand(player, MODULE, DETACHED, { onlineID = player:getOnlineID(), ids = detached }) end
 end
 
 local function onTick()
@@ -91,7 +97,7 @@ local function onTick()
     for i = 0, players:size() - 1 do online[players:get(i)] = true end
     for _, name in ipairs(names) do
         local player = pending[name]
-        if not online[player] then
+        if not online[player] or player:isDead() then
             pending[name] = nil
         elseif due(name, now) and ready(player) then
             run(player, name, now)
@@ -118,7 +124,7 @@ end
 
 MSP_AliceLegacyCleanupServer = {
     onCommand = onCommand, onTick = onTick, last = last, pending = pending,
-    MODULE = MODULE, COMMAND = COMMAND, DETACHED = DETACHED,
+    MODULE = MODULE, COMMAND = COMMAND, MARKER = MARKER,
 }
 Events.OnClientCommand.Add(onCommand)
 print(PREFIX .. " legacy cleanup fix installed")
