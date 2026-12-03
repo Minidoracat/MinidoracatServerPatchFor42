@@ -29,6 +29,9 @@ MSP_AliceLegacyCleanupServer — Alice's Weapon Sling 在多人模式清舊版�
   客戶端的舊鍵。標記留著不拿掉（一個布林值）。呼叫上游期間暫換 AWS.remove（上游每次都經表呼叫），呼叫完換回。
   已知限制（原版武器同步不保序，SyncHandWeaponFieldsPacket.java:24-30 是 RELIABLE）：清理那包晚到時，客戶端的彈量等欄位可能回到
   清理當下的值；剛搬進背包的舊槍，同步比加入物品的封包早到時，客戶端那把留著舊零件。兩者伺服器都是對的，下一次開火、上彈或重登就蓋回。
+  另一個限制：送給主人只到袋中袋 15 層以內（主背包算第 0 層；最外層袋子掛在 hotbar 時少一層）。ItemContainer.getCharacter 只往上找
+  16 層（ItemContainer.java:3327-3345），第 16 層起更深的散件伺服器照刪、客戶端到重登前還看得到；第 18 層起更深的武器，伺服器同步在
+  ContainerID.set 找不到最外層容器而 NullPointerException（SyncHandWeaponFieldsPacket.java:82），客戶端那把這次連線留著舊零件。
 - 每個玩家 MIN_INTERVAL_MS 內只處理一次（正常客戶端一次登入會連送幾筆；每次處理都要在 Lua 掃整個背包樹，不限次數就能被洗）。
   期間收到的指令合併成一筆，到期時（OnTick，有待辦才註冊）補做，不然期間新拿到、掛上的武器要等下次登入。補做只對送指令的那個
   角色、而且還在線、沒死；離線、死了或換了角色就丟，下次登入客戶端會再送。時間在呼叫上游前就記下，上游丟錯也不會被連續重試。上游丟錯印一行。
