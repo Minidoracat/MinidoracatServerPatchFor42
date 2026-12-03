@@ -411,6 +411,98 @@ lines = loadDamn(GUARD, { "MinidoracatServerPatchFor42" }, absentDamn)
 check(#initModDataHandlers == 0 and MSP_DamnItemCommandGuard == nil and #lines == 0
     and DAMN.ServerHandlers.addItemsToPlayerInventory == absentHandler, "damnlib 缺席：不註冊、不設全域表、不印 log、不換函式")
 
+-- damnlib 裝甲同步指令驗證（server/Patches/damnlib/MSP_DamnArmorCommandGuard.lua）：上游真檔差分、正式服車種掃描與突變在
+-- scripts/test_damn_armor_command_guard.lua；這裡守住安裝條件與「別台車的請求拒絕、自己車上補回基準照收」。
+local ARMOR = "/server/Patches/damnlib/MSP_DamnArmorCommandGuard.lua"
+function instanceof(o, class) return type(o) == "table" and o.class == class end
+Vector2f = { new = function() return {} end }
+local function armorDamn()
+    local damn = { ServerHandlers = {}, updates = 0 }
+    function damn.ServerHandlers.updatePartConditions(_, args)
+        for _ in pairs(args.conditions) do damn.updates = damn.updates + 1 end
+    end
+    function damn.ServerHandlers.savePartsCondition() end
+    return damn
+end
+local function armorCar(x)
+    local part = { modData = { saveCond = 90 } }
+    function part:getId() return "WindowFrontLeft" end
+    function part:getCondition() return 20 end
+    function part:getModData() return self.modData end
+    local car = { class = "BaseVehicle" }
+    function car:getScript() return { getFullName = function() return "Base.87chevySuburban" end } end
+    function car:getPartById(id) if id == "WindowFrontLeft" then return part end end
+    function car:getZ() return 0 end
+    function car:getClosestPointOnExtents(px) return (px - x) * (px - x) end
+    return car
+end
+
+print("情境四之十四：專用服 damnlib 在場，裝甲同步指令先驗證")
+MSP_DamnArmorCommandGuard = nil
+lines = loadDamn(ARMOR, { "damnlib", "MinidoracatServerPatchFor42" }, armorDamn())
+check(#lines == 1 and lines[1]:find("armor command guard installed", 1, true) ~= nil
+    and DAMN.ServerHandlers.updatePartConditions == MSP_DamnArmorCommandGuard.wrapper
+    and DAMN.ServerHandlers.savePartsCondition == MSP_DamnArmorCommandGuard.saveWrapper, "OnInitGlobalModData 時換上兩個包裝、印一行 installed")
+local mineCar, farCar = armorCar(100), armorCar(200)
+local rider = { getUsername = function() return "smoke" end, getVehicle = function() return mineCar end }
+local armorLog = {}
+print = function(...) armorLog[#armorLog + 1] = table.concat({ ... }, " ") end
+DAMN.ServerHandlers.updatePartConditions(rider, { _vehicle = farCar, conditions = { WindowFrontLeft = 90 } })
+DAMN.ServerHandlers.updatePartConditions(rider, { _vehicle = mineCar, conditions = { WindowFrontLeft = 90 } })
+print = realPrint
+check(DAMN.updates == 1 and #armorLog == 1 and armorLog[1]:find("not in or next to Base.87chevySuburban", 1, true) ~= nil,
+    "別台車的請求拒絕並印一行、自己車上補回基準照收")
+
+print("情境四之十五：單機與 damnlib 缺席＝裝甲同步補丁零行為")
+for _, case in ipairs({ { "單機", false, { "damnlib", "MinidoracatServerPatchFor42" } }, { "damnlib 缺席", true, { "MinidoracatServerPatchFor42" } } }) do
+    isServer = function() return case[2] end
+    MSP_DamnArmorCommandGuard = nil
+    local d = armorDamn()
+    local handler = d.ServerHandlers.updatePartConditions
+    lines = loadDamn(ARMOR, case[3], d)
+    check(#initModDataHandlers == 0 and MSP_DamnArmorCommandGuard == nil and #lines == 0
+        and DAMN.ServerHandlers.updatePartConditions == handler, case[1] .. "：不註冊、不設全域表、不印 log、不換函式")
+end
+isServer = realIsServer
+
+-- Alice's Weapon Sling 切換沒穿著的背帶外觀（server/…/MSP_AliceSlingToggleServer.lua、client/…/MSP_AliceSlingToggle.lua）：
+-- 上游真檔差分與突變在 scripts/test_alice_sling_toggle.lua；這裡守住安裝條件：伺服器檔只在伺服器、客戶端檔只在 MP 客戶端，都要上游在場。
+local SLING_SERVER = MEDIA .. "/server/Patches/alicesWeaponSling/MSP_AliceSlingToggleServer.lua"
+local SLING_CLIENT = MEDIA .. "/client/Patches/alicesWeaponSling/MSP_AliceSlingToggle.lua"
+local function loadSling(file, mods, client)
+    local set = {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    MSP_AliceSlingToggleServer, MSP_AliceSlingToggle = nil, nil
+    for i = #clientCommandHandlers, 1, -1 do clientCommandHandlers[i] = nil end
+    local realIsClient = isClient
+    isClient, isServer = function() return client end, function() return not client end
+    local out = {}
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(dofile, file)
+    print, isClient, isServer = realPrint, realIsClient, realIsServer
+    if not ok then error(err) end
+    return out
+end
+local SLING_MODS = { "alicesWeaponSling", "MinidoracatServerPatchFor42" }
+
+print("情境四之十六：alicesWeaponSling 在場，伺服器註冊換物品指令、MP 客戶端換選單")
+lines = loadSling(SLING_SERVER, SLING_MODS, false)
+check(#clientCommandHandlers == 1 and MSP_AliceSlingToggleServer ~= nil and #lines == 1
+    and lines[1]:find("sling toggle fix installed", 1, true) ~= nil, "伺服器：註冊一個處理器、印一行 installed")
+lines = loadSling(SLING_CLIENT, SLING_MODS, true)
+check(MSP_AliceSlingToggle ~= nil and MSP_AliceSlingToggle.enabled == true and #lines == 0, "MP 客戶端：設好全域表、不印 log")
+
+print("情境四之十七：alicesWeaponSling 缺席或載錯一側＝背帶補丁零行為")
+lines = loadSling(SLING_SERVER, { "MinidoracatServerPatchFor42" }, false)
+check(#clientCommandHandlers == 0 and MSP_AliceSlingToggleServer == nil and #lines == 0, "伺服器、上游缺席：不註冊、不設全域表、不印 log")
+lines = loadSling(SLING_CLIENT, { "MinidoracatServerPatchFor42" }, true)
+check(MSP_AliceSlingToggle == nil and #lines == 0, "客戶端、上游缺席：不設全域表")
+lines = loadSling(SLING_SERVER, SLING_MODS, true)
+check(#clientCommandHandlers == 0 and MSP_AliceSlingToggleServer == nil, "伺服器檔在客戶端不載入")
+lines = loadSling(SLING_CLIENT, SLING_MODS, false)
+check(MSP_AliceSlingToggle == nil, "客戶端檔在伺服器（含單機）不載入")
+
 -- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
 -- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。
 local PARTS = MEDIA .. "/shared/Patches/MSP_KI5PartRecipes.lua"
