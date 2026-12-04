@@ -992,6 +992,18 @@
       "recheck": "上游宣告 On Lockdown，repo 不留內容快照（watch_files 留空），以本機 Steam 副本人工比對。MSP_MachineryWorldGrinder（shared，客戶端與伺服器都裝）在 OnGameBoot 包 Machinery.Registry.getEntityScriptName：物件的 Script 元件來自物品（isOriginalIsItem，地圖砂輪機 industry_04_20～23 的 CustomItem=Base.Mov_BenchGrinder 生的）、名字又不在 Registry.entityToMachine 登記表裡，就回 nil，讓 getSpriteMatch 改用 sprite 認機器。更新後跑 lua scripts/test_machinery_world_grinder.lua --mutants：前提要成立的是整棵 Lua 樹（common 與版本目錄）只有 shared/Machinery/Registry.lua 一處 getEntityScript()、getEntityScriptName 只以 Registry.getEntityScriptName( 呼叫（沒被存成別的參照）、會登記機器（Registry.register、寫 entityToMachine）的有效檔都在 Service.lua 的 require 鏈裡（行為差分只載這條鏈）、WorldMachines.lua 的 Use 由 isAdoptedWorldObject 把關、上游原樣下帶物品腳本的砂輪機 getForEntity 為 nil 且 Service.execute 回 InvalidMachine。差分 FAIL（getSpriteMatch／getForEntity／getVariantName／getPowerConfig 改了判斷）就照上游改補丁；「上游原樣認不得」那條 FAIL＝上游自己修好，補丁退場。Service.execute 仍要先用 getForEntity 認機器（Service.lua 的 local machine = Machinery.Registry.getForEntity(object)），客戶端與伺服器才會一起放行。核對完 --ack 3780027195。",
       "watch_files": [],
       "acked_title": "[B42] Machinery"
+    },
+    {
+      "wid": "3390753141",
+      "mod_id": "Daisy County B42 version",
+      "name": "Daisy County B42 version",
+      "patches": [
+        "server/Patches/Daisy County B42 version/MSP_DaisyLootTables.lua"
+      ],
+      "recheck": "上游沒附授權，房表內容不進公開 repo（watch_files 留空），以本機副本比對（Steam 訂閱目錄沒有時用 SteamCMD 的副本：測試設 PZ_WORKSHOP_DIR、--ack 帶 --source，兩者指同一個根目錄，先確認該處 appworkshop_108600.acf 的 timeupdated 等於 Steam API 的 time_updated）。MSP_DaisyLootTables 在 OnPostDistributionMerge 把 SuburbsDistributions 的 Qiushengzhilu、Bier、Kaifazhe、Laosiji、Dachui、Yinhang 設成 nil，房內容器改用原版 all 房的同類容器表（服主 2026-12-04 裝雛菊郡的前提）。更新後跑 lua scripts/test_daisy_loot_tables.lua --mutants：前提要成立的是上游 mod.info 的 id 還是 Daisy County B42 version、碰 Distributions 的檔都在 server/items/、上游替 SuburbsDistributions 加的鍵正好是 28 張房表＋manghe、不改原版既有的鍵、6 張目標表只有 all、上游 server/items/ 的檔不註冊事件。前提 FAIL：id 改了就一起改補丁的 MOD_ID、這一筆的 mod_id、測試的 MOD_ID 與突變原文、smoke_harness 情境九、十的 id；多了新房表或目標表改名、改結構，問服主新表要不要也拿掉，再改補丁與測試的清單。前提都成立、但 issue 列出 server/items/ 有檔變動時，重比變動的房表和原版同類房間的量，比原版大方就回報服主。地圖（common/media/maps/Daisy County）有改時，重算這 6 種房的容器種類：多了 militarylocker 這類 all 房會出槍的容器就回報服主。上游自己刪掉這 6 張表，本補丁退場。",
+      "watch_files": [],
+      "acked_time_updated": 1795013473,
+      "acked_title": "Daisy County B42 version"
     }
   ]
 }
