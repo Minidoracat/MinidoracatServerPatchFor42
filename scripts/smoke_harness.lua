@@ -738,6 +738,38 @@ check(parts.loads == #PARTS_DATA.parts and parts.inits == 1, "每條 Load 一次
 check(#parts.lines == 1 and parts.lines[1]:find("installed " .. #PARTS_DATA.parts .. " part recipes", 1, true) ~= nil,
     "只印一行 installed")
 
+-- Machinery 地圖砂輪機（shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua）：包 Machinery.Registry.getEntityScriptName。
+-- 上游真檔差分與突變在 scripts/test_machinery_world_grinder.lua；這裡守住安裝條件與 installed log。
+local GRINDER = MEDIA .. "/shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua"
+local function loadGrinder(mods)
+    local set = {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    MSP_MachineryWorldGrinder, ComponentType = nil, { Script = "Script" }
+    Machinery = { Registry = { getEntityScriptName = noop, entityToMachine = {} } }
+    for i = #gameBootHandlers, 1, -1 do gameBootHandlers[i] = nil end
+    local out, realPrint = {}, print
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(function()
+        dofile(GRINDER)
+        for _, fn in ipairs(gameBootHandlers) do fn() end
+    end)
+    print = realPrint
+    if not ok then error(err) end
+    return out
+end
+
+print("情境七：Machinery 在場，OnGameBoot 時包住 getEntityScriptName")
+lines = loadGrinder({ "Machinery", "MinidoracatServerPatchFor42" })
+check(#lines == 1 and lines[1]:find("[Machinery] world grinder fix installed", 1, true) ~= nil
+    and Machinery.Registry.getEntityScriptName == MSP_MachineryWorldGrinder.wrapper
+    and MSP_MachineryWorldGrinder.original == noop, "OnGameBoot 時換上包裝、印一行 installed")
+
+print("情境八：Machinery 缺席＝砂輪機補丁零行為")
+lines = loadGrinder({ "MinidoracatServerPatchFor42" })
+check(#gameBootHandlers == 0 and MSP_MachineryWorldGrinder == nil and #lines == 0
+    and Machinery.Registry.getEntityScriptName == noop, "不註冊、不設全域表、不印 log")
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
