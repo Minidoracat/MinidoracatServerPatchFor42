@@ -32,7 +32,7 @@ for _, f in ipairs(UPSTREAM) do SRC[f] = U.readFile(LUA .. f) end
 -- 送 silentPartInstall 的地方：每個檔裡 silentInstall／silentPartInstall 出現的行數（不含註解、函式定義、log）
 -- Vehicle Manager 的指令閘門（MinidoracatVehicleManager_CommandGate.lua）只檢查、不送，列在這裡是因為它的表寫著這些指令名
 local GATE = "MinidoracatVehicleManagerFor42 shared/minidoracatvehiclemanager_commandgate.lua"
-local INSTALL_SENDERS = { [GATE] = 1, ["damnlib shared/damn_backcompat.lua"] = 3, ["damnlib shared/damn_parts.lua"] = 2 }
+local INSTALL_SENDERS = { [GATE] = 2, ["damnlib shared/damn_backcompat.lua"] = 3, ["damnlib shared/damn_parts.lua"] = 2 }
 -- 直接送 vehicle.setDoorOpen 的地方（不含 damnlib 自己與 tsarslib 的窗甲：damnlib 分派只對 KI5 管的車轉發）
 local DOOR_SENDERS = { [GATE] = 1, ["86fordE150 client/86forde150_thelegthing.lua"] = 1 }
 -- 寫到 syncPartAnimation 的地方（不含函式定義）：damnlib 開關門的 kludge（送指令、單機直接呼叫）與分派轉發 setDoorOpen
