@@ -1,12 +1,12 @@
-[h1]Minidoracat Server Patch for B42 42.22.2-0.6.2[/h1]
+[h1]Minidoracat Server Patch for B42 42.22.2-0.6.3[/h1]
 [i]2026-12-04[/i]
 
 [b]English summary[/b]
 [list]
-[*] Multiplayer, Alice's Weapon Sling: a dropped gun no longer stays stuck on your back and unusable while also lying on the ground.
+[*] Machinery: map bench grinders that were moved (or found in newly explored areas) now show "Use Bench Grinder Station", whether on the floor or on a table.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]多人伺服器上，用 Alice's Weapon Sling 時，已經丟到地上的槍有時還掛在身上、地上也有一把，之後對它的操作都沒反應[/b]：現在補掛前會先確認槍還在背包裡、也沒有正要把它移走的動作，已經丟出去的不會再被掛回來。
+[*] [b]用 Machinery 時，地圖上撿到的原版桌上型砂輪機搬過以後（新探索的區域連原地的也會）右鍵沒有「使用桌上型砂輪機」，Machinery 的面板開不起來[/b]：現在這些砂輪機和其他地圖上的機器一樣能直接使用，放地上或桌上都可以；自己照配方做的砂輪機不受影響。
 [/list]
