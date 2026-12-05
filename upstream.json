@@ -9,9 +9,10 @@
       "patches": [
         "server/Patches/tsarslib/MSP_TuningConsumeGuard.lua",
         "server/Patches/tsarslib/MSP_TsarAnimationsGuard.lua",
-        "server/Patches/MSP_UnplacedVehicleGuard.lua"
+        "server/Patches/MSP_UnplacedVehicleGuard.lua",
+        "server/Patches/tsarslib/MSP_TsarConvertApplianceGuard.lua"
       ],
-      "recheck": "ATAActionsTools.lua consumeItems 的名稱正規化（__→.、find('\\.') 永遠命中）與 drainable 用量語意；ISInstallTuningVehiclePart／ISUninstallTuningVehiclePart 的 complete 是否仍是「consumeItems 後無條件 installTuning／uninstallTuning」；上游若自己補了伺服器端預檢，本補丁退場。版本目錄：遊戲 42.22 載入 42.17/（42.23/ 高於遊戲版本不載入，ZomboidFileSystem.getModVersionDirName），3.33 起另有 42.23/；3.34（2026-12-03）只改 42.23/，42.17/ 與 common/ 的 Lua 沒變：42.23/ 的裝卸改裝零件改用共用的 ATA2TuningRules 判斷、installTuning／uninstallTuning 只在非 client 呼叫，ATAISLaunchVehicle 的 isValid 與 complete 先過 TsarActionRules.canLaunchVehicle、不符就 return false。watch_files 兩份都列，兩份分歧時以遊戲當時載入的那份為準；遊戲升到 42.23 時把 scripts/test_unplaced_vehicle_guard.lua 的 TSAR_ACT 改指 42.23/，並重看 42.23/ 的 ATA2TuningRules 有沒有在 consumeItems 前預檢材料（有就讓 MSP_TuningConsumeGuard 退場）。AMC_ModData.lua 的 OnReceiveGlobalModData 是否仍以 ModData.add 整張取代 tsaranimations、鍵值語意是否仍是 onlineID＝true；上游自己檢查內容或改由伺服器維護時 MSP_TsarAnimationsGuard 退場。MSP_UnplacedVehicleGuard（拖吊車卸車）：ATAISLaunchVehicle.lua（選單實際走的路徑）的 complete 與 CommonCommands.lua 的 Commands.launchVehicle 是否仍呼叫全域 addVehicleDebug（全 MOD 不得出現 local addVehicleDebug 之類的快取）、是否仍只判斷回傳值是不是 nil、nil 分支是否仍在 exchangePartsTrailerToVehicle／exchangePartsTrailerToVehicle2 與 wreckerPart:setInventoryItem(nil) 之前 return（失敗時拖吊零件 modData 與零件要留著）；上游自己檢查放置結果（getSqlId() ~= -1；getSquare() 不算，BaseVehicle 由座標現算）時從本筆 patches 移除；若新增更高的版本目錄要一併看；跑 lua scripts/test_unplaced_vehicle_guard.lua --mutants",
+      "recheck": "ATAActionsTools.lua consumeItems 的名稱正規化（__→.、find('\\.') 永遠命中）與 drainable 用量語意；ISInstallTuningVehiclePart／ISUninstallTuningVehiclePart 的 complete 是否仍是「consumeItems 後無條件 installTuning／uninstallTuning」；上游若自己補了伺服器端預檢，本補丁退場。版本目錄：遊戲 42.22 載入 42.17/（42.23/ 高於遊戲版本不載入，ZomboidFileSystem.getModVersionDirName），3.33 起另有 42.23/；3.34（2026-12-03）只改 42.23/，42.17/ 與 common/ 的 Lua 沒變：42.23/ 的裝卸改裝零件改用共用的 ATA2TuningRules 判斷、installTuning／uninstallTuning 只在非 client 呼叫，ATAISLaunchVehicle 的 isValid 與 complete 先過 TsarActionRules.canLaunchVehicle、不符就 return false。watch_files 兩份都列，兩份分歧時以遊戲當時載入的那份為準；遊戲升到 42.23 時把 scripts/test_unplaced_vehicle_guard.lua 的 TSAR_ACT 改指 42.23/，並重看 42.23/ 的 ATA2TuningRules 有沒有在 consumeItems 前預檢材料（有就讓 MSP_TuningConsumeGuard 退場）。AMC_ModData.lua 的 OnReceiveGlobalModData 是否仍以 ModData.add 整張取代 tsaranimations、鍵值語意是否仍是 onlineID＝true；上游自己檢查內容或改由伺服器維護時 MSP_TsarAnimationsGuard 退場。MSP_UnplacedVehicleGuard（拖吊車卸車）：ATAISLaunchVehicle.lua（選單實際走的路徑）的 complete 與 CommonCommands.lua 的 Commands.launchVehicle 是否仍呼叫全域 addVehicleDebug（全 MOD 不得出現 local addVehicleDebug 之類的快取）、是否仍只判斷回傳值是不是 nil、nil 分支是否仍在 exchangePartsTrailerToVehicle／exchangePartsTrailerToVehicle2 與 wreckerPart:setInventoryItem(nil) 之前 return（失敗時拖吊零件 modData 與零件要留著）；上游自己檢查放置結果（getSqlId() ~= -1；getSquare() 不算，BaseVehicle 由座標現算）時從本筆 patches 移除；若新增更高的版本目錄要一併看；跑 lua scripts/test_unplaced_vehicle_guard.lua --mutants。MSP_TsarConvertApplianceGuard（家電轉換的伺服器驗證）：跑 lua scripts/test_tsar_convert_appliance_guard.lua --mutants，它比對選單表（TCInvContextMovable.lua 的 transportAppliance）、42.23/ 的 TsarTransportAppliance 與補丁的 TRANSPORT，並確認正式服只有 tsarslib 的動作與選單提到 TCISConvertAppliance；表有變就照選單表改 TRANSPORT。退場不只看上游有沒有改動：照維護文件記的退場條件與實機負對照評估（遊戲升到 42.23 時也一樣）。",
       "watch_files": [
         "mods/tsarslib/common/media/lua/shared/ATAActionsTools.lua",
         "mods/tsarslib/42.17/media/lua/shared/TimedActions/ISInstallTuningVehiclePart.lua",
@@ -25,7 +26,13 @@
         "mods/tsarslib/common/media/lua/server/CommonTemplates/CommonCommands.lua",
         "mods/tsarslib/common/media/lua/server/Animations/AMC_ModData.lua",
         "mods/tsarslib/common/media/lua/client/tsarlibModDataRequest.lua",
-        "mods/tsarslib/common/mod.info"
+        "mods/tsarslib/common/mod.info",
+        "mods/tsarslib/42.17/media/lua/shared/TimedActions/TCISConvertAppliance.lua",
+        "mods/tsarslib/42.17/media/lua/client/CommonTemplates/Moveables/TCInvContextMovable.lua",
+        "mods/tsarslib/42.23/media/lua/shared/TimedActions/TCISConvertAppliance.lua",
+        "mods/tsarslib/42.23/media/lua/client/CommonTemplates/Moveables/TCInvContextMovable.lua",
+        "mods/tsarslib/42.23/media/lua/shared/CommonTemplates/TsarActionRules.lua",
+        "mods/tsarslib/42.17/media/scripts/commonlibrary/transport_item.txt"
       ],
       "acked_title": "Tsar's Common Library B42"
     },

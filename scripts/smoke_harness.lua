@@ -903,6 +903,57 @@ lines = loadCommandGuard({ "Machinery", "MinidoracatServerPatchFor42" }, true)
 check(#lines == 1 and lines[1]:find("[Machinery] command guard NOT installed", 1, true) ~= nil
     and MSP_MachineryCommandGuard == nil and untouched(guardTest), "印一行 NOT installed、七個函式與圖塊登記都不動")
 
+-- tsarslib 家電轉換驗證（server/Patches/tsarslib/MSP_TsarConvertApplianceGuard.lua）：上游真檔差分、選單逐項比對與突變在
+-- scripts/test_tsar_convert_appliance_guard.lua；這裡守住安裝條件與「主物品欄裡表上的轉換照常、表外的名稱拒絕」。
+do
+    local CONVERT = MEDIA .. "/server/Patches/tsarslib/MSP_TsarConvertApplianceGuard.lua"
+    local converted, upstreamComplete
+    local function loadConvert(mods, server)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        function isServer() return server end
+        MSP_TsarConvertApplianceGuard, converted = nil, {}
+        upstreamComplete = function(self) converted[#converted + 1] = self.newItemName return true end
+        TCISConvertAppliance = { complete = upstreamComplete }
+        for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+        local out = {}
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(CONVERT)
+            for _, fn in ipairs(initModDataHandlers) do fn(false) end
+        end)
+        print = realPrint
+        function isServer() return true end
+        if not ok then error(err) end
+        return out
+    end
+
+    print("情境十四：tsarslib 在場（伺服器），家電轉換先驗證")
+    local out = loadConvert({ "tsarslib", "MinidoracatServerPatchFor42" }, true)
+    check(#out == 1 and out[1]:find("appliance conversion guard installed", 1, true) ~= nil
+        and TCISConvertAppliance.complete == MSP_TsarConvertApplianceGuard.wrapper, "OnInitGlobalModData 時換上包裝、印一行 installed")
+    local inv = { contains = function() return true end }
+    local owner = { class = "IsoPlayer", getInventory = function() return inv end, getUsername = function() return "smoke" end,
+        getPrimaryHandItem = function() end, getSecondaryHandItem = function() end }
+    local oven = { class = "Moveable", getContainer = function() return inv end, getWorldSprite = function() return "appliances_cooking_01_0" end }
+    function getItem(name) return { name = name } end
+    local rejected = {}
+    print = function(...) rejected[#rejected + 1] = table.concat({ ... }, " ") end
+    local legit = TCISConvertAppliance.complete({ character = owner, item = oven, container = inv, newItemName = "ATA2.TransportOven" })
+    local forged = TCISConvertAppliance.complete({ character = owner, item = oven, container = inv, newItemName = "Base.Katana" })
+    print = realPrint
+    check(legit == true and forged == false and #converted == 1 and converted[1] == "ATA2.TransportOven" and #rejected == 1
+        and rejected[1]:find("rejected from smoke", 1, true) ~= nil, "表上的轉換交給上游、表外的名稱拒絕並印一行")
+
+    print("情境十五：tsarslib 缺席、或不是伺服器＝家電轉換補丁零行為")
+    for _, case in ipairs({ { "tsarslib 缺席", { "MinidoracatServerPatchFor42" }, true }, { "單機／客戶端", { "tsarslib" }, false } }) do
+        out = loadConvert(case[2], case[3])
+        check(#initModDataHandlers == 0 and MSP_TsarConvertApplianceGuard == nil and #out == 0
+            and TCISConvertAppliance.complete == upstreamComplete, case[1] .. "：不註冊、不設全域表、不印 log、不換函式")
+    end
+end
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
