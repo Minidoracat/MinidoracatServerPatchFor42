@@ -817,6 +817,92 @@ print("情境十：雛菊郡缺席（只有 items part）＝loot 表補丁零行
 lines, n = loadDaisy({ "Daisy County B42 version(items part)", "MinidoracatServerPatchFor42" }, DAISY_ROOMS)
 check(n == 0 and daisyLeft() == #DAISY_ROOMS and #lines == 0, "不註冊、不改表、不印 log")
 
+-- Machinery 指令驗證（server/Patches/Machinery/MSP_MachineryCommandGuard.lua）：包 Service.execute、原版搬運五個函式與 ISBuildIsoEntity.setInfo。
+-- 上游真檔差分與突變在 scripts/test_machinery_command_guard.lua；這裡守住安裝條件與 installed log。
+local COMMAND_GUARD = MEDIA .. "/server/Patches/Machinery/MSP_MachineryCommandGuard.lua"
+local GUARD_PROPS = { "pickUpMoveableInternal", "pickUpMoveable", "placeMoveableInternal", "placeMoveable", "rotateMoveable" }
+local function guardEnv()
+    local env = { execute = function() end, setInfo = function() end, props = {}, loads = 0 }
+    Machinery = {
+        Service = { execute = env.execute, getState = noop, getObjectFromArgs = noop, isPlayerNear = noop, MOD_DATA_KEY = "Machinery" },
+        Registry = { getForEntity = noop, spriteToMachine = { industry_04_20 = { machineId = "m" } }, entityToMachine = { E = "m" } },
+    }
+    ISMoveableSpriteProps = { getSpriteGridInfo = noop }
+    for _, name in ipairs(GUARD_PROPS) do
+        env.props[name] = function() end
+        ISMoveableSpriteProps[name] = env.props[name]
+    end
+    ISBuildIsoEntity = { setInfo = env.setInfo }
+    ComponentType = { Script = "Script", SpriteConfig = "SpriteConfig" }
+    MapObjects = { OnLoadWithSprite = function(names) env.loads = #names end }
+    local tables = {}
+    ModData = {
+        getOrCreate = function(tag) tables[tag] = tables[tag] or {} return tables[tag] end,
+        get = function(tag) return tables[tag] end,
+        add = function(tag, t) tables[tag] = t end,
+    }
+    function getGameTime() return { getWorldAgeHours = function() return 10 end } end
+    local entity = {
+        getName = function() return "E" end,
+        getComponentScriptFor = function() return { getAllTileNames = function() return javaList({ "craft_E_0" }) end } end,
+    }
+    function getScriptManager() return { getAllGameEntities = function() return javaList({ entity }) end } end
+    return env
+end
+local function loadCommandGuard(mods, server)
+    local set = {}
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    function isServer() return server end
+    MSP_MachineryCommandGuard = nil
+    for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+    local out, realPrint = {}, print
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(function()
+        dofile(COMMAND_GUARD)
+        for _, fn in ipairs(initModDataHandlers) do fn(false) end
+    end)
+    print = realPrint
+    function isServer() return true end
+    if not ok then error(err) end
+    return out
+end
+local function untouched(env)
+    for _, name in ipairs(GUARD_PROPS) do
+        if ISMoveableSpriteProps[name] ~= env.props[name] then return false end
+    end
+    return Machinery.Service.execute == env.execute and ISBuildIsoEntity.setInfo == env.setInfo and env.loads == 0
+end
+
+print("情境十一：Machinery 在場（伺服器），OnInitGlobalModData 時包住指令入口與搬運")
+local guardTest = guardEnv()
+lines = loadCommandGuard({ "Machinery", "MinidoracatServerPatchFor42" }, true)
+local CG = MSP_MachineryCommandGuard
+local guardWrapped = CG and Machinery.Service.execute == CG.wrapper.execute and CG.original.execute == guardTest.execute
+    and ISBuildIsoEntity.setInfo == CG.wrapper.setInfo and CG.original.setInfo == guardTest.setInfo
+for _, name in ipairs(GUARD_PROPS) do
+    guardWrapped = guardWrapped and ISMoveableSpriteProps[name] == CG.wrapper[name] and CG.original[name] == guardTest.props[name]
+end
+check(#lines == 1 and lines[1]:find("[Machinery] command guard installed (2 load sprites, 0 entity scripts unresolved)", 1, true) ~= nil
+    and guardWrapped and guardTest.loads == 2, "換上七個包裝、登記地圖與做出來的機器圖塊、印一行 installed")
+
+print("情境十二：Machinery 缺席、或不是伺服器＝指令驗證零行為")
+guardTest = guardEnv()
+lines = loadCommandGuard({ "MinidoracatServerPatchFor42" }, true)
+check(#initModDataHandlers == 0 and MSP_MachineryCommandGuard == nil and #lines == 0 and untouched(guardTest),
+    "Machinery 缺席：不註冊、不設全域表、不印 log")
+guardTest = guardEnv()
+lines = loadCommandGuard({ "Machinery", "MinidoracatServerPatchFor42" }, false)
+check(#initModDataHandlers == 0 and MSP_MachineryCommandGuard == nil and #lines == 0 and untouched(guardTest),
+    "單機／客戶端：不註冊、不設全域表、不印 log")
+
+print("情境十三：上游形狀不符＝什麼都不換")
+guardTest = guardEnv()
+Machinery.Service.getObjectFromArgs = nil
+lines = loadCommandGuard({ "Machinery", "MinidoracatServerPatchFor42" }, true)
+check(#lines == 1 and lines[1]:find("[Machinery] command guard NOT installed", 1, true) ~= nil
+    and MSP_MachineryCommandGuard == nil and untouched(guardTest), "印一行 NOT installed、七個函式與圖塊登記都不動")
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
