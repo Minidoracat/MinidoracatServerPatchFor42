@@ -1029,9 +1029,11 @@ local function suite()
     door(a, v, "Open", true, "寬限：重包後沿用剛在場的紀錄，照收")
     -- 過期的紀錄會清掉（表裡留著角色與車）：別人送門動畫時順手清，沒過期的留著
     local bob = newPlayer("bob", 101, 100)
-    now = t0 + 11000
-    door(bob, v, "Close", true, "清過期紀錄：別人在車旁照收")
-    check("清過期紀錄：沒再送的 alice 過期後清掉，剛在場的 bob 留著",
+    now = t0 + 5000
+    door(bob, v, "Open", true, "清過期紀錄：bob 在車旁照收")
+    bob.x, now = 124, t0 + 11000
+    door(bob, v, "Close", true, "清過期紀錄：掃描時 bob 沒過期的寬限照收")
+    check("清過期紀錄：沒再送的 alice 過期後清掉，沒過期的 bob 留著",
         MSP_DamnPartCommandGuard.seen.alice == nil and MSP_DamnPartCommandGuard.seen.bob ~= nil)
 
     -- 12. log 節流：每個玩家第 1、10、100…次
