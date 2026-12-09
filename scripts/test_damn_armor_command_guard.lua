@@ -335,14 +335,14 @@ function isServer() return side == "server" end
 function getActivatedMods() return { contains = function(_, id) return active[id] == true end } end
 function getVehicleById(id) return vehicles[id] end
 function getTimestampMs() return now end
-local monoShift = 0 -- 單調時鐘＝系統時鐘＋這個差；測系統時鐘被校時時只改 now
+local monoShift = 0 -- 單調時鐘＝系統時鐘＋這個差；測系統時鐘校時：改 now 的同時用 monoShift 抵銷，單調時鐘照實際經過時間走
 GameTime = { getServerTimeMills = function() return now + monoShift end }
 Vector2f = { new = function() return {} end }
 function instanceof(o, class) return type(o) == "table" and o.class == class end
 
 local function newVehicle(id, script, conds, x, y, z)
     local v = { parts = {}, order = {}, class = "BaseVehicle", z = z or 0 }
-    v.floor = math.floor(v.z) -- 所在格子的樓層；nil＝沒有格子（getCurrentSquare 回 nil）
+    v.floor = math.floor(v.z) -- postupdate 寫的格子（getMovingSquare）的樓層；nil＝剛載入還沒 postupdate
     function v:getId() return id end
     function v:getScript() return { getFullName = function() return script end } end
     function v:getPartById(pid) return self.parts[pid] end
@@ -353,9 +353,13 @@ local function newVehicle(id, script, conds, x, y, z)
     function v:getX() return x end
     function v:getY() return y end
     function v:getZ() return self.z end
-    function v:getCurrentSquare()
+    function v:getMovingSquare()
         local f = self.floor
         return f ~= nil and { getZ = function() return f end } or nil
+    end
+    function v:getCurrentSquare() -- 剛載入時是 0 樓那格（VehiclesDB2.java:507-509）
+        local f = self.floor or 0
+        return { getZ = function() return f end }
     end
     -- 到車身方框（半寬 1 格）四條邊的最近距離平方；引擎在框內也是量到邊（BaseVehicle.java:5005-5031）
     function v:getClosestPointOnExtents(px, py)
@@ -604,12 +608,12 @@ local function suite()
     c.z = 0.5
     update(c, v, { Engine = 30 })
     check("同一樓層（z 取整）照收", cond(v, "Engine") == 30)
-    -- 車的 getZ() 可能是物理高度（公尺），這時樓層看所在格子；整數就是樓層（剛載入的車格子在 0 樓）
+    -- 車的 getZ() 可能是物理高度（公尺），樓層看 postupdate 寫的格子；剛載入還沒有這格時用 getZ()（載入的樓層）
     local floorCases = {
         { 1, 2.55, 1, true }, { 2, 5.05, 2, true }, { 1, 2.55, 2, false }, { 1, 2.55, 0, false },
         { 0, 0.4, 0, true }, { 0, 0.4, 1, false }, { -1, -2.35, -1, true }, { -1, -2.35, 0, false },
-        { nil, 1.5, 1, true }, { nil, 1.5, 0, false },
-        { 0, 1, 1, true }, { 0, 1, 0, false }, { 0, -1, -1, true },
+        { nil, 1, 1, true }, { nil, 1, 0, false }, { nil, -1, -1, true },
+        { 2, 5, 2, true }, { 13, 31, 13, true },
     }
     for i, fc in ipairs(floorCases) do
         v.floor, v.z, c.z = fc[1], fc[2], fc[3]
@@ -901,9 +905,11 @@ if arg and arg[1] == "--mutants" then
         { "不檢查在場", "        if not related(player, v) then", "        if false then" },
         { "坐在別台車上也算在場", "if pv ~= nil then return pv == v end", "if pv == v then return true end" },
         { "不比樓層", "    if math.floor(player:getZ()) ~= z then return false end\n", "" },
-        { "只看 getZ", "if z ~= math.floor(z) then", "if false then" },
-        { "一律看格子", "if z ~= math.floor(z) then", "if true then" },
-        { "沒有格子時當成同層", "z = sq ~= nil and sq:getZ() or math.floor(z)", "z = sq ~= nil and sq:getZ() or math.floor(player:getZ())" },
+        { "樓層看 getZ", "local z = sq ~= nil and sq:getZ() or math.floor(v:getZ())", "local z = math.floor(v:getZ())" },
+        { "整數 getZ 當樓層", "local z = sq ~= nil and sq:getZ() or math.floor(v:getZ())",
+            "local z = v:getZ() == math.floor(v:getZ()) and v:getZ() or sq ~= nil and sq:getZ() or math.floor(v:getZ())" },
+        { "看 getCurrentSquare", "local sq = v:getMovingSquare()", "local sq = v:getCurrentSquare()" },
+        { "沒有格子時當成同層", "sq:getZ() or math.floor(v:getZ())", "sq:getZ() or math.floor(player:getZ())" },
         { "舊基準上限用系統時鐘", "local now = GameTime.getServerTimeMills() -- 單調時鐘", "local now = getTimestampMs() -- 單調時鐘" },
         { "記舊基準用系統時鐘", "        local now = GameTime.getServerTimeMills()\n        local stale", "        local now = getTimestampMs()\n        local stale" },
         { "車旁距離沒有平方", "<= NEAR * NEAR", "<= NEAR" },

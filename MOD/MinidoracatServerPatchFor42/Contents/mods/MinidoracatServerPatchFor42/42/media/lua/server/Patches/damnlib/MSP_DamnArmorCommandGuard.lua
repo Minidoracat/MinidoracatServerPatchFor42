@@ -19,8 +19,8 @@ ARMOR 表是上游客戶端會替它送的車種：伺服器不載 client/，只
 已經是本補丁的包裝就不再包。裝好後上游 reload 少了一個時，另一個留著本補丁的包裝（照樣檢查），補回時認得出來、不包第二層。只在 isServer()（專用服、合作主機）安裝：
 單機的指令經 SinglePlayerServer 在本機觸發 OnClientCommand（同 MSP_DamnItemCommandGuard），玩家沒有對手，不包。
 API：BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，回傳到車身矩形邊的距離平方）、GameTime.getServerTimeMills
-（GameTime.java:158-172，伺服器是 nanoTime）、VehiclePart.setCondition 夾在 0～100（VehiclePart.java:870-872）、IsoMovingObject.getCurrentSquare
-（IsoMovingObject.java:2024-2026）、IsoGridSquare.getZ（IsoGridSquare.java:7214-7216）。
+（GameTime.java:158-172，伺服器是 nanoTime）、VehiclePart.setCondition 夾在 0～100（VehiclePart.java:870-872）、IsoMovingObject.getMovingSquare
+（IsoMovingObject.java:537-539）、IsoGridSquare.getZ（IsoGridSquare.java:7214-7216）。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換三個表欄位；
 ARMOR 與 FLOOR 表是從各車輛 MOD 的客戶端裝甲程式抄下的車種、零件名與數字。
@@ -210,13 +210,10 @@ local closest = nil -- getClosestPointOnExtents 的輸出參數，值不用
 local function related(player, v)
     local pv = player:getVehicle()
     if pv ~= nil then return pv == v end
-    -- 車的樓層：getZ() 是整數就是樓層；不是整數（收到物理封包到下一次 update 之間是公尺）才看所在格子。
-    -- 整數時不看格子：剛載入、還沒 postupdate 的車，格子一律是 0 樓那格（VehiclesDB2.java:507-509）
-    local z = v:getZ()
-    if z ~= math.floor(z) then
-        local sq = v:getCurrentSquare()
-        z = sq ~= nil and sq:getZ() or math.floor(z)
-    end
+    -- 車的樓層看 postupdate 寫的格子（BaseVehicle.java:3803-3806），不看 getZ()：收到物理封包到下一次 update 之間
+    -- getZ() 是公尺。剛載入還沒 postupdate、或移出世界時沒有這格，這時 getZ() 是載入的樓層（getCurrentSquare 剛載入是 0 樓）
+    local sq = v:getMovingSquare()
+    local z = sq ~= nil and sq:getZ() or math.floor(v:getZ())
     if math.floor(player:getZ()) ~= z then return false end
     closest = closest or Vector2f.new()
     return v:getClosestPointOnExtents(player:getX(), player:getY(), closest) <= NEAR * NEAR

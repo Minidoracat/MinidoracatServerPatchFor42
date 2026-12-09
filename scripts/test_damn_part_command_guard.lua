@@ -286,10 +286,14 @@ local function newVehicle(id, script, specs, x, y, z)
     function v:getX() return self.x end
     function v:getY() return self.y end
     function v:getZ() return self.z end
-    v.floor = math.floor(v.z) -- 所在格子的樓層；nil＝沒有格子（getCurrentSquare 回 nil）
-    function v:getCurrentSquare()
+    v.floor = math.floor(v.z) -- postupdate 寫的格子（getMovingSquare）的樓層；nil＝剛載入還沒 postupdate
+    function v:getMovingSquare()
         local f = self.floor
         return f ~= nil and { getZ = function() return f end } or nil
+    end
+    function v:getCurrentSquare() -- 剛載入時是 0 樓那格（VehiclesDB2.java:507-509）
+        local f = self.floor or 0
+        return { getZ = function() return f end }
     end
     -- 到車身方框（半寬 1 格）四條邊的最近距離平方；引擎在框內也是量到邊（BaseVehicle.java:5005-5031）
     function v:getClosestPointOnExtents(px, py)
@@ -964,8 +968,8 @@ local function suite()
     local floorCases = {
         { 1, 2.55, 1, true }, { 2, 5.05, 2, true }, { 1, 2.55, 2, false }, { 1, 2.55, 0, false },
         { 0, 0.4, 0, true }, { 0, 0.4, 1, false }, { -1, -2.35, -1, true }, { -1, -2.35, 0, false },
-        { nil, 1.5, 1, true }, { nil, 1.5, 0, false },
-        { 0, 1, 1, true }, { 0, 1, 0, false }, { 0, -1, -1, true },
+        { nil, 1, 1, true }, { nil, 1, 0, false }, { nil, -1, -1, true },
+        { 2, 5, 2, true }, { 13, 31, 13, true },
     }
     for i, fc in ipairs(floorCases) do
         v.floor, v.z = fc[1], fc[2]
@@ -1100,9 +1104,11 @@ if arg and arg[1] == "--mutants" then
         { "不檢查在場", "            if related(player, v) then\n", "            if true then\n" },
         { "坐別台車也算在場", "if pv ~= nil then return pv == v end", "if pv == v then return true end" },
         { "不比樓層", "    if math.floor(player:getZ()) ~= z then return false end\n", "" },
-        { "只看 getZ", "if z ~= math.floor(z) then", "if false then" },
-        { "一律看格子", "if z ~= math.floor(z) then", "if true then" },
-        { "沒有格子時當成同層", "z = sq ~= nil and sq:getZ() or math.floor(z)", "z = sq ~= nil and sq:getZ() or math.floor(player:getZ())" },
+        { "樓層看 getZ", "local z = sq ~= nil and sq:getZ() or math.floor(v:getZ())", "local z = math.floor(v:getZ())" },
+        { "整數 getZ 當樓層", "local z = sq ~= nil and sq:getZ() or math.floor(v:getZ())",
+            "local z = v:getZ() == math.floor(v:getZ()) and v:getZ() or sq ~= nil and sq:getZ() or math.floor(v:getZ())" },
+        { "看 getCurrentSquare", "local sq = v:getMovingSquare()", "local sq = v:getCurrentSquare()" },
+        { "沒有格子時當成同層", "sq:getZ() or math.floor(v:getZ())", "sq:getZ() or math.floor(player:getZ())" },
         { "沒有寬限", "elseif not (s ~= nil and", "elseif not (false and" },
         { "寬限不過期", " and mono - s.t <= GRACE_MS", "" },
         { "寬限自己續期", "            end\n            local r = rate[name]", "            end\n            seen[name].t = mono\n            local r = rate[name]" },
