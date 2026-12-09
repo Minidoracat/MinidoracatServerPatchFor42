@@ -25,7 +25,8 @@ BaseVehicle.java:8274-8281）。silentPartInstall 只放行上游客戶端會送
 自己當入口時照樣檢查（狀態都放在全域表，各次安裝共用）。只在 isServer()（專用服、合作主機）安裝：
 單機的指令經 SinglePlayerServer 在本機觸發 OnClientCommand（同 MSP_DamnItemCommandGuard），玩家沒有對手，不包。
 API：BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，回傳到車身矩形邊的距離平方）、getTimestampMs
-（LuaManager.java:9231）、VehiclePart.getItemType／getTable／getDoor／getModData／getInventoryItem。
+（LuaManager.java:9231）、VehiclePart.getItemType／getTable／getDoor／getModData／getInventoryItem、IsoMovingObject.getCurrentSquare
+（IsoMovingObject.java:2024-2026）、IsoGridSquare.getZ（IsoGridSquare.java:7214-7216）。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換三個表欄位；
 上游會選哪些物品照上游 processDefaults 的寫法判斷。
@@ -33,7 +34,7 @@ API：BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，回傳
 【軟依賴】不 require 上游。不是伺服器、或 getActivatedMods() 沒有 damnlib 就直接 return：不註冊事件、不印 log、不設全域。
 
 【E2E】MSP_DamnPartCommandGuard.original 是上游的處理器（名稱 → 函式，含 initPartFn）；負對照把 silentPartInstall、
-syncPartAnimation 設回 DAMN.ServerHandlers。rejected／occupied 以玩家帳號為鍵記次數。
+syncPartAnimation 設回 DAMN.ServerHandlers。rejected／occupied／seen 以玩家帳號為鍵記次數或狀態。
 
 【上游更新時要重核】離線測試 scripts/test_damn_part_command_guard.lua 的「前提」照 scripts/ki5trim/prodmods.txt 載入正式服 MOD：
 送 silentPartInstall、syncPartAnimation、setDoorOpen 的地方，零件設定用到的欄位與 default 的寫法，舊物品替換表，上游幾段程式的內容要和現在相同；
@@ -49,6 +50,7 @@ if not (mods:contains("damnlib") or mods:contains("\\damnlib")) then return end
 local INSTALL, ANIM, INIT = "silentPartInstall", "syncPartAnimation", "initPartFn"
 local MARK = "MSP_defaultFilled"
 local NEAR = 6
+local GRACE_MS = 10000
 local RATE_MS, RATE_MAX = 1000, 8
 local ANIMS = { Open = true, Close = true, Opened = true, Closed = true }
 local NOT_DOOR = { TrunkDoor = true, EngineDoor = true } -- 上游 shared/Kludges/VanillaDoorAnimationSync.lua:9-13
@@ -64,7 +66,8 @@ local closest = nil -- getClosestPointOnExtents 的輸出參數，值不用
 local function related(player, v)
     local pv = player:getVehicle()
     if pv ~= nil then return pv == v end
-    if math.floor(player:getZ()) ~= math.floor(v:getZ()) then return false end
+    local sq = v:getCurrentSquare() -- 車的樓層看所在格子，不看 getZ()
+    if math.floor(player:getZ()) ~= (sq ~= nil and sq:getZ() or math.floor(v:getZ())) then return false end
     closest = closest or Vector2f.new()
     return v:getClosestPointOnExtents(player:getX(), player:getY(), closest) <= NEAR * NEAR
 end
@@ -121,7 +124,8 @@ local function install()
         -- initPartFn 不在時從空表開始：舊的設定不再更新，照它放行會過期
         configs = original[INIT] and prev.configs or {}, -- [車種][零件 id] = 上游的零件設定（有 default 的）
         swaps = original[INIT] and prev.swaps or {},     -- [車種][舊物品] = 新物品（上游的 piggybackPartsReplacements）
-        rate = prev.rate or {} }                          -- [帳號] = { t = 這一秒的起點, n = 已放行幾次 }
+        rate = prev.rate or {},                           -- [帳號] = { t = 這一秒的起點, n = 已放行幾次 }
+        seen = prev.seen or {} }                          -- [帳號] = { p = 角色, v = 車, t = 上次在場的時間 }
     local wrapper = {}
     -- 這筆請求已經過本補丁的另一層包裝（外層檢查完、正在交給別人的包裝）。每筆網路指令的 args 是新的表
     -- （GameServer.java:2292），上游出錯沒清掉也只留在那一筆上
@@ -234,8 +238,19 @@ local function install()
             if type(args.animation) ~= "string" or not ANIMS[args.animation] then
                 return reject(player, ANIM, "bad animation for " .. script .. " " .. part:getId())
             end
-            if not related(player, v) then return reject(player, ANIM, "not in or next to " .. script) end
-            local name, now, rate = player:getUsername(), getTimestampMs(), MSP_DamnPartCommandGuard.rate
+            local G = MSP_DamnPartCommandGuard
+            local name, now, rate = player:getUsername(), getTimestampMs(), G.rate
+            local s = G.seen[name]
+            if related(player, v) then
+                if s == nil then
+                    s = {}
+                    G.seen[name] = s
+                end
+                s.p, s.v, s.t = player, v, now
+            elseif not (s ~= nil and s.p == player and s.v == v and math.abs(now - s.t) <= GRACE_MS
+                and player:getVehicle() == nil) then
+                return reject(player, ANIM, "not in or next to " .. script)
+            end
             local r = rate[name]
             if r == nil or now < r.t or now - r.t >= RATE_MS then -- 系統時鐘可能被校時往回調
                 r = { t = now, n = 0 }
@@ -259,8 +274,8 @@ local function install()
         elseif prev.wrapper[name] ~= nil and current(name) == prev.wrapper[name] then t[name] = original[name] end -- 這次不包：拆掉上次的包裝
     end
     MSP_DamnPartCommandGuard = { original = original, wrapper = wrapper, rejected = state.rejected, occupied = state.occupied,
-        configs = state.configs, swaps = state.swaps, rate = state.rate, MARK = MARK, NEAR = NEAR, RATE_MS = RATE_MS,
-        RATE_MAX = RATE_MAX }
+        configs = state.configs, swaps = state.swaps, rate = state.rate, seen = state.seen, MARK = MARK, NEAR = NEAR,
+        RATE_MS = RATE_MS, RATE_MAX = RATE_MAX, GRACE_MS = GRACE_MS }
     if wrapper[INSTALL] or wrapper[ANIM] then print(PREFIX .. " part command guard installed") end
 end
 

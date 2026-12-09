@@ -284,6 +284,11 @@ local function newVehicle(id, script, specs, x, y, z)
     function v:getX() return self.x end
     function v:getY() return self.y end
     function v:getZ() return self.z end
+    v.floor = math.floor(v.z) -- 所在格子的樓層；nil＝沒有格子（getCurrentSquare 回 nil）
+    function v:getCurrentSquare()
+        local f = self.floor
+        return f ~= nil and { getZ = function() return f end } or nil
+    end
     -- 到車身方框（半寬 1 格）四條邊的最近距離平方；引擎在框內也是量到邊（BaseVehicle.java:5005-5031）
     function v:getClosestPointOnExtents(px, py)
         local ax, ay = math.abs(px - self.x), math.abs(py - self.y)
@@ -942,6 +947,75 @@ local function suite()
     for _ = 1, 8 do anim(a, v, "FrontDoorLeft", "Close") end
     check("限速：系統時鐘往回調時重新起算，不一直拒絕", broadcasts() == other2 + 8 * 2 + 8 * 2)
 
+    -- 車的 getZ() 可能是物理高度（公尺），樓層看所在格子；每筆用新的玩家，不靠寬限
+    reset({ patch = true })
+    v = car()
+    serverLoad(v, ALL)
+    local floorCases = {
+        { 1, 2.55, 1, true }, { 2, 5.05, 2, true }, { 1, 2.55, 2, false }, { 1, 2.55, 0, false },
+        { nil, 1, 1, true }, { nil, 1, 0, false },
+    }
+    for i, fc in ipairs(floorCases) do
+        v.floor, v.z = fc[1], fc[2]
+        local p = newPlayer("fl" .. i, 101, 100, fc[3])
+        anim(p, v, "FrontDoorLeft", "Open")
+        check(string.format("門的動畫 樓層看所在格子：格子 %s、getZ %s、玩家 z %s %s", tostring(fc[1]), fc[2], fc[3],
+            fc[4] and "照收" or "拒絕"), (rejected("fl" .. i) == 0) == fc[4])
+    end
+
+    -- 寬限：同一個角色剛在這台車上或車旁，離開後 GRACE_MS 內還能替這台車送門動畫
+    reset({ patch = true })
+    v = car()
+    local v2 = car(2, { x = 300, y = 300 })
+    serverLoad(v, ALL)
+    serverLoad(v2, ALL)
+    a = newPlayer("alice", 100, 100)
+    a.vehicle = v
+    anim(a, v, "FrontDoorLeft", "Open")
+    a.vehicle, a.x = nil, 101
+    anim(a, v, "FrontDoorLeft", "Close")
+    local t0 = now
+    a.x, now = 124, now + 150
+    anim(a, v, "FrontDoorLeft", "Closed")
+    check("寬限：坐車、下車在車旁、跑到 24 格外 150 ms 後，三筆都轉發", rejected("alice") == 0 and broadcasts() == 3)
+    now = t0 + 7800
+    anim(a, v, "FrontDoorLeft", "Open")
+    now = t0 + 10000
+    anim(a, v, "FrontDoorLeft", "Close")
+    check("寬限：上次在場後 7800、10000 ms 照收", rejected("alice") == 0)
+    now = t0 + 10001
+    anim(a, v, "FrontDoorLeft", "Open")
+    check("寬限：超過 10000 ms 拒絕", rejected("alice") == 1)
+    a.x, now = 101, t0 + 20000
+    anim(a, v, "FrontDoorLeft", "Close")
+    t0 = now
+    a.x, now = 124, t0 + 9000
+    anim(a, v, "FrontDoorLeft", "Open")
+    now = t0 + 18000
+    anim(a, v, "FrontDoorLeft", "Close")
+    check("寬限：靠寬限通過的不續期（9000 ms 收、18000 ms 拒）", rejected("alice") == 2)
+    a.x, now = 101, t0 + 30000
+    anim(a, v, "FrontDoorLeft", "Open")
+    t0 = now
+    a.x, a.vehicle, now = 124, v2, t0 + 100
+    anim(a, v, "FrontDoorLeft", "Close")
+    check("寬限內坐上別台車：拒絕", rejected("alice") == 3)
+    a.vehicle, now = nil, t0 + 200
+    anim(a, v2, "FrontDoorLeft", "Close")
+    check("寬限只給剛在場的那台車：沒到過的另一台拒絕", rejected("alice") == 4)
+    now = t0 - 20000
+    anim(a, v, "FrontDoorLeft", "Open")
+    check("寬限：系統時鐘往回調 20 秒時拒絕", rejected("alice") == 5)
+    now = t0 + 300
+    anim(a, v, "FrontDoorLeft", "Open")
+    local a2 = newPlayer("alice", 124, 100)
+    anim(a2, v, "FrontDoorLeft", "Close")
+    check("寬限：同帳號的新角色（重生、重連）拒絕，原角色照收", rejected("alice") == 6)
+    local stranger = newPlayer("stranger", 124, 100)
+    anim(stranger, v, "FrontDoorLeft", "Open")
+    anim(stranger, v, "FrontDoorLeft", "Close")
+    check("寬限：從沒在場的遠處玩家連送兩筆都拒絕", rejected("stranger") == 2)
+
     -- 12. log 節流：每個玩家第 1、10、100…次
     reset({ patch = true })
     v = car()
@@ -1002,9 +1076,19 @@ if arg and arg[1] == "--mutants" then
         { "不檢查是不是車", 'if not instanceof(v, "BaseVehicle") then return reject(player, INSTALL, "not a vehicle") end', "" },
         { "車不存在算拒絕", "or args._vehicle == nil then return original[INSTALL](player, args) end",
             "or args._vehicle == nil then reject(player, INSTALL, \"none\") return original[INSTALL](player, args) end" },
-        { "不檢查在場", "if not related(player, v) then return reject(player, ANIM", "if false then return reject(player, ANIM" },
+        { "不檢查在場", "            if related(player, v) then\n", "            if true then\n" },
         { "坐別台車也算在場", "if pv ~= nil then return pv == v end", "if pv == v then return true end" },
-        { "不比樓層", "if math.floor(player:getZ()) ~= math.floor(v:getZ()) then return false end", "" },
+        { "不比樓層", "    if math.floor(player:getZ()) ~= (sq ~= nil and sq:getZ() or math.floor(v:getZ())) then return false end\n", "" },
+        { "樓層看 getZ", "(sq ~= nil and sq:getZ() or math.floor(v:getZ()))", "math.floor(v:getZ())" },
+        { "沒有格子時當成同層", "or math.floor(v:getZ()))", "or math.floor(player:getZ()))" },
+        { "沒有寬限", "elseif not (s ~= nil and", "elseif not (false and" },
+        { "寬限不過期", " and math.abs(now - s.t) <= GRACE_MS", "" },
+        { "寬限自己續期", "            end\n            local r = rate[name]", "            end\n            G.seen[name].t = now\n            local r = rate[name]" },
+        { "寬限不分車", " and s.v == v", "" },
+        { "寬限不分角色", " and s.p == player", "" },
+        { "坐別台車也給寬限", "\n                and player:getVehicle() == nil) then", ") then" },
+        { "時鐘倒退不設上限", "math.abs(now - s.t)", "(now - s.t)" },
+        { "寬限抄錯", "local GRACE_MS = 10000", "local GRACE_MS = 10001" },
         { "車旁距離沒有平方", "<= NEAR * NEAR", "<= NEAR" },
         { "不查是不是門", "if part == nil or part:getDoor() == nil or NOT_DOOR[part:getId()] then", "if part == nil then" },
         { "不排除後車廂與引擎蓋", "or NOT_DOOR[part:getId()] then", "then" },

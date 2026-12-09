@@ -339,7 +339,8 @@ Vector2f = { new = function() return {} end }
 function instanceof(o, class) return type(o) == "table" and o.class == class end
 
 local function newVehicle(id, script, conds, x, y, z)
-    local v = { parts = {}, order = {}, class = "BaseVehicle" }
+    local v = { parts = {}, order = {}, class = "BaseVehicle", z = z or 0 }
+    v.floor = math.floor(v.z) -- 所在格子的樓層；nil＝沒有格子（getCurrentSquare 回 nil）
     function v:getId() return id end
     function v:getScript() return { getFullName = function() return script end } end
     function v:getPartById(pid) return self.parts[pid] end
@@ -349,7 +350,11 @@ local function newVehicle(id, script, conds, x, y, z)
     function v:transmitPartModData() end
     function v:getX() return x end
     function v:getY() return y end
-    function v:getZ() return z or 0 end
+    function v:getZ() return self.z end
+    function v:getCurrentSquare()
+        local f = self.floor
+        return f ~= nil and { getZ = function() return f end } or nil
+    end
     -- 到車身方框（半寬 1 格）四條邊的最近距離平方；引擎在框內也是量到邊（BaseVehicle.java:5005-5031）
     function v:getClosestPointOnExtents(px, py)
         local ax, ay = math.abs(px - x), math.abs(py - y)
@@ -597,6 +602,21 @@ local function suite()
     c.z = 0.5
     update(c, v, { Engine = 30 })
     check("同一樓層（z 取整）照收", cond(v, "Engine") == 30)
+    -- 車的 getZ() 可能是物理高度（公尺），樓層看所在格子
+    local floorCases = {
+        { 1, 2.55, 1, true }, { 2, 5.05, 2, true }, { 1, 2.55, 2, false }, { 1, 2.55, 0, false },
+        { nil, 1, 1, true }, { nil, 1, 0, false },
+    }
+    for i, fc in ipairs(floorCases) do
+        v.floor, v.z, c.z = fc[1], fc[2], fc[3]
+        local want = 30 - i
+        update(c, v, { Engine = want })
+        local got = cond(v, "Engine")
+        check(string.format("樓層看所在格子：格子 %s、getZ %s、玩家 z %s %s", tostring(fc[1]), fc[2], fc[3], fc[4] and "照收" or "拒絕"),
+            fc[4] and got == want or not fc[4] and got ~= want)
+        v.parts.Engine.cond = 30 - i
+    end
+    v.floor, v.z, c.z = 0, 0, 0
 
     -- 5. 重新上車：伺服器先存新基準，客戶端用舊基準補回
     r = both(function()
@@ -859,7 +879,9 @@ if arg and arg[1] == "--mutants" then
     local mutants = {
         { "不檢查在場", "        if not related(player, v) then", "        if false then" },
         { "坐在別台車上也算在場", "if pv ~= nil then return pv == v end", "if pv == v then return true end" },
-        { "不比樓層", "if math.floor(player:getZ()) ~= math.floor(v:getZ()) then return false end", "" },
+        { "不比樓層", "    if math.floor(player:getZ()) ~= (sq ~= nil and sq:getZ() or math.floor(v:getZ())) then return false end\n", "" },
+        { "樓層看 getZ", "(sq ~= nil and sq:getZ() or math.floor(v:getZ()))", "math.floor(v:getZ())" },
+        { "沒有格子時當成同層", "or math.floor(v:getZ()))", "or math.floor(player:getZ()))" },
         { "車旁距離沒有平方", "<= NEAR * NEAR", "<= NEAR" },
         { "不檢查是不是車", "        if not instanceof(v, \"BaseVehicle\") then", "        if false then" },
         { "不檢查車種", "        if not ARMOR[script] then", "        if false then" },
