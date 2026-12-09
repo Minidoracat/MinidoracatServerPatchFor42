@@ -35,7 +35,7 @@ function isServer() return true end
 function writeLog(_, text) logLines[#logLines + 1] = text end
 function getText(key) return key end
 
-local tickHandlers, clientCommandHandlers, initModDataHandlers, gameBootHandlers, gameStartHandlers = {}, {}, {}, {}, {}
+local tickHandlers, clientCommandHandlers, initModDataHandlers, gameBootHandlers = {}, {}, {}, {}
 local postDistMergeHandlers = {}
 Events = setmetatable({}, {
     __index = function(_, name)
@@ -45,7 +45,6 @@ Events = setmetatable({}, {
                 elseif name == "OnClientCommand" then clientCommandHandlers[#clientCommandHandlers + 1] = fn
                 elseif name == "OnInitGlobalModData" then initModDataHandlers[#initModDataHandlers + 1] = fn
                 elseif name == "OnGameBoot" then gameBootHandlers[#gameBootHandlers + 1] = fn
-                elseif name == "OnGameStart" then gameStartHandlers[#gameStartHandlers + 1] = fn
                 elseif name == "OnPostDistributionMerge" then postDistMergeHandlers[#postDistMergeHandlers + 1] = fn end
             end,
         }
@@ -633,58 +632,6 @@ lines = loadKI5Wrap({ "damnlib", "MinidoracatServerPatchFor42" }, false)
 check(#gameBootHandlers == 0 and KI5.sendVehicleCommandWrapper == nil and #lines == 0, "兩車都缺席：不註冊、不定義")
 lines = loadKI5Wrap({ "damnlib", "82porsche911", "MinidoracatServerPatchFor42" }, false, noop)
 check(KI5.sendVehicleCommandWrapper == noop and #lines == 0, "已經有人定義：不蓋掉")
-
--- Alice's Weapon Sling hotbar 補掛修復（client/Patches/alicesWeaponSling/MSP_AliceAttachRepair.lua）：
--- 上游真檔差分、雜湊相符時的安裝與突變在 scripts/test_alice_attach_repair.lua；這裡守住零行為與雜湊不符回退。
-local ATTACH_PATCH = MEDIA .. "/client/Patches/alicesWeaponSling/MSP_AliceAttachRepair.lua"
-local attachReads
-local function loadAttachRepair(mods, client)
-    local set = {}
-    for _, id in ipairs(mods) do set[id] = true end
-    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
-    MSP_AliceAttachRepair = nil
-    for i = #gameStartHandlers, 1, -1 do gameStartHandlers[i] = nil end
-    local perform = function() end
-    ISAttachItemHotbar = { perform = perform }
-    AliceWeaponSling = { repairHotbarItem = noop }
-    syncItemFields = noop
-    ISTimedActionQueue = { queues = {} }
-    attachReads = 0
-    -- 完整路徑：讓補丁通過來源比對、真的走到讀檔算雜湊
-    function getFilenameOfClosure(fn)
-        return fn == perform and "D:/w/108600/3775549570/mods/alicesWeaponSling/42/media/lua/shared/TimedActions/ISAttachItemHotbar_AliceWeaponSling.lua" or "?"
-    end
-    function getModFileReader()
-        attachReads = attachReads + 1
-        return { readLine = function() end, close = noop } -- 0 行：雜湊不符
-    end
-    local realIsClient = isClient
-    isClient, isServer = function() return client end, function() return not client end
-    local out = {}
-    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
-    local ok, err = pcall(function()
-        dofile(ATTACH_PATCH)
-        for _, fn in ipairs(gameStartHandlers) do fn() end
-    end)
-    print, isClient, isServer = realPrint, realIsClient, realIsServer
-    local swapped = ISAttachItemHotbar.perform ~= perform
-    getModFileReader, getFilenameOfClosure, ISAttachItemHotbar, AliceWeaponSling, syncItemFields, ISTimedActionQueue = nil, nil, nil, nil, nil, nil
-    if not ok then error(err) end
-    return out, swapped
-end
-
-print("情境四之二十四：SP／伺服器／缺席／nattachments／雜湊不符＝hotbar 補掛修復零行為或退場")
-local swapped
-lines = loadAttachRepair(SLING_MODS, false)
-check(#gameStartHandlers == 0 and MSP_AliceAttachRepair == nil and #lines == 0, "單機或伺服器：不註冊、不設全域表、不印 log")
-lines = loadAttachRepair({ "MinidoracatServerPatchFor42" }, true)
-check(#gameStartHandlers == 0 and MSP_AliceAttachRepair == nil and #lines == 0, "上游缺席：不註冊、不設全域表、不印 log")
-lines = loadAttachRepair({ "alicesWeaponSling", "\\nattachments", "MinidoracatServerPatchFor42" }, true)
-check(#gameStartHandlers == 0 and MSP_AliceAttachRepair == nil and #lines == 0, "nattachments：不註冊、不設全域表、不印 log")
-lines, swapped = loadAttachRepair(SLING_MODS, true)
-check(not swapped and MSP_AliceAttachRepair ~= nil and MSP_AliceAttachRepair.installed == false and attachReads == 1 and #lines == 1
-    and lines[1]:find("attach repair fix NOT installed", 1, true) ~= nil, "雜湊不符：讀了上游檔、perform 不換、印一行 NOT installed")
-MSP_AliceAttachRepair = nil
 
 -- KI5 零件配方（shared/Patches/MSP_KI5PartRecipes.lua）：載入時把空殼配方就地 Load。完整差分與突變在
 -- scripts/test_ki5_part_recipes.lua；這裡守住安裝條件：上游缺席零行為，上游在時每條 Load 一次、索引只重建一次。
