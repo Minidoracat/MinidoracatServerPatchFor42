@@ -964,7 +964,8 @@ local function suite()
     local floorCases = {
         { 1, 2.55, 1, true }, { 2, 5.05, 2, true }, { 1, 2.55, 2, false }, { 1, 2.55, 0, false },
         { 0, 0.4, 0, true }, { 0, 0.4, 1, false }, { -1, -2.35, -1, true }, { -1, -2.35, 0, false },
-        { nil, 1, 1, true }, { nil, 1, 0, false },
+        { nil, 1.5, 1, true }, { nil, 1.5, 0, false },
+        { 0, 1, 1, true }, { 0, 1, 0, false }, { 0, -1, -1, true },
     }
     for i, fc in ipairs(floorCases) do
         v.floor, v.z = fc[1], fc[2]
@@ -1098,9 +1099,10 @@ if arg and arg[1] == "--mutants" then
             "or args._vehicle == nil then reject(player, INSTALL, \"none\") return original[INSTALL](player, args) end" },
         { "不檢查在場", "            if related(player, v) then\n", "            if true then\n" },
         { "坐別台車也算在場", "if pv ~= nil then return pv == v end", "if pv == v then return true end" },
-        { "不比樓層", "    if math.floor(player:getZ()) ~= (sq ~= nil and sq:getZ() or math.floor(v:getZ())) then return false end\n", "" },
-        { "樓層看 getZ", "(sq ~= nil and sq:getZ() or math.floor(v:getZ()))", "math.floor(v:getZ())" },
-        { "沒有格子時當成同層", "or math.floor(v:getZ()))", "or math.floor(player:getZ()))" },
+        { "不比樓層", "    if math.floor(player:getZ()) ~= z then return false end\n", "" },
+        { "只看 getZ", "if z ~= math.floor(z) then", "if false then" },
+        { "一律看格子", "if z ~= math.floor(z) then", "if true then" },
+        { "沒有格子時當成同層", "z = sq ~= nil and sq:getZ() or math.floor(z)", "z = sq ~= nil and sq:getZ() or math.floor(player:getZ())" },
         { "沒有寬限", "elseif not (s ~= nil and", "elseif not (false and" },
         { "寬限不過期", " and mono - s.t <= GRACE_MS", "" },
         { "寬限自己續期", "            end\n            local r = rate[name]", "            end\n            seen[name].t = mono\n            local r = rate[name]" },

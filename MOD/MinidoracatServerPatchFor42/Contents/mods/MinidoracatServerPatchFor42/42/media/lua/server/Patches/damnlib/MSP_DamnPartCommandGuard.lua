@@ -67,8 +67,14 @@ local closest = nil -- getClosestPointOnExtents 的輸出參數，值不用
 local function related(player, v)
     local pv = player:getVehicle()
     if pv ~= nil then return pv == v end
-    local sq = v:getCurrentSquare() -- 車的樓層看所在格子，不看 getZ()
-    if math.floor(player:getZ()) ~= (sq ~= nil and sq:getZ() or math.floor(v:getZ())) then return false end
+    -- 車的樓層：getZ() 是整數就是樓層；不是整數（收到物理封包到下一次 update 之間是公尺）才看所在格子。
+    -- 整數時不看格子：剛載入、還沒 postupdate 的車，格子一律是 0 樓那格（VehiclesDB2.java:507-509）
+    local z = v:getZ()
+    if z ~= math.floor(z) then
+        local sq = v:getCurrentSquare()
+        z = sq ~= nil and sq:getZ() or math.floor(z)
+    end
+    if math.floor(player:getZ()) ~= z then return false end
     closest = closest or Vector2f.new()
     return v:getClosestPointOnExtents(player:getX(), player:getY(), closest) <= NEAR * NEAR
 end

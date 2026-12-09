@@ -335,6 +335,8 @@ function isServer() return side == "server" end
 function getActivatedMods() return { contains = function(_, id) return active[id] == true end } end
 function getVehicleById(id) return vehicles[id] end
 function getTimestampMs() return now end
+local monoShift = 0 -- 單調時鐘＝系統時鐘＋這個差；測系統時鐘被校時時只改 now
+GameTime = { getServerTimeMills = function() return now + monoShift end }
 Vector2f = { new = function() return {} end }
 function instanceof(o, class) return type(o) == "table" and o.class == class end
 
@@ -422,7 +424,7 @@ end
 local up
 local function reset(opts)
     opts = opts or {}
-    handlers, printed, vehicles, transmits, now = {}, {}, {}, 0, 1000000
+    handlers, printed, vehicles, transmits, now, monoShift = {}, {}, {}, 0, 1000000, 0
     active = opts.mods or { damnlib = true, MinidoracatServerPatchFor42 = true }
     side = opts.side or "server"
     DAMN, MSP_DamnArmorCommandGuard = nil, nil
@@ -602,11 +604,12 @@ local function suite()
     c.z = 0.5
     update(c, v, { Engine = 30 })
     check("同一樓層（z 取整）照收", cond(v, "Engine") == 30)
-    -- 車的 getZ() 可能是物理高度（公尺），樓層看所在格子
+    -- 車的 getZ() 可能是物理高度（公尺），這時樓層看所在格子；整數就是樓層（剛載入的車格子在 0 樓）
     local floorCases = {
         { 1, 2.55, 1, true }, { 2, 5.05, 2, true }, { 1, 2.55, 2, false }, { 1, 2.55, 0, false },
         { 0, 0.4, 0, true }, { 0, 0.4, 1, false }, { -1, -2.35, -1, true }, { -1, -2.35, 0, false },
-        { nil, 1, 1, true }, { nil, 1, 0, false },
+        { nil, 1.5, 1, true }, { nil, 1.5, 0, false },
+        { 0, 1, 1, true }, { 0, 1, 0, false }, { 0, -1, -1, true },
     }
     for i, fc in ipairs(floorCases) do
         v.floor, v.z, c.z = fc[1], fc[2], fc[3]
@@ -721,6 +724,23 @@ local function suite()
     save(a, other2)
     check("重新上車：過期的車在下一次記錄時清掉", MSP_DamnArmorCommandGuard.recent[v] == nil
         and MSP_DamnArmorCommandGuard.recent[other2] ~= nil)
+
+    -- 舊基準的 10 秒照單調時鐘算：系統時鐘被校時不影響
+    reset({ patch = true })
+    v = newVehicle(1, "Base.87chevySuburban", { WindowFrontLeft = 20 }, 100, 100)
+    v.parts.WindowFrontLeft.modData.saveCond = 90
+    a = newPlayer("alice", 100, 100)
+    a.vehicle = v
+    monoShift = 50000
+    save(a, v)
+    now = now + 5000
+    update(a, v, { WindowFrontLeft = 90 })
+    check("重新上車：單調時鐘和系統時鐘差很多時，5 秒內照收", cond(v, "WindowFrontLeft") == 90)
+    v.parts.WindowFrontLeft.cond = 20
+    save(a, v)
+    now, monoShift = now - 20000, monoShift + 31000
+    update(a, v, { WindowFrontLeft = 90 })
+    check("重新上車：系統時鐘往回調 20 秒、實際已過 16 秒，拒絕", cond(v, "WindowFrontLeft") == 20)
 
     -- 6. 固定下限與 RFS
     r = both(function()
@@ -880,9 +900,12 @@ if arg and arg[1] == "--mutants" then
     local mutants = {
         { "不檢查在場", "        if not related(player, v) then", "        if false then" },
         { "坐在別台車上也算在場", "if pv ~= nil then return pv == v end", "if pv == v then return true end" },
-        { "不比樓層", "    if math.floor(player:getZ()) ~= (sq ~= nil and sq:getZ() or math.floor(v:getZ())) then return false end\n", "" },
-        { "樓層看 getZ", "(sq ~= nil and sq:getZ() or math.floor(v:getZ()))", "math.floor(v:getZ())" },
-        { "沒有格子時當成同層", "or math.floor(v:getZ()))", "or math.floor(player:getZ()))" },
+        { "不比樓層", "    if math.floor(player:getZ()) ~= z then return false end\n", "" },
+        { "只看 getZ", "if z ~= math.floor(z) then", "if false then" },
+        { "一律看格子", "if z ~= math.floor(z) then", "if true then" },
+        { "沒有格子時當成同層", "z = sq ~= nil and sq:getZ() or math.floor(z)", "z = sq ~= nil and sq:getZ() or math.floor(player:getZ())" },
+        { "舊基準上限用系統時鐘", "local now = GameTime.getServerTimeMills() -- 單調時鐘", "local now = getTimestampMs() -- 單調時鐘" },
+        { "記舊基準用系統時鐘", "        local now = GameTime.getServerTimeMills()\n        local stale", "        local now = getTimestampMs()\n        local stale" },
         { "車旁距離沒有平方", "<= NEAR * NEAR", "<= NEAR" },
         { "不檢查是不是車", "        if not instanceof(v, \"BaseVehicle\") then", "        if false then" },
         { "不檢查車種", "        if not ARMOR[script] then", "        if false then" },

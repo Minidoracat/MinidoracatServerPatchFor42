@@ -30,6 +30,7 @@ local nowMs = 5000000
 local logLines = {}
 
 function getTimestampMs() return nowMs end
+GameTime = { getServerTimeMills = function() return nowMs end }
 function isClient() return false end
 function isServer() return true end
 function writeLog(_, text) logLines[#logLines + 1] = text end
