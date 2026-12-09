@@ -25,7 +25,8 @@ BaseVehicle.java:8274-8281）。silentPartInstall 只放行上游客戶端會送
 自己當入口時照樣檢查（狀態都放在全域表，各次安裝共用）。只在 isServer()（專用服、合作主機）安裝：
 單機的指令經 SinglePlayerServer 在本機觸發 OnClientCommand（同 MSP_DamnItemCommandGuard），玩家沒有對手，不包。
 API：BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，回傳到車身矩形邊的距離平方）、getTimestampMs
-（LuaManager.java:9231）、VehiclePart.getItemType／getTable／getDoor／getModData／getInventoryItem、IsoMovingObject.getCurrentSquare
+（LuaManager.java:9231）、GameTime.getServerTimeMills（GameTime.java:158-172，伺服器是 nanoTime）、
+VehiclePart.getItemType／getTable／getDoor／getModData／getInventoryItem、IsoMovingObject.getCurrentSquare
 （IsoMovingObject.java:2024-2026）、IsoGridSquare.getZ（IsoGridSquare.java:7214-7216）。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換三個表欄位；
@@ -125,7 +126,8 @@ local function install()
         configs = original[INIT] and prev.configs or {}, -- [車種][零件 id] = 上游的零件設定（有 default 的）
         swaps = original[INIT] and prev.swaps or {},     -- [車種][舊物品] = 新物品（上游的 piggybackPartsReplacements）
         rate = prev.rate or {},                           -- [帳號] = { t = 這一秒的起點, n = 已放行幾次 }
-        seen = prev.seen or {} }                          -- [帳號] = { p = 角色, v = 車, t = 上次在場的時間 }
+        seen = prev.seen or {} }                          -- [帳號] = { p = 角色, v = 車, t = 上次在場的單調時間 }
+    local swept = nil -- 上次清 seen 過期紀錄的單調時間；重包時從頭算，只是早一點清
     local wrapper = {}
     -- 這筆請求已經過本補丁的另一層包裝（外層檢查完、正在交給別人的包裝）。每筆網路指令的 args 是新的表
     -- （GameServer.java:2292），上游出錯沒清掉也只留在那一筆上
@@ -239,15 +241,22 @@ local function install()
                 return reject(player, ANIM, "bad animation for " .. script .. " " .. part:getId())
             end
             local G = MSP_DamnPartCommandGuard
-            local name, now, rate = player:getUsername(), getTimestampMs(), G.rate
-            local s = G.seen[name]
+            -- 寬限用單調時鐘：系統時鐘校時不會讓過期的寬限重新有效（起點可以是負數）
+            local name, now, mono, rate, seen = player:getUsername(), getTimestampMs(), GameTime.getServerTimeMills(), G.rate, G.seen
+            if swept == nil or mono - swept > GRACE_MS then -- 紀錄留著角色與車：過期的最多每 GRACE_MS 清一次，離線的人才不會留到重啟
+                swept = mono
+                local old = {}
+                for k, e in pairs(seen) do if mono - e.t > GRACE_MS then old[#old + 1] = k end end
+                for _, k in ipairs(old) do seen[k] = nil end
+            end
+            local s = seen[name]
             if related(player, v) then
                 if s == nil then
                     s = {}
-                    G.seen[name] = s
+                    seen[name] = s
                 end
-                s.p, s.v, s.t = player, v, now
-            elseif not (s ~= nil and s.p == player and s.v == v and math.abs(now - s.t) <= GRACE_MS
+                s.p, s.v, s.t = player, v, mono
+            elseif not (s ~= nil and s.p == player and s.v == v and mono - s.t <= GRACE_MS
                 and player:getVehicle() == nil) then
                 return reject(player, ANIM, "not in or next to " .. script)
             end

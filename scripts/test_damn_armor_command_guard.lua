@@ -605,6 +605,7 @@ local function suite()
     -- 車的 getZ() 可能是物理高度（公尺），樓層看所在格子
     local floorCases = {
         { 1, 2.55, 1, true }, { 2, 5.05, 2, true }, { 1, 2.55, 2, false }, { 1, 2.55, 0, false },
+        { 0, 0.4, 0, true }, { 0, 0.4, 1, false }, { -1, -2.35, -1, true }, { -1, -2.35, 0, false },
         { nil, 1, 1, true }, { nil, 1, 0, false },
     }
     for i, fc in ipairs(floorCases) do

@@ -438,6 +438,7 @@ local function armorCar(x)
     function car:getPartById(id) if id == "WindowFrontLeft" then return part end end
     function car:getZ() return 0 end
     function car:getClosestPointOnExtents(px) return (px - x) * (px - x) end
+    function car:getCurrentSquare() return { getZ = function() return 0 end } end
     return car
 end
 
