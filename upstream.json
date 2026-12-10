@@ -1011,6 +1011,44 @@
       "watch_files": [],
       "acked_time_updated": 1795013473,
       "acked_title": "Daisy County B42 version"
+    },
+    {
+      "wid": "3776262249",
+      "mod_id": "PingItemsFriends",
+      "name": "Ping Items! Friends!",
+      "acked_time_updated": 1786839220,
+      "patches": [
+        "server/Patches/PingItemsFriends/MSP_PingCooldownGuard.lua"
+      ],
+      "recheck": "上游沒附授權、說明頁沒寫轉載限制，watch_files 留伺服器、shared 與客戶端送出檔的快照。本機 Steam 沒訂閱時用 SteamCMD 的副本：測試設 PZ_WORKSHOP_DIR、--ack 帶 --source，兩者指同一個根目錄，先確認該處 appworkshop_108600.acf 的 timeupdated 等於 Steam API 的 time_updated。MSP_PingCooldownGuard 在 OnInitGlobalModData 註冊一個排在上游後面的 OnClientCommand，上游處理完標記請求後補記冷卻與輪盤連按，時間用上游讀的同一個值（包 WorldPing.nowMs）。判斷規則、前提與退場條件在知識庫 patches.md「不公開的判斷規則」。更新後跑 lua scripts/test_ping_cooldown_guard.lua --mutants：前提檢查（輪盤常數、playerKey、記冷卻的寫法、伺服器會載入的上游檔只有一處讀 nowMs）FAIL 就照知識庫重核；正當的請求序列要和上游每步相同。WorldPing.Server 的表或 sequence、Settings.read 的形狀、nowMs 改名或拿掉時補丁印 NOT installed，照新結構重寫。伺服器印 cooldown guard inactive＝至少有一則已送出的標記沒經 WorldPing.nowMs 讀時間、那則沒補記，照知識庫重核上游讀時間的路徑。",
+      "watch_files": [
+        "mods/PingItemsFriends/common/media/lua/server/WorldPing_Server.lua",
+        "mods/PingItemsFriends/common/media/lua/shared/WorldPing/WorldPing_Shared.lua",
+        "mods/PingItemsFriends/common/media/lua/shared/WorldPing/SandboxOptions.lua",
+        "mods/PingItemsFriends/common/media/lua/client/WorldPing_Client.lua",
+        "mods/PingItemsFriends/42/mod.info"
+      ],
+      "acked_title": "Ping Items! Friends! 42.20 MP Official"
+    },
+    {
+      "wid": "3543612325",
+      "mod_id": "Ivmakk_RestoreEngineQuality",
+      "name": "Restore Engine Quality",
+      "acked_time_updated": 1791887499,
+      "patches": [
+        "shared/Patches/Ivmakk_RestoreEngineQuality/MSP_REQServerGuard.lua"
+      ],
+      "recheck": "上游沒附授權、說明頁沒寫轉載限制，watch_files 留動作與規則模組的快照。本機 Steam 沒訂閱時用 SteamCMD 的副本（同 Ping Items! Friends! 那筆的做法）。MSP_REQServerGuard（shared）在 OnGameBoot：兩端把 REQ_ModOptions.getEnginePartsPerIteration 固定回 2；有 Vehicle Manager 就登記 ISRestoreEngineQuality 要 REPAIR 權限（在場卻登記失敗時，執行修復的一端拒絕修復並印 NOT registered 與原因）；isServer()（專用服與合作主機）另換 ISRestoreEngineQuality.complete 與 getDuration。判斷規則、前提與退場條件在知識庫 patches.md「不公開的判斷規則」。更新後跑 lua scripts/test_req_server_guard.lua --mutants：前提檢查（上游選單排入修復的時間、原版 RequiredKeyNotFound 條件）FAIL 就照知識庫重核；合格修復的品質、功率、扣料、經驗要和上游原樣相同，不同就看差分照改補丁。REQ_* 模組或 ISRestoreEngineQuality 的函式改名、計畫欄位改名時補丁印 NOT installed 或 plan shape changed。",
+      "watch_files": [
+        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_ISRestoreEngineQuality.lua",
+        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_Requirements.lua",
+        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_RestorationPlan.lua",
+        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_ModOptions.lua",
+        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_Inventory.lua",
+        "mods/RestoreEngineQuality/42/media/lua/client/REQ_ISVehicleMechanics.lua",
+        "mods/RestoreEngineQuality/42/mod.info"
+      ],
+      "acked_title": "Restore Engine Quality [B42]"
     }
   ]
 }

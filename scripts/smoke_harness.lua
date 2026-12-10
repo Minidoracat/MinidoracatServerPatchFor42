@@ -903,6 +903,100 @@ do
     end
 end
 
+-- Ping Items! Friends! 標記冷卻（server/Patches/PingItemsFriends/MSP_PingCooldownGuard.lua）：OnInitGlobalModData 註冊後置 OnClientCommand。
+-- 上游真檔差分與突變在 scripts/test_ping_cooldown_guard.lua；這裡守住安裝條件、installed log 與找不到目標時記冷卻。
+do
+    local PING = MEDIA .. "/server/Patches/PingItemsFriends/MSP_PingCooldownGuard.lua"
+    local realPrint = print
+    local function loadPing(mods, server)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        function isServer() return server end
+        MSP_PingCooldownGuard = nil
+        WorldPing = { NET_MODULE = "WorldPingSystem", COMMAND_REQUEST = "RequestPing", nowMs = function() return nowMs end,
+            getPlayerUsername = function() return "smoke" end, Settings = { read = function() return { pingCooldown = 1 } end },
+            Server = { lastPingByPlayer = {}, manualBurstByPlayer = {}, sequence = 0 } }
+        for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+        for i = #clientCommandHandlers, 1, -1 do clientCommandHandlers[i] = nil end
+        local out = {}
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(PING)
+            for _, fn in ipairs(initModDataHandlers) do fn(false) end
+        end)
+        print = realPrint
+        function isServer() return true end
+        if not ok then error(err) end
+        return out
+    end
+
+    print("情境十六：Ping Items! Friends! 在場（伺服器），沒送出的請求也記冷卻")
+    local out = loadPing({ "PingItemsFriends", "MinidoracatServerPatchFor42" }, true)
+    local player = { getOnlineID = function() return 4 end }
+    WorldPing.nowMs() -- 上游處理這則請求時讀時間（補丁記下同一個值）
+    for _, fn in ipairs(clientCommandHandlers) do fn("WorldPingSystem", "RequestPing", player, { requestKind = "world" }) end
+    check(#out == 1 and out[1]:find("cooldown guard installed", 1, true) ~= nil and #clientCommandHandlers == 1
+        and WorldPing.Server.lastPingByPlayer["id:4"] == nowMs, "OnInitGlobalModData 時註冊、印一行 installed、沒送出的請求記下冷卻")
+
+    print("情境十七：Ping Items! Friends! 缺席、或不是伺服器＝冷卻補丁零行為")
+    for _, case in ipairs({ { "上游缺席", { "MinidoracatServerPatchFor42" }, true }, { "單機／客戶端", { "PingItemsFriends" }, false } }) do
+        out = loadPing(case[2], case[3])
+        check(#initModDataHandlers == 0 and #clientCommandHandlers == 0 and MSP_PingCooldownGuard == nil and #out == 0,
+            case[1] .. "：不註冊、不設全域表、不印 log")
+    end
+end
+
+-- Restore Engine Quality（shared/Patches/Ivmakk_RestoreEngineQuality/MSP_REQServerGuard.lua）：OnGameBoot 固定每輪零件數、登記 VM、
+-- 伺服器換 complete／getDuration。上游真檔差分與突變在 scripts/test_req_server_guard.lua；這裡守住安裝條件與 installed log。
+do
+    local REQ = MEDIA .. "/shared/Patches/Ivmakk_RestoreEngineQuality/MSP_REQServerGuard.lua"
+    local realPrint, realRequire = print, require
+    local upstreamComplete, upstreamDuration = function() return true end, function(self) return self.maxTime end
+    local function loadReq(mods, server)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        function isServer() return server end
+        MSP_REQServerGuard, MinidoracatVehicleManagerAPI = nil, nil
+        ISRestoreEngineQuality = { complete = upstreamComplete, getDuration = upstreamDuration }
+        local modules = {
+            REQ_ModOptions = { getEnginePartsPerIteration = function() return 5 end },
+            REQ_Requirements = { checkMechanicSkillRequirement = noop, checkWrenchRequirement = noop,
+                checkEnginePartsRequirement = noop, checkQualityRestorable = noop },
+            REQ_RestorationPlan = { calculateFromGameState = noop, calculateNewEnginePower = noop },
+            REQ_Inventory = { consumeItemsByTypeRecurse = noop },
+        }
+        require = function(name) return assert(modules[name], name) end
+        for i = #gameBootHandlers, 1, -1 do gameBootHandlers[i] = nil end
+        local out = {}
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(REQ)
+            for _, fn in ipairs(gameBootHandlers) do fn() end
+        end)
+        print, require = realPrint, realRequire
+        function isServer() return true end
+        if not ok then error(err) end
+        return out, modules
+    end
+
+    print("情境十八：Restore Engine Quality 在場（伺服器），OnGameBoot 時換上驗證")
+    local out, modules = loadReq({ "Ivmakk_RestoreEngineQuality", "MinidoracatServerPatchFor42" }, true)
+    check(#out == 1 and out[1]:find("restore guard installed (parts per step 2, server check true", 1, true) ~= nil
+        and ISRestoreEngineQuality.complete == MSP_REQServerGuard.complete and ISRestoreEngineQuality.complete ~= upstreamComplete
+        and ISRestoreEngineQuality.getDuration({ part = {}, maxTime = 1, character = { isTimedActionInstant = function() return false end } }) == 400
+        and modules.REQ_ModOptions.getEnginePartsPerIteration() == 2, "換上 complete 與 getDuration、每輪零件數固定 2、印一行 installed")
+    out, modules = loadReq({ "Ivmakk_RestoreEngineQuality" }, false)
+    check(#out == 1 and ISRestoreEngineQuality.complete == upstreamComplete and modules.REQ_ModOptions.getEnginePartsPerIteration() == 2,
+        "客戶端：只固定每輪零件數，不換 complete")
+
+    print("情境十九：Restore Engine Quality 缺席＝修引擎補丁零行為")
+    out = loadReq({ "MinidoracatServerPatchFor42" }, true)
+    check(#gameBootHandlers == 0 and MSP_REQServerGuard == nil and #out == 0 and ISRestoreEngineQuality.complete == upstreamComplete,
+        "不註冊、不設全域表、不印 log、不換函式")
+end
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")

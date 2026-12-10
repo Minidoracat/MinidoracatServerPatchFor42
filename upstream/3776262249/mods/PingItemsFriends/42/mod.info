@@ -1,0 +1,6 @@
+name=Ping Items! Friends! - Core
+id=PingItemsFriends
+description=Required core ping system with automatic context pings, single-input or keyboard-plus-mouse hotkeys, world markers, off-screen indicators, multiplayer networking, and local settings. Enable exactly one optional wheel module for hold-to-open manual pings.
+poster=../poster.png
+modversion=1.4.15
+versionMin=42.20.0

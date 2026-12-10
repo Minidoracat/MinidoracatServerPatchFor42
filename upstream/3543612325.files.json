@@ -1,0 +1,19 @@
+{
+ "mods/RestoreEngineQuality/42/icon.png": "0d7afe55903ff6dfdfa230938cee3ee7f1b0cf9502f3218dc238e9b00869bcb4",
+ "mods/RestoreEngineQuality/42/media/lua/client/REQ_Client.lua": "9f537b58ccf9fde1facf5b0573ebd1f1cd9e0344bc5341c3602f618bbfc06bff",
+ "mods/RestoreEngineQuality/42/media/lua/client/REQ_ISVehicleMechanics.lua": "9a92617619c4e833a510359a5bc1cc72b9c3627cb5555a88a779cec07e674232",
+ "mods/RestoreEngineQuality/42/media/lua/client/REQ_Tooltips.lua": "f7d74d5dc329fd2900e68b81707aac8427f1777146624ca3dc1e4046943697cd",
+ "mods/RestoreEngineQuality/42/media/lua/shared/REQ_Inventory.lua": "ac6bf49ba0452415164b9375c36e0236ab4b8a01fa5203809700380cefc2b180",
+ "mods/RestoreEngineQuality/42/media/lua/shared/REQ_ISRestoreEngineQuality.lua": "18d9ec71b2229ddc7d54d2848570e85543f40755b98cd965d6182f9bedc7a826",
+ "mods/RestoreEngineQuality/42/media/lua/shared/REQ_ModOptions.lua": "b162edfa76107c2ad9d0079d39daa6c075bd3f7bbc3d43304cfe980698b70d27",
+ "mods/RestoreEngineQuality/42/media/lua/shared/REQ_RequirementResults.lua": "3d2f9e90e5a2c9f5ae73de1b2ceab9d14a8084cd8c2882222b914b6152cb40df",
+ "mods/RestoreEngineQuality/42/media/lua/shared/REQ_Requirements.lua": "d452b981ca3fff09ef17bb0a7bfbcdd454ed3e46be28fe752af0768e9fbce7b0",
+ "mods/RestoreEngineQuality/42/media/lua/shared/REQ_RestorationPlan.lua": "55a36e6fada0585bd0e56cd5131c1284cd7352054264c17e1d481205c0f79272",
+ "mods/RestoreEngineQuality/42/media/lua/shared/REQ_Utils.lua": "807fbe2e886ae1f867735d7402cf0b054b6e2b2181317a1b6d6218f8c05c80b7",
+ "mods/RestoreEngineQuality/42/media/lua/shared/Translate/EN/IG_UI.json": "394a9adfee99cefcdf2232017bb707d0c729b2a5887eccc8d21dfc0ac0a9b9a8",
+ "mods/RestoreEngineQuality/42/media/lua/shared/Translate/EN/UI.json": "4dc971188d80ab949e1c8a5c7c3fb2e58b7f25c74b48075530ef7f8d3223de9a",
+ "mods/RestoreEngineQuality/42/mod.info": "d3332c93f85922355aeaefdfd5a1bdc84f667726ef7dddc4dbcb8306a1e8d98e",
+ "mods/RestoreEngineQuality/42/poster.png": "8a2f14e22492f7257764bf89e10cdfaee5de63ac9e823aa608b985c910c98156",
+ "mods/RestoreEngineQuality/common/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "mods/RestoreEngineQuality/common/ChangeLog.txt": "8bb93a7446b829f945a2098c65fedd0ba93d313942e9644f465720d0c0730651"
+}
