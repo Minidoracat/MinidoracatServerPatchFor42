@@ -80,7 +80,7 @@ local function item(fullType, physical)
     return { fullType = fullType, id = nextId, physical = physical }
 end
 
--- Event.java:52-64：依目前清單逐一呼叫，途中 Add 的同一輪就跑到、被拿掉的不重跑
+-- Event.java:52-64：依目前清單逐一呼叫（每個回呼包 pcall，:55-59），途中 Add 的同一輪就跑到、被拿掉的不重跑
 local function dispatchOf(W)
     return function(name, ...)
         local ev = W.env.Events[name]
@@ -88,7 +88,8 @@ local function dispatchOf(W)
         local n = 1
         while n <= #list do
             local fn = list[n]
-            fn(...)
+            local ok, err = pcall(fn, ...)
+            if not ok then W.errors = (W.errors or 0) + 1; W.lastError = err end
             local still = false
             for i = 1, #list do if list[i] == fn then still = true break end end
             if still then n = n + 1 end
@@ -212,6 +213,7 @@ local function frame(W, hooks)
     W.frame = W.frame + 1
     if hooks.ui then hooks.ui(W) end
     W.dispatch("OnTickEvenPaused", W.frame)
+    if hooks.paused then return end -- 暫停：GameWindow.java:366-367 只觸發 OnTickEvenPaused
     if hooks.world then hooks.world(W) end
     W.cleanBefore = W.cleanCalls
     W.dispatch("OnTick", W.frame)
@@ -278,16 +280,16 @@ local function suite()
         check("P2b 補丁：UI 期間 Add 的回呼當幀就讀到真清單", W.reads["late-ui"][3].fake == 0 and W.reads["late-ui"][4].fake == 0)
     end
 
-    -- P3：已知限制：IsoWorld.update 期間（OnTickEvenPaused 之後）Add 的，當幀排在上游後面，下一幀起排到前面
+    -- P3：IsoWorld.update 期間（OnTickEvenPaused 之後：計時動作、OnPlayerUpdate）Add 的，當幀就讀到真清單
     do
         local W = build({ "net", "core", "patch" })
         local function world(World) if World.frame == 2 then World.env.Events.OnTick.Add(World.reader("late-world")) end end
         for _ = 1, 3 do frame(W, { world = world }) end
-        check("P3 已知限制：IsoWorld.update 期間 Add 的回呼當幀讀到複製品、下一幀讀到真清單",
-            W.reads["late-world"][2].fake == 2 and W.reads["late-world"][3].fake == 0)
+        check("P3 補丁：IsoWorld.update 期間 Add 的回呼當幀讀到真清單",
+            W.reads["late-world"][2].fake == 0 and W.reads["late-world"][3].fake == 0)
     end
 
-    -- P4：已知限制：OnTick 分派途中 Add 的，當幀排在上游後面，下一幀起排到前面
+    -- P4：OnTick 分派途中由排在前面的回呼 Add 的，當幀就讀到真清單
     do
         local W = build({ "net", "core", "patch" })
         local added = false
@@ -295,8 +297,70 @@ local function suite()
             if not added then added = true; W.env.Events.OnTick.Add(W.reader("late-tick")) end
         end)
         frame(W); frame(W)
-        check("P4 已知限制：分派途中 Add 的回呼當幀讀到複製品、下一幀讀到真清單",
-            W.reads["late-tick"][1].fake == 2 and W.reads["late-tick"][2].fake == 0)
+        check("P4 補丁：分派途中 Add 的回呼當幀讀到真清單",
+            W.reads["late-tick"][1].fake == 0 and W.reads["late-tick"][2].fake == 0)
+    end
+
+    -- P5：已知限制：當幀才 Add 的回呼在 OnTick 裡又 Add 的（第二層），那一幀排在開橋之後，下一幀起排到前面
+    do
+        local W = build({ "net", "core", "patch" })
+        local function world(World)
+            if World.frame ~= 2 then return end
+            local x
+            x = function()
+                World.env.Events.OnTick.Remove(x)
+                World.env.Events.OnTick.Add(World.reader("second"))
+            end
+            World.env.Events.OnTick.Add(x)
+        end
+        for _ = 1, 3 do frame(W, { world = world }) end
+        check("P5 已知限制：第二層 Add 的回呼當幀讀到複製品、下一幀讀到真清單",
+            W.reads.second[2].fake == 2 and W.reads.second[3].fake == 0)
+    end
+
+    -- P6：執行中才掛上的常駐回呼，每個 tick 排一個只跑一次的延後工作（例：CleanUI 把背包動作延到 OnTick）
+    do
+        local W = build({ "net", "core", "patch" })
+        local function ui(World)
+            if World.frame ~= 2 then return end
+            World.env.Events.OnTick.Add(function()
+                local y
+                y = function()
+                    World.env.Events.OnTick.Remove(y)
+                    World.reader("deferred")()
+                end
+                World.env.Events.OnTick.Add(y)
+            end)
+        end
+        for _ = 1, 4 do frame(W, { ui = ui }) end
+        check("P6 補丁：常駐回呼每 tick 排的延後工作讀到真清單（每幀把 late 移到最後）",
+            W.reads.deferred[2].fake == 0 and W.reads.deferred[3].fake == 0 and W.reads.deferred[4].fake == 0)
+    end
+
+    -- E：上游丟錯：opener 不殘留，下一幀照常（上游每幀一次、讀者讀到真清單）
+    do
+        local W = build({ "net", "core", "after", "patch" })
+        frame(W)
+        local n = #W.events.OnTick.handlers
+        local clean = W.core.onCleanAppearanceTick
+        W.core.onCleanAppearanceTick = function() clean(); error("boom") end
+        frame(W)
+        W.core.onCleanAppearanceTick = clean
+        frame(W)
+        check("E 上游丟錯：錯誤照原樣交給引擎、opener 不殘留、下一幀上游一次",
+            W.errors == 1 and #W.events.OnTick.handlers == n and W.calls == 1 and W.reads.after[3].fake == 0)
+    end
+
+    -- Z：暫停（只有 OnTickEvenPaused）：清單不增長、上游不跑；恢復後照常
+    do
+        local W = build({ "net", "core", "after", "patch" })
+        frame(W)
+        local n = #W.events.OnTick.handlers
+        for _ = 1, 5 do frame(W, { paused = true }) end
+        local grew = #W.events.OnTick.handlers ~= n
+        frame(W)
+        check("Z 暫停幀：清單不增長，恢復後上游一次、讀者讀到真清單",
+            not grew and W.calls == 1 and W.reads.after[W.frame].fake == 0)
     end
 
     -- F：和 MSP_WardrobeBridgeFilter 一起（兩種 client 載入順序）
@@ -357,6 +421,13 @@ if arg and arg[1] == "--mutants" then
         { name = "接手時不拿掉上游原註冊", from = "    onTick.Remove(upstream)\n", to = "" },
         { name = "接手時不掛轉呼叫", from = "    onTick.Add(late)\n    core.MSP", to = "    core.MSP" },
         { name = "沒有重複載入守衛", from = " or core.MSP_bridgeLastInstalled ~= nil", to = "" },
+        { name = "opener 不拿掉自己", from = "        onTick.Remove(opener) -- 先拿掉自己：上游丟錯也不殘留\n", to = "" },
+        { name = "late 直接開橋（不接力）", from = "late = function() onTick.Add(opener) end", to = "late = function(...) upstream(...) end" },
+        { name = "opener 先呼叫上游才拿掉自己",
+          from = "        onTick.Remove(opener) -- 先拿掉自己：上游丟錯也不殘留\n        upstream(...)\n",
+          to = "        upstream(...)\n        onTick.Remove(opener)\n" },
+        { name = "keepLast 掛在 OnTick", from = "evenPaused.Add(keepLast)", to = "onTick.Add(keepLast)" },
+        { name = "NOT installed 時不拿掉自己", from = "        evenPaused.Remove(keepLast)\n", to = "" },
     }
     local caught = 0
     quiet = true

@@ -15,24 +15,28 @@ sweaterhat→sweater、jackethat→jacket_down）。到 OnPostRender（:7661）�
 穿著戴帽外套或戴帽連帽衫就會開這座橋（`shouldTrackAppearance` → `hasRenderCompatibilityItem`，:5673、:4223），
 沒設任何幻化也一樣。
 後果：這些回呼用穿戴清單排脫衣動作時，送給伺服器的是伺服器找不到的物品編號，伺服器的動作拿到 nil，
-`ISUnequipAction.lua:118` 丟 `isTwoHandWeapon of non-table`、動作卡住；讀到的部位也和伺服器（jackethat_bulky／
-sweaterhat，原版腳本 clothing.txt:5601 的定義）對不上。2026-12-10 9950 A/B（ServerAnalyze frk 情境，OnTick 執行）
-只差 Mods= 有沒有 Mirage：有的那輪兩邊部位不同、脫衣逾時、伺服器丟這個錯 10 行，沒有的那輪全過。
+`ISUnequipAction.lua:118` 丟 `isTwoHandWeapon of non-table`、動作卡住；讀到的部位也和伺服器（原版腳本 clothing.txt
+:5609 jackethat_bulky、:5903／:6335 sweaterhat）對不上。2026-12-10 E2E 在 OnTick 讀穿戴並脫衣，只差 Mods= 有沒有
+Mirage：有的那輪兩邊部位不同、脫衣逾時、伺服器丟這個錯 10 行，沒有的那輪全過。
 
 【修法】
-讓上游的 OnTick 回呼永遠排在 OnTick 清單最後：第一次 OnTickEvenPaused 時（全部 Lua 已載入、本 MOD 的
+讓上游的 OnTick 回呼在 OnTick 分派的最尾端才跑。第一次 OnTickEvenPaused 時（全部 Lua 已載入、本 MOD 的
 MSP_WardrobeBridgeFilter 已在檔案載入或 OnGameBoot 換好包裝），把當時的 `MirageWardrobeCore.onAppearanceBeforeModelUpdate`
-從 OnTick 拿掉，改掛本補丁的轉呼叫；之後每一幀的 OnTickEvenPaused 把轉呼叫 Remove 再 Add 到清單最後。
-OnTickEvenPaused 在 OnTick 之前（IngameState.java:1346 vs :1653），事件依註冊順序呼叫（Event.java:52-64、:98），
-所以檔案載入時註冊的回呼，以及在 UI 事件（滑鼠、鍵盤、UIManager.update，GameWindow.java:324）裡才 Add 的回呼，
-都排在上游前面、讀到真清單；開橋之後只剩引擎的 ModelManager.update、TransactionManager／ActionManager.update
-（客戶端的 NetTimedAction.update 是空的）與世界繪製，模型照舊用幻化外觀重建。上游自己的呼叫內容不變，每 tick 照舊只呼叫一次。
-不在 OnTick 分派途中由轉呼叫自己 Remove＋Add：Event.java:61 只在回呼被拿掉時退一格，原本排在它後面的回呼那一輪會被跳過。
+從 OnTick 拿掉，改掛本補丁的 `late`；之後每一幀的 OnTickEvenPaused 把 `late` Remove 再 Add 到清單最後。
+`late` 不直接開橋，而是 Add 一個 `opener`：Event.trigger 每輪重讀清單長度，分派途中 Add 的同一輪就跑到
+（Event.java:52-64），所以 `opener` 排在這一幀所有已註冊回呼之後；它先 Remove 自己（拿掉自己不會跳過下一個，:60-62；
+上游丟錯也不殘留）再呼叫上游。這樣檔案載入時註冊的、UI 事件（GameWindow.java:324）裡 Add 的、IsoWorld.update 期間
+（計時動作、OnPlayerUpdate）Add 的、OnTick 分派途中由排在 `late` 前面的回呼 Add 的，當幀都讀到真清單。
+每幀把 `late` 移到最後仍要保留：否則排在 `late` 後面的常駐回呼 Add 的東西會落在 `opener` 之後。
+開橋之後到 ModelManager.update 之間，還會進 Lua 的只有全域 `SadisticMusicDirectorTick`（IngameState.java:1571、:726-729，
+原版是空函式）與世界繪製期間的事件（例 IsoCell.java:2612 的 OnDoTileBuilding2）；模型照舊用幻化外觀重建。
+上游自己的呼叫內容不變，每 tick 照舊只呼叫一次。
 
 【已知限制】
-OnTickEvenPaused 之後才 Add 的回呼（IsoWorld.update 期間，例如計時動作或 OnPlayerUpdate 裡；或 OnTick 分派途中），
-那一幀排在上游後面、仍讀到複製品，下一幀起才排到前面。只跑一次的延後回呼（Add 後執行一次就 Remove 自己）若在這兩段時間 Add，
-就一直讀到複製品。
+- 當幀才 Add 的回呼，在 OnTick 裡又 Add 的回呼（第二層），以及排在 `opener` 之後才 Add 的，那一幀讀到複製品。
+- 「讀到真清單」的前提是上一幀已收橋：OnPostRender 在本機玩家睡著且畫面全黑時不觸發（IngameState.java:1195-1200），
+  OnRenderTick、OnPreUIDraw 也不一定每幀觸發（GameWindow.java:692、UIManager.java:267），那些幀橋跨到下一幀開頭
+  才由上游收；補丁前後相同，本補丁不改上游收橋時機。
 
 【為什麼不改上游】
 他人的 Workshop MOD，本服不重新發布；作者沒回應 2026-08-16 的回報（MSP_WardrobeBridgeFilter 檔頭）。本補丁只調整
@@ -60,8 +64,9 @@ if not (onTick and evenPaused and type(onTick.Add) == "function" and type(onTick
     return
 end
 
-local stats = { frames = 0 } -- E2E 讀：把轉呼叫移到最後的次數
-local late = nil -- 掛在 OnTick 上的轉呼叫
+local stats = { frames = 0 } -- E2E 讀：把 late 移到最後的次數
+local late = nil -- 掛在 OnTick 上的接力：分派到它時才把 opener 加到清單尾端
+local opener = nil
 
 local function keepLast()
     if late then
@@ -77,7 +82,11 @@ local function keepLast()
         return
     end
     onTick.Remove(upstream)
-    late = function(...) upstream(...) end
+    opener = function(...)
+        onTick.Remove(opener) -- 先拿掉自己：上游丟錯也不殘留
+        upstream(...)
+    end
+    late = function() onTick.Add(opener) end
     onTick.Add(late)
     core.MSP_bridgeLastInstalled = true
     print(PREFIX .. " bridge last installed (render bridge opens after every other OnTick callback)")
