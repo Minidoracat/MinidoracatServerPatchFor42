@@ -947,56 +947,6 @@ do
     end
 end
 
--- Restore Engine Quality（shared/Patches/Ivmakk_RestoreEngineQuality/MSP_REQServerGuard.lua）：OnGameBoot 固定每輪零件數、登記 VM、
--- 伺服器換 complete／getDuration。上游真檔差分與突變在 scripts/test_req_server_guard.lua；這裡守住安裝條件與 installed log。
-do
-    local REQ = MEDIA .. "/shared/Patches/Ivmakk_RestoreEngineQuality/MSP_REQServerGuard.lua"
-    local realPrint, realRequire = print, require
-    local upstreamComplete, upstreamDuration = function() return true end, function(self) return self.maxTime end
-    local function loadReq(mods, server)
-        local set = {}
-        for _, id in ipairs(mods) do set[id] = true end
-        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
-        function isServer() return server end
-        MSP_REQServerGuard, MinidoracatVehicleManagerAPI = nil, nil
-        ISRestoreEngineQuality = { complete = upstreamComplete, getDuration = upstreamDuration }
-        local modules = {
-            REQ_ModOptions = { getEnginePartsPerIteration = function() return 5 end },
-            REQ_Requirements = { checkMechanicSkillRequirement = noop, checkWrenchRequirement = noop,
-                checkEnginePartsRequirement = noop, checkQualityRestorable = noop },
-            REQ_RestorationPlan = { calculateFromGameState = noop, calculateNewEnginePower = noop },
-            REQ_Inventory = { consumeItemsByTypeRecurse = noop },
-        }
-        require = function(name) return assert(modules[name], name) end
-        for i = #gameBootHandlers, 1, -1 do gameBootHandlers[i] = nil end
-        local out = {}
-        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
-        local ok, err = pcall(function()
-            dofile(REQ)
-            for _, fn in ipairs(gameBootHandlers) do fn() end
-        end)
-        print, require = realPrint, realRequire
-        function isServer() return true end
-        if not ok then error(err) end
-        return out, modules
-    end
-
-    print("情境十八：Restore Engine Quality 在場（伺服器），OnGameBoot 時換上驗證")
-    local out, modules = loadReq({ "Ivmakk_RestoreEngineQuality", "MinidoracatServerPatchFor42" }, true)
-    check(#out == 1 and out[1]:find("restore guard installed (parts per step 2, server check true", 1, true) ~= nil
-        and ISRestoreEngineQuality.complete == MSP_REQServerGuard.complete and ISRestoreEngineQuality.complete ~= upstreamComplete
-        and ISRestoreEngineQuality.getDuration({ part = {}, maxTime = 1, character = { isTimedActionInstant = function() return false end } }) == 400
-        and modules.REQ_ModOptions.getEnginePartsPerIteration() == 2, "換上 complete 與 getDuration、每輪零件數固定 2、印一行 installed")
-    out, modules = loadReq({ "Ivmakk_RestoreEngineQuality" }, false)
-    check(#out == 1 and ISRestoreEngineQuality.complete == upstreamComplete and modules.REQ_ModOptions.getEnginePartsPerIteration() == 2,
-        "客戶端：只固定每輪零件數，不換 complete")
-
-    print("情境十九：Restore Engine Quality 缺席＝修引擎補丁零行為")
-    out = loadReq({ "MinidoracatServerPatchFor42" }, true)
-    check(#gameBootHandlers == 0 and MSP_REQServerGuard == nil and #out == 0 and ISRestoreEngineQuality.complete == upstreamComplete,
-        "不註冊、不設全域表、不印 log、不換函式")
-end
-
 print()
 if failures > 0 then
     print(failures .. " 項失敗")

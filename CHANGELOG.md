@@ -20,6 +20,10 @@
 
 > 技術要點：只在客戶端執行（單機與多人），沒裝 Mirage Wardrobe 時沒有作用。
 
+### 移除
+
+- **正式服不再使用 Restore Engine Quality，移除它的補丁**：裝了 Restore Engine Quality 的伺服器，恢復引擎品質回到該 MOD 原本的行為（MOD 選項裡每輪零件數的滑桿重新有作用），裝了 Vehicle Manager 時也不再檢查車權。
+
 ## [42.22.2-0.6.8] - 2026-12-10
 
 ### 修正

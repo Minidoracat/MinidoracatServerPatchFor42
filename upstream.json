@@ -1030,26 +1030,6 @@
         "mods/PingItemsFriends/42/mod.info"
       ],
       "acked_title": "Ping Items! Friends! 42.20 MP Official"
-    },
-    {
-      "wid": "3543612325",
-      "mod_id": "Ivmakk_RestoreEngineQuality",
-      "name": "Restore Engine Quality",
-      "acked_time_updated": 1791887499,
-      "patches": [
-        "shared/Patches/Ivmakk_RestoreEngineQuality/MSP_REQServerGuard.lua"
-      ],
-      "recheck": "上游沒附授權、說明頁沒寫轉載限制，watch_files 留動作與規則模組的快照。本機 Steam 沒訂閱時用 SteamCMD 的副本（同 Ping Items! Friends! 那筆的做法）。MSP_REQServerGuard（shared）在 OnGameBoot：兩端把 REQ_ModOptions.getEnginePartsPerIteration 固定回 2；有 Vehicle Manager 就登記 ISRestoreEngineQuality 要 REPAIR 權限（在場卻登記失敗時，執行修復的一端拒絕修復並印 NOT registered 與原因）；isServer()（專用服與合作主機）另換 ISRestoreEngineQuality.complete 與 getDuration。判斷規則、前提與退場條件在知識庫 patches.md「不公開的判斷規則」。更新後跑 lua scripts/test_req_server_guard.lua --mutants：前提檢查（上游選單排入修復的時間、原版 RequiredKeyNotFound 條件）FAIL 就照知識庫重核；合格修復的品質、功率、扣料、經驗要和上游原樣相同，不同就看差分照改補丁。REQ_* 模組或 ISRestoreEngineQuality 的函式改名、計畫欄位改名時補丁印 NOT installed 或 plan shape changed。",
-      "watch_files": [
-        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_ISRestoreEngineQuality.lua",
-        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_Requirements.lua",
-        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_RestorationPlan.lua",
-        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_ModOptions.lua",
-        "mods/RestoreEngineQuality/42/media/lua/shared/REQ_Inventory.lua",
-        "mods/RestoreEngineQuality/42/media/lua/client/REQ_ISVehicleMechanics.lua",
-        "mods/RestoreEngineQuality/42/mod.info"
-      ],
-      "acked_title": "Restore Engine Quality [B42]"
     }
   ]
 }
