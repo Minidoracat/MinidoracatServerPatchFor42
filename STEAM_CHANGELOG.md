@@ -1,21 +1,18 @@
-[h1]Minidoracat Server Patch for B42 42.22.2-0.6.8[/h1]
+[h1]Minidoracat Server Patch for B42 42.22.2-0.6.9[/h1]
 [i]2026-12-10[/i]
 
 [b]English summary[/b]
 [list]
-[*] Strengthened server-side checks for Ping Items! Friends! pings and for Restore Engine Quality's "Restore Engine Quality" action. Multiplayer servers only; how you use both mods doesn't change.
-[*] Restore Engine Quality now always uses 2 engine parts per step; its mod option slider for this no longer has any effect.
-[*] With Vehicle Manager installed, restoring engine quality now needs vehicle permission: only the owner and permitted players can do it on a claimed vehicle, in single player and multiplayer.
+[*] With Mirage Wardrobe installed, taking off or swapping a hooded jacket or hoodie through some mods' features no longer gets stuck; those features now see the clothes you really wear. Transmog looks stay the same.
+[*] Removed the Restore Engine Quality patch because our server no longer uses that mod; servers with it get the mod's original behavior back.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]強化了 Ping Items! Friends! 標記在伺服器端的驗證[/b]：只影響多人伺服器；標記物品、地點與輪盤標記的用法不變。
-[*] [b]強化了 Restore Engine Quality「恢復引擎品質」在伺服器端的驗證[/b]：只影響多人伺服器；恢復引擎品質的操作方式不變。
+[*] [b]裝了 Mirage Wardrobe（幻裝衣櫥）時，穿著戴帽外套或戴帽連帽衫，透過部分 MOD 的功能脫下或換穿衣物會卡住不動[/b]：這些功能讀到的是幻化用來畫外觀的替身衣物，伺服器找不到那件衣服。現在它們讀到的是身上真正穿著的衣物；幻化外觀照舊。
 [/list]
 
-[h3]🔄 變更[/h3]
+[h3]🗑️ 移除[/h3]
 [list]
-[*] [b]Restore Engine Quality 每輪用的引擎零件數固定為 2 個[/b]：MOD 選項裡調整每輪零件數的滑桿不再有作用，修理畫面顯示的零件數與品質跟實際結果一致。
-[*] [b]裝了 Vehicle Manager 時，恢復引擎品質也看車權[/b]：綁定的車只有車主與獲得授權的玩家能恢復引擎品質，單機與多人都一樣。
+[*] [b]正式服不再使用 Restore Engine Quality，移除它的補丁[/b]：裝了 Restore Engine Quality 的伺服器，恢復引擎品質回到該 MOD 原本的行為（MOD 選項裡每輪零件數的滑桿重新有作用），裝了 Vehicle Manager 時也不再檢查車權。
 [/list]
