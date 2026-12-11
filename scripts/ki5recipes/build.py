@@ -213,6 +213,14 @@ META_OVERRIDE = {
     "Base.90bmwE30CabrioRoof3": "90bmwE30CabrioRoofLid",
 }
 
+# 配方改看哪個 MOD 有沒有啟用（預設是零件所在的 MOD）：零件只裝得上的車要另開子 MOD 才會生成時，
+# 伺服器沒開子 MOD 就不出現這條配方。Silverado PW 的車輛腳本在 93chevySuburban，生成表只在子 MOD 93chevySilveradoPW。
+MOD_OVERRIDE = {
+    "Base.93chevySuburbanBumperFront2": "93chevySilveradoPW",
+    "Base.93chevySuburbanSpoiler2": "93chevySilveradoPW",
+    "Base.93chevySuburbanVisor2": "93chevySilveradoPW",
+}
+
 EXPECTED_TOTAL = 132
 EXPECTED_CANDIDATES = 147
 EXPECTED_EXCLUDE = 15
@@ -889,7 +897,8 @@ def compute_all(game: Path, workshop: Path, prodmods_path: Path, modlang_dir: Pa
     cand_set = {it["full"] for it, _ in candidates}
     unused_excl = sorted(set(EXCLUDE) - cand_set)
     unused_tmpl = sorted(set(TEMPLATE_OF) - cand_set)
-    if overlaps or unused_excl or unused_tmpl:
+    unused_mod = sorted(set(MOD_OVERRIDE) - cand_set)
+    if overlaps or unused_excl or unused_tmpl or unused_mod:
         msgs = []
         if overlaps:
             msgs.append(f"分類重疊: {overlaps}")
@@ -898,6 +907,8 @@ def compute_all(game: Path, workshop: Path, prodmods_path: Path, modlang_dir: Pa
             msgs.append(f"EXCLUDE 多出不在候選清單內的項目（上游已有配方產出、不再可拆裝或物品已刪）: {unused_excl}")
         if unused_tmpl:
             msgs.append(f"TEMPLATE_OF 多出不在候選清單內的項目（上游已有配方產出、不再可拆裝或物品已刪）: {unused_tmpl}")
+        if unused_mod:
+            msgs.append(f"MOD_OVERRIDE 多出不在候選清單內的項目（上游已有配方產出、不再可拆裝或物品已刪）: {unused_mod}")
         raise RuntimeError("；".join(msgs))
 
     # 範本建立（9 個從上游讀取、2 個自訂）
@@ -960,7 +971,7 @@ def compute_all(game: Path, workshop: Path, prodmods_path: Path, modlang_dir: Pa
 
         parts.append(
             {
-                "mod": it["source_mod"],
+                "mod": MOD_OVERRIDE.get(full, it["source_mod"]),
                 "item": full,
                 "template": tname,
                 "meta": meta,
