@@ -11,9 +11,9 @@
  "mods/Plysken Solar Revolution/42.1/media/lua/client/~_PSR_Compatibility_client.lua": "cf9c379d2e86f2f21cbf00cd2325000e3158f0d7e7c024a847f200a66b3ac964",
  "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/Items/Distributions.lua": "e103efe38e8552ab43b33d1045645a7947234ec80c4b99efba7ad5aba8b006c7",
  "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/Items/PSR_RecipeCommands.lua": "981f7579804af7359c633ec27c8010ddbee953f57265fc6bb7e105e17caf0ec5",
- "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/PowerBank/PowerBankObject_Server.lua": "a3981249cf068d160c2928570978d500595b761bf2fd76bc7bd94d551cbdc909",
+ "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/PowerBank/PowerBankObject_Server.lua": "3788cdfd159a4e93f89a1bdd0eb33539923d239bc43ceb43d6383002be59e1cd",
  "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/PowerBank/PowerBankSystem_Commands.lua": "fce90153ec9467d7388a86a3971a4ec986094beafa1ca345d1aacff8fe773583",
- "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/PowerBank/PowerBankSystem_Server.lua": "d41388e6ff8ee7196f9ff408c19a6fff9f52bfbac0cfc55d879bc8c873757326",
+ "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/PowerBank/PowerBankSystem_Server.lua": "fb492a92989fa1ba13bc7d1b70e1d50c7b08b3992592bdcaf01fe883391af72c",
  "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/World/MapObjects.lua": "55502bb66f10a6a0f0c3310154096918d5e9dbe53f4819f6a0040927a33c4e8d",
  "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/World/OverlayMap.lua": "6f01fd61540661f74573edbc3f914f9b0cc93fa3989e1601a0defa46254698bb",
  "mods/Plysken Solar Revolution/42.1/media/lua/server/PSR/World/RandomWorldSpawns.lua": "0a11cf883f87cc129a37fd867c945788c6bb45a0dbf01e1e55fb21e7d6ea230d",
@@ -245,7 +245,7 @@
  "mods/Plysken Solar Revolution/42.1/media/textures/WorldItems/PSRMag1.png": "11b51a1c56d2765c9191b0b3f921e48300cf3de1dcd13b3ee3e15ee9d78ebb8c",
  "mods/Plysken Solar Revolution/42.1/media/textures/WorldItems/SolarPanelModel.png": "db9e4c8bd048e50fd38549bde6102e6e47735effa93158a445c3e12d67158308",
  "mods/Plysken Solar Revolution/42.1/media/ui/PSR_solar_radiation.png": "dbb0755c57f6d1447c34506d6fd276dfb86d09074095f96290336a6cf1083ce8",
- "mods/Plysken Solar Revolution/42.1/mod.info": "1da3ab130d00cd29f85c2bff516e871ec4f46781d8b899cc26b0666dfcd839d0",
+ "mods/Plysken Solar Revolution/42.1/mod.info": "07756b4c1ec79208f50a1de2f8303a9cb1ed488af96851089cd77d878752ed08",
  "mods/Plysken Solar Revolution/42.1/poster.png": "b256df5faf4e6554d567c6743766c302c044d79c5c5aaa881f19737c796adc16",
  "mods/Plysken Solar Revolution/common/media/solarmodtiledefs.tiles": "4ee798ffd8b3eb13e046e36410f2c6be242da9c4ab5dc97ed5d92bb9cda6843f",
  "mods/Plysken Solar Revolution/common/media/texturepacks/solarmod_tileset.pack": "f5799b60825d912d4c3f8ef39a773f023ff4b3f8e9c0efa7a9e2d4d274cd75fa",
@@ -287,6 +287,6 @@
  "mods/Plysken Solar Revolution/common/media/viewpoint/psr_37.obj": "9b0f3fb19e86c3dd1db856495440cd0255d24cdf0f70045d399e53ae0c7dab60",
  "mods/Plysken Solar Revolution/common/media/viewpoint/psr_38.obj": "386a636ec6805ce4092720d296094f1861689592ce1e103a2a4258bfe0392f07",
  "mods/Plysken Solar Revolution/common/media/viewpoint/psr_palette.png": "234c72ccab9bf53e98b6676581eadb9dd9d99352a504cf48c10b6980279f91c6",
- "mods/Plysken Solar Revolution/mod.info": "1da3ab130d00cd29f85c2bff516e871ec4f46781d8b899cc26b0666dfcd839d0",
+ "mods/Plysken Solar Revolution/mod.info": "07756b4c1ec79208f50a1de2f8303a9cb1ed488af96851089cd77d878752ed08",
  "mods/Plysken Solar Revolution/poster.png": "b256df5faf4e6554d567c6743766c302c044d79c5c5aaa881f19737c796adc16"
 }

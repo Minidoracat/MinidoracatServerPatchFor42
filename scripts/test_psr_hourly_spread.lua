@@ -1482,6 +1482,26 @@ local function suite()
         count("hourly spread pass 1: 4 networks, 42 ms over 2 ticks") == 1 and count("errors 0") == 1)
     check("沒有任何事件錯誤", #fireErrors == 0)
 
+    -- 2b. 單向連線（上游 6.11.0 D-52 ④：已結算過的成員從後面的電網拿掉並印 one-way link）。
+    -- 補丁開輪時照樣經上游迴圈去重，結算時再重新取電網、略過已結算的，結果要和上游原樣相同
+    local function oneWay()
+        local X, Y, P, Q = place(10, 10, 0), place(11, 10, 0), place(20, 20, 0), place(21, 20, 0)
+        table.insert(X.PSR_linkedBanks, { x = Y.x, y = Y.y, z = Y.z })   -- X→Y：Y 跟著 X 結算，自己那一圈略過
+        table.insert(Q.PSR_linkedBanks, { x = P.x, y = P.y, z = P.z })   -- Q→P：P 先結算，Q 的電網拿掉 P
+    end
+    boot({ patch = "none" })
+    oneWay()
+    fire("EveryHours")
+    local owSeq, owLog = seq(), lines("one-way link")
+    check("單向連線上游原樣：3 次結算（X+Y、P、Q），印一次 one-way link",
+        #calls == 3 and calls[1].keys == "10,10,0 11,10,0" and calls[3].keys == "21,20,0" and count("one-way link") == 1)
+    boot({})
+    oneWay()
+    fire("EveryHours")
+    drain()
+    check("單向連線：成員、順序、參數與 one-way link 行都和上游原樣相同",
+        seq() == owSeq and lines("one-way link") == owLog and #fireErrors == 0)
+
     -- 3. 單網超過預算：每 tick 一網，單網不拆
     boot({})
     world()
