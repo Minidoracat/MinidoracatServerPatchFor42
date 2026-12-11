@@ -15853,9 +15853,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "17f7ac2fdf3530619d7c13a4e4261e84abb71c6177919dafee6de12712ecd1e6",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "d10dd23d56cdf97ba48b10a2b39bff2819e3b81f8c0831a4e143803c43e07bb1",
    "members": [
     "Base.93chevyK3500SideLid"
    ],
@@ -15891,7 +15891,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 2
   },
   {
@@ -15900,9 +15900,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "dbf142657c8a9db3a3d4c1fa31c57d3d80fdf6d0d57882176ec144d8c1dcb236",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "71825602cc71baf0e6949b243a6da7e561ee1bd92a6488ac5a76d912a8b6963d",
    "members": [
     "Base.93chevyK3500TrunkDoor"
    ],
@@ -15938,27 +15938,30 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 2
   },
   {
-   "file": "Vehicles_93chevySuburban_Body__93chevySilveradoTrunkDoor",
+   "file": "Vehicles_93chevySuburban_Body__93chevyPWspoiler",
    "mod_id": "93chevySuburban",
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "8c84c255eb95066efa12cfad52a9ee765671ca5fd0cafba4a16deeedaea75f26",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "eb01b97f37e9e76a6ffa0b51f925dbda081350f487a9cdabf956691abc1915df",
    "members": [
+    "Base.93chevyPWspoiler",
     "Base.93chevySilveradoTrunkDoor",
     "Base.93chevySuburbanTailgatePanel"
    ],
    "selectors": [
+    "sil93_pw_spoiler",
     "sil93_trunkDoor",
     "sil93_trunkDoorPanel"
    ],
    "old_mesh": [
+    "vehicles/Vehicles_93chevySuburban_Body|sil93_pw_spoiler",
     "vehicles/Vehicles_93chevySuburban_Body|sil93_trunkDoor",
     "vehicles/Vehicles_93chevySuburban_Body|sil93_trunkDoorPanel"
    ],
@@ -15970,9 +15973,11 @@
    ],
    "kept_nodes": [
     "VehicleSkeleton",
+    "sil93_pw_spoiler",
     "sil93_trunkDoor",
     "sil93_trunkDoorPanel",
-    "trunk_bone_bottom2"
+    "trunk_bone_bottom2",
+    "trunk_bone_wagon"
    ],
    "neutralized": {
     "VehicleSkeleton": {
@@ -15989,8 +15994,8 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
-   "bones_after": 2
+   "bones_before": 23,
+   "bones_after": 3
   },
   {
    "file": "Vehicles_93chevySuburban_Body__93chevySuburbanBugGuard",
@@ -15998,9 +16003,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "bc533b1b92bc5c42a43d15953e9ad7c2215526a6a21ac92300600a48702ecc4f",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "55f8d31880c189ccf45c197ac8c6d03d49b2e9e8decbf83a8eea59adfa8b03f9",
    "members": [
     "Base.93chevySuburbanBugGuard",
     "Base.93chevySuburbanHood"
@@ -16041,7 +16046,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 3
   },
   {
@@ -16050,9 +16055,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "6a19145a5043819ffa7683508e4572a03ca7baa5999ad9aaa7a454a3f5ca4946",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "4e67b3461b102f5bafa60a5dec550ae5a9227e7133770272b6e16921180c6ba0",
    "members": [
     "Base.93chevySuburbanDoorfl",
     "Base.93chevySuburbanWindowfl",
@@ -16101,7 +16106,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 4
   },
   {
@@ -16110,9 +16115,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "dd060bfccf8d9f87d944e0f9c24f7c5d9a1227cefd784cd5c55b57738bdceb05",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "6c1b499bd4fbbd89da97a595d226a37f72f004ebbeaedf5395c0385970760c4b",
    "members": [
     "Base.93chevySuburbanDoorfr",
     "Base.93chevySuburbanWindowfr",
@@ -16160,7 +16165,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 3
   },
   {
@@ -16169,9 +16174,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "e3a241c863d17ba9dcf03d51380d51dafc7bcd5fca2204d390e85398d8ca18bb",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "e246ef6d4c755d20adc1667c9e4292fdf5466592a59d499a4d0f060241c8bed3",
    "members": [
     "Base.93chevySuburbanDoorrl",
     "Base.93chevySuburbanDoorrld",
@@ -16223,7 +16228,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 3
   },
   {
@@ -16232,9 +16237,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "5875375a9f00aa61fe3850d0a6468bd77c8ab6bc7ee925582a237f8393a0caad",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "20b43ba96d8a269952dea4f17bfef9778017a509a4e37f140cd6c90a35d0e4c2",
    "members": [
     "Base.93chevySuburbanDoorrr",
     "Base.93chevySuburbanDoorrrd",
@@ -16286,7 +16291,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 3
   },
   {
@@ -16295,9 +16300,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "05bf03b8ac17687c0cf90ac4061ea444988a9642a7708c3f58f15233e9dd7b9a",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "1648fcfdf0e78a4c7adef986b71c86e57f14fe727917e5b71a105f28f5951c48",
    "members": [
     "Base.93chevySuburbanLeftLid"
    ],
@@ -16333,7 +16338,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 2
   },
   {
@@ -16342,9 +16347,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "760f1ddf8bf26836769d6c27ebfcc41d57d5b1a01858aa17fbd7bc55b29bb0f2",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "94122991814c94dd5519d5afa1f6d9f08762530a625e1f84ba9bd73f29171a79",
    "members": [
     "Base.93chevySuburbanRightLid"
    ],
@@ -16380,7 +16385,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 2
   },
   {
@@ -16389,9 +16394,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "f8d9e86c22266edbb1b47385cb6fd807388713644559ae331cadd2c444dca234",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "c48b855911caae351249782dfdcca13e741766f417655866db4c6c8be280abd8",
    "members": [
     "Base.93chevySuburbanSplitTrunkDoor",
     "Base.93chevySuburbanSplitTrunkDoorPDU",
@@ -16440,7 +16445,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 3
   },
   {
@@ -16449,9 +16454,9 @@
    "wid": "3152529790",
    "source": "media/models_x/vehicles/vehicles_93chevysuburban_body.fbx",
    "source_file": "3152529790/mods/93chevySuburban/common/media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx",
-   "source_stamp": "28/05/2026 16:49:04.062",
-   "source_sha256": "ad46aa490d8e96dc0ab2007b0c0d5f81d74c102dd01af6949f9635ebc55ce622",
-   "sha256": "782a31d1e9ee39be82784a14b293e05c97ecb3043c45862dbd8389d6500a2998",
+   "source_stamp": "10/12/2026 13:23:00.674",
+   "source_sha256": "e185c996e3607b3de686a92f2eda55eceb78cc986905aff798bc7e828cee27ce",
+   "sha256": "0350af8a08607d5cfe1637bf206ca8bc94261ebb0f3072d847d896e1ddbfb84d",
    "members": [
     "Base.93chevySuburbanTrunkDoor",
     "Base.93chevySuburbanTrunkDoorFD",
@@ -16504,7 +16509,7 @@
     }
    },
    "neutral_skip": null,
-   "bones_before": 22,
+   "bones_before": 23,
    "bones_after": 3
   },
   {

@@ -135,7 +135,7 @@ for _, list in ipairs({
     "93chevySilveradoCC 93chevySilveradoCClong 93chevySilveradoCClongfd 93chevySilveradoSC 93chevySilveradoSClong",
     "93chevySilveradoSClongFossoil 93chevySilveradoXC 93chevySilveradoXClong 93chevySilveradoXClongMcCoy",
     "93chevySilveradoSCdually 93chevySilveradoXClongRanger 93chevySuburbanpdu 93chevySilveradoXCdually 93chevySuburbanDually",
-    "93chevySilveradoK3500flatbed 93chevySilveradoK3500wrecker",
+    "93chevySilveradoK3500flatbed 93chevySilveradoK3500wrecker 93chevySilveradoPW",
     -- 93fordElgin client/93fordelgin_armor.lua
     "93fordElgin 93fordElginSpec",
     -- 93fordF350 client/93fordf350_armor.lua

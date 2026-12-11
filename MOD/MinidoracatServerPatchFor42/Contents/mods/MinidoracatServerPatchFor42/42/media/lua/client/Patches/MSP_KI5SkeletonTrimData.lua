@@ -173,6 +173,7 @@ vehicles = {
     ["Base.93chevySilveradoCClongfd"] = 610316027,
     ["Base.93chevySilveradoK3500flatbed"] = 959338325,
     ["Base.93chevySilveradoK3500wrecker"] = 906355456,
+    ["Base.93chevySilveradoPW"] = 844921858,
     ["Base.93chevySilveradoSC"] = 1000912748,
     ["Base.93chevySilveradoSCdually"] = 1759137173,
     ["Base.93chevySilveradoSClong"] = 1472830401,
@@ -1799,66 +1800,67 @@ groups = {
         { "Base.92nissanGTRspoiler3", "vehicles/Vehicles_92nissanGTR_Body|gtr_spoiler_3", "MSP_KI5Trim/Vehicles_92nissanGTR_Body__92nissanGTRspoiler0|gtr_spoiler_3", false },
         { "Base.92nissanGTRtrunkDoor", "vehicles/Vehicles_92nissanGTR_Body|gtr_trunkDoor", "MSP_KI5Trim/Vehicles_92nissanGTR_Body__92nissanGTRspoiler0|gtr_trunkDoor", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
       vehicles = { "Base.93chevySilveradoK3500flatbed" }, models = {
         { "Base.93chevyK3500SideLid", "vehicles/Vehicles_93chevySuburban_Body|k3500_flatbed_lid", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevyK3500SideLid|k3500_flatbed_lid", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
       vehicles = { "Base.93chevySilveradoK3500flatbed" }, models = {
         { "Base.93chevyK3500TrunkDoor", "vehicles/Vehicles_93chevySuburban_Body|k3500_flatbed_tailgate", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevyK3500TrunkDoor|k3500_flatbed_tailgate", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
-      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger" }, models = {
-        { "Base.93chevySilveradoTrunkDoor", "vehicles/Vehicles_93chevySuburban_Body|sil93_trunkDoor", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySilveradoTrunkDoor|sil93_trunkDoor", false },
-        { "Base.93chevySuburbanTailgatePanel", "vehicles/Vehicles_93chevySuburban_Body|sil93_trunkDoorPanel", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySilveradoTrunkDoor|sil93_trunkDoorPanel", false },
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
+      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoPW", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger" }, models = {
+        { "Base.93chevyPWspoiler", "vehicles/Vehicles_93chevySuburban_Body|sil93_pw_spoiler", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevyPWspoiler|sil93_pw_spoiler", false },
+        { "Base.93chevySilveradoTrunkDoor", "vehicles/Vehicles_93chevySuburban_Body|sil93_trunkDoor", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevyPWspoiler|sil93_trunkDoor", false },
+        { "Base.93chevySuburbanTailgatePanel", "vehicles/Vehicles_93chevySuburban_Body|sil93_trunkDoorPanel", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevyPWspoiler|sil93_trunkDoorPanel", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
-      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoK3500flatbed", "Base.93chevySilveradoK3500wrecker", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
+      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoK3500flatbed", "Base.93chevySilveradoK3500wrecker", "Base.93chevySilveradoPW", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
         { "Base.93chevySuburbanBugGuard", "vehicles/Vehicles_93chevySuburban_Body|sub93_bugGuard", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanBugGuard|sub93_bugGuard", false },
         { "Base.93chevySuburbanHood", "vehicles/Vehicles_93chevySuburban_Body|sub93_hood", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanBugGuard|sub93_hood", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
-      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoK3500flatbed", "Base.93chevySilveradoK3500wrecker", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
+      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoK3500flatbed", "Base.93chevySilveradoK3500wrecker", "Base.93chevySilveradoPW", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
         { "Base.93chevySuburbanDoorfl", "vehicles/Vehicles_93chevySuburban_Body|sub93_door_fl", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorfl|sub93_door_fl", false },
         { "Base.93chevySuburbanWindowfl", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_fl", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorfl|sub93_window_fl", false },
         { "Base.93chevySuburbanWindowfla", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_fl_a", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorfl|sub93_window_fl_a", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
-      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoK3500flatbed", "Base.93chevySilveradoK3500wrecker", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
+      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoK3500flatbed", "Base.93chevySilveradoK3500wrecker", "Base.93chevySilveradoPW", "Base.93chevySilveradoSC", "Base.93chevySilveradoSCdually", "Base.93chevySilveradoSClong", "Base.93chevySilveradoSClongFossoil", "Base.93chevySilveradoXC", "Base.93chevySilveradoXCdually", "Base.93chevySilveradoXClong", "Base.93chevySilveradoXClongMcCoy", "Base.93chevySilveradoXClongRanger", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
         { "Base.93chevySuburbanDoorfr", "vehicles/Vehicles_93chevySuburban_Body|sub93_door_fr", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorfr|sub93_door_fr", false },
         { "Base.93chevySuburbanWindowfr", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_fr", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorfr|sub93_window_fr", false },
         { "Base.93chevySuburbanWindowfra", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_fr_a", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorfr|sub93_window_fr_a", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
-      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
+      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoPW", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
         { "Base.93chevySuburbanDoorrl", "vehicles/Vehicles_93chevySuburban_Body|sub93_door_rl", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrl|sub93_door_rl", false },
         { "Base.93chevySuburbanDoorrld", "vehicles/Vehicles_93chevySuburban_Body|sub93_door_rld", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrl|sub93_door_rld", false },
         { "Base.93chevySuburbanWindowrl", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_rl", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrl|sub93_window_rl", false },
         { "Base.93chevySuburbanWindowrla", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_rl_a", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrl|sub93_window_rl_a", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
-      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
+      vehicles = { "Base.93chevySilveradoCC", "Base.93chevySilveradoCCdually", "Base.93chevySilveradoCClong", "Base.93chevySilveradoCClongfd", "Base.93chevySilveradoPW", "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd", "Base.93chevySuburbanpdu" }, models = {
         { "Base.93chevySuburbanDoorrr", "vehicles/Vehicles_93chevySuburban_Body|sub93_door_rr", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrr|sub93_door_rr", false },
         { "Base.93chevySuburbanDoorrrd", "vehicles/Vehicles_93chevySuburban_Body|sub93_door_rrd", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrr|sub93_door_rrd", false },
         { "Base.93chevySuburbanWindowrr", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_rr", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrr|sub93_window_rr", false },
         { "Base.93chevySuburbanWindowrra", "vehicles/Vehicles_93chevySuburban_Body|sub93_window_rr_a", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanDoorrr|sub93_window_rr_a", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
       vehicles = { "Base.93chevySilveradoK3500wrecker" }, models = {
         { "Base.93chevySuburbanLeftLid", "vehicles/Vehicles_93chevySuburban_Body|k3500_wrecker_lid_left", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanLeftLid|k3500_wrecker_lid_left", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
       vehicles = { "Base.93chevySilveradoK3500wrecker" }, models = {
         { "Base.93chevySuburbanRightLid", "vehicles/Vehicles_93chevySuburban_Body|k3500_wrecker_lid_right", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanRightLid|k3500_wrecker_lid_right", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
       vehicles = { "Base.93chevySuburban", "Base.93chevySuburbanDually", "Base.93chevySuburbanfbi", "Base.93chevySuburbanpdu" }, models = {
         { "Base.93chevySuburbanSplitTrunkDoor", "vehicles/Vehicles_93chevySuburban_Body|sub93_trunkDoor1", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanSplitTrunkDoor|sub93_trunkDoor1", false },
         { "Base.93chevySuburbanSplitTrunkDoorPDU", "vehicles/Vehicles_93chevySuburban_Body|sub93_trunkDoor1pd", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanSplitTrunkDoor|sub93_trunkDoor1pd", false },
         { "Base.93chevySuburbanSplitWindshieldRear", "vehicles/Vehicles_93chevySuburban_Body|sub93_windshield_rear1", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanSplitTrunkDoor|sub93_windshield_rear1", false },
         { "Base.93chevySuburbanWindshieldRearb", "vehicles/Vehicles_93chevySuburban_Body|sub93_windshield_rear_b", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanSplitTrunkDoor|sub93_windshield_rear_b", false },
     } },
-    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "28/05/2026 16:49:04.062",
+    { mod = "93chevySuburban", wid = "3152529790", src = "media/models_X/vehicles/Vehicles_93chevySuburban_Body.fbx", stamp = "10/12/2026 13:23:00.674",
       vehicles = { "Base.93chevySuburbanfd", "Base.93chevySuburbanksp", "Base.93chevySuburbanpd" }, models = {
         { "Base.93chevySuburbanTrunkDoor", "vehicles/Vehicles_93chevySuburban_Body|sub93_trunkDoor2", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanTrunkDoor|sub93_trunkDoor2", false },
         { "Base.93chevySuburbanTrunkDoorFD", "vehicles/Vehicles_93chevySuburban_Body|sub93_trunkDoor0fd", "MSP_KI5Trim/Vehicles_93chevySuburban_Body__93chevySuburbanTrunkDoor|sub93_trunkDoor0fd", false },
