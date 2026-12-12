@@ -113,6 +113,10 @@ fromScript("Base.Bag_ALICEpack_Army", CONTAINER_TXT)
 fromScript("Base.Bag_Schoolbag", CONTAINER_TXT)
 fromScript("Base.Bag_DuffelBag", CONTAINER_TXT)
 fromScript("Base.Belt2", CLOTHING_TXT)
+fromScript("Base.RopeBelt", CLOTHING_TXT)
+fromScript("Base.Bag_ALICE_BeltSus", CONTAINER_TXT)
+assert(CATALOG["Base.Bag_ALICE_BeltSus"].container and not CATALOG["Base.RopeBelt"].container and
+    CATALOG["Base.RopeBelt"].provided[1] == "SmallBeltLeft", "原版 ALICE 腰帶吊帶／麻繩腰帶的腳本屬性變了")
 assert(CATALOG["Base.Bag_ALICEpack"].container and CATALOG["Base.Bag_ALICEpack"].replacement == "Bag" and
     CATALOG["Base.Bag_ALICEpack"].provided[1] == "BedrollBottomALICE", "原版 ALICE 背包的腳本屬性變了")
 assert(CATALOG["Base.Bag_Schoolbag"].replacement == "Bag" and not CATALOG["Base.Bag_DuffelBag"].replacement,
@@ -273,7 +277,9 @@ local function newWorld(order, opts)
             for _, it in ipairs(p.items) do
                 local d = p.look[it.fullType]
                 if d == nil then d = it.fullType end
-                if d then snap.wornItems[#snap.wornItems + 1] = { location = (CATALOG[d] or {}).loc or d, item = newItem(d) } end
+                -- 上游本機隱藏照樣放一筆 HIDDEN_VISUAL_TYPE 在原部位（MirageWardrobeCore.lua:1291）
+                local loc = (CATALOG[d or it.fullType] or {}).loc or d or it.fullType
+                snap.wornItems[#snap.wornItems + 1] = { location = loc, item = newItem(d or "Base.Belt2") }
             end
         end
         return snap
@@ -458,6 +464,33 @@ local function suite()
         tick(W)
         check("隱藏皮帶（非容器）：刀照原位畫" .. (remote and "（遠端）" or "（本機）"),
             W.model[p].drawn["Belt Left Upside"] == KNIFE and p.resets == 0)
+    end
+
+    -- 腰帶吊帶（容器）隱藏、另一條非容器腰帶也隱藏或幻化：腰間掛點仍由那條腰帶提供
+    for _, remote in ipairs({ false, true }) do
+        for _, rope in ipairs({ false, "Base.Tshirt_DefaultTEXTURE" }) do
+            local W = build(PATCHED)
+            local p = W.player("p", remote, { "Base.RopeBelt", "Base.Bag_ALICE_BeltSus" })
+            W.attach(p, "Belt Left Upside", KNIFE)
+            p.look["Base.Bag_ALICE_BeltSus"] = false
+            p.look["Base.RopeBelt"] = rope
+            tick(W)
+            check("隱藏腰帶吊帶、麻繩腰帶" .. (rope and "幻化" or "隱藏") .. "：刀照原位畫" .. (remote and "（遠端）" or "（本機）"),
+                W.model[p].drawn["Belt Left Upside"] == KNIFE)
+        end
+    end
+
+    -- 遠端沒有任何隱藏、只換掛件：重拍後重建模型、畫新的
+    do
+        local W = build(PATCHED)
+        local p = soldier(W, "p", true)
+        tick(W); tick(W)
+        local made, resets = W.snapshotsMade, p.resets
+        p.attached:setItem("Rifle On Back with Bag", nil)
+        W.attach(p, "Rifle On Back with Bag", "Base.Shotgun")
+        tick(W); tick(W)
+        check("遠端沒隱藏、只換掛件：重拍一次、重建一次、畫新的", W.snapshotsMade == made + 1 and p.resets == resets + 1 and
+            W.model[p].drawn["Rifle On Back with Bag"] == "Base.Shotgun")
     end
 
     -- 兩個容器提供同一種掛點、一隱一顯：保留
@@ -653,15 +686,16 @@ if arg and arg[1] == "--mutants" then
           to = "        else" },
         { name = "替身共用同一個", from = "local function placeholder(n)\n    local it = pool[n]",
           to = "local function placeholder(n)\n    n = 1\n    local it = pool[n]" },
-        { name = "不寫回快照", from = "        snap.attachedItems = out\n", to = "" },
+        { name = "不寫回快照", from = "snap.attachedItems = out --", to = "local _ = out --" },
         { name = "不記已處理（每 tick 重算）", from = "local base = snap.MSP_attachBase", to = "local base = nil" },
         { name = "不重建掛件模型", from = "        player:resetEquippedHandsModels()", to = "        local _ = player" },
         { name = "不扣掉仍被畫的物品提供的掛點", from = "if hideL[loc] and not keepL[loc] then", to = "if hideL[loc] then" },
-        { name = "不限容器", from = "elseif i and i.container then", to = "elseif i then" },
+        { name = "沒畫的非容器提供者不保留掛點", from = "if i and (drawnSet[t] or not i.container) then", to = "if i and drawnSet[t] then" },
+        { name = "重拍後不重建掛件模型", from = "    if out or redo[player] then", to = "    if out then" },
         { name = "搬移不看畫出來的 replacement", from = "if i and i.replacement then gone[i.replacement] = nil end",
           to = "if false then end" },
         { name = "搬移不看佔用", from = "if to and not occupied[to] then", to = "if to then" },
-        { name = "橋開著就作廢", from = "            elseif base and not sameRefs(base, bridge.originalAttachedItems) then\n                stale[who] = true",
+        { name = "橋開著就作廢", from = "            elseif base and not sameRefs(base, bridge.originalAttachedItems) then\n                snap.MSP_stale = true",
           to = "            elseif base and not sameRefs(base, bridge.originalAttachedItems) then\n                core.activeAppearanceSnapshots[who] = nil" },
         { name = "作廢時呼叫簽章函式", from = "            redo[who] = true\n",
           to = "            redo[who] = true\n            core.getAppearanceSourceSignature(who)\n" },

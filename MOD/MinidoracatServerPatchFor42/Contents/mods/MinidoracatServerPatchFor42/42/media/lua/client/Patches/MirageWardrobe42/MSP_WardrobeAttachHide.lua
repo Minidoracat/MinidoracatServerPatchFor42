@@ -31,9 +31,10 @@ ItemVisuals（遠端）換成快照，掛件清單換成快照的 `attachedItems
   面板讀角色前照同一套規則過濾當下的掛件清單；上游之後照備份還原實體清單（:5247-5253）。
 
 【已知限制】
-- 只處理「穿著的容器」提供的掛點；背帶、皮帶、槍套被隱藏時掛件照原位畫（使用者裁定的範圍是背包）。
+- 只處理「穿著的容器」提供的掛點（背包，以及原版肩掛槍套 HolsterShoulder、ALICE 腰帶吊帶這類也是容器的裝備）；
+  不是容器的皮帶、腰間槍套、武器背帶被隱藏時掛件照原位畫（使用者裁定的範圍是背包）。
 - 空槽幻化憑空畫出背包時，背後武器不改到「with Bag」位置。
-- 橋外同步的 `resetModel()`（上游 capture，:5773）用實體清單重建，那次不會被畫出來（同 tick 開橋後會再重建）。
+- 橋外同步的 `resetModel()`（上游 capture，:5773）裝的是未過濾的快照複製品，那次不會被畫出來（同 tick 開橋後會再重建）。
 
 【為什麼不改上游】
 他人的 Workshop MOD，本服不重新發布；作者 08-17 之後沒有更新、沒回 2026-12-10 的留言回報（MSP_WardrobeBridgeLast 檔頭）。
@@ -54,7 +55,7 @@ originalWornItems、originalRemoteVisuals、realAttachedItems）與快照欄位�
 local PREFIX = "[MinidoracatServerPatchFor42][MirageWardrobe42]"
 local EMPTY = {}
 local stats = { filtered = 0, hidden = 0, moved = 0, stale = 0, previews = 0, errors = 0 }
-local stale, redo = {}, {} -- 玩家 → true：下次開橋前作廢快照／開橋後重建掛件模型
+local redo = {} -- 玩家 → true：快照剛作廢重拍，開橋後重建掛件模型（要作廢的快照自己帶 MSP_stale）
 
 -- 每個類型讀一次腳本屬性（腳本 Item 沒有 Lua 讀得到的 getter，InventoryItem.java:4047-4065、:4118 有）
 local infoCache = {}
@@ -152,7 +153,7 @@ local function plan(phys, drawn, records)
     local hideT, keepT, gone = {}, {}, {}
     for _, t in ipairs(phys) do
         local i = info(t)
-        if i and drawnSet[t] then
+        if i and (drawnSet[t] or not i.container) then
             for _, s in ipairs(i.provided or EMPTY) do keepT[s] = true end
         elseif i and i.container then
             for _, s in ipairs(i.provided or EMPTY) do hideT[s] = true end
@@ -226,7 +227,7 @@ local function firstOpen(player, bridge, snap)
                 break
             end
         end
-        if not same then stale[player] = true end
+        if not same then snap.MSP_stale = true end
     end
     local phys, drawn = {}, {}
     if snap.remoteVisuals then
@@ -238,10 +239,10 @@ local function firstOpen(player, bridge, snap)
     end
     local out = plan(phys, drawn, shot)
     if out then
-        snap.attachedItems = out
         local live = bridge.realAttachedItems
         live:clear()
         for _, r in ipairs(out) do live:setItem(r.location, r.item) end
+        snap.attachedItems = out -- 換完才寫回：setItem 對不存在的位置會丟錯，丟了就照上游原樣
         stats.filtered = stats.filtered + 1
     end
     if out or redo[player] then
@@ -253,8 +254,8 @@ end
 local function wrapBridge(core, orig)
     return function(player, ...)
         local who = player or (getPlayer and getPlayer() or nil)
-        if who and stale[who] and not core.appearanceRenderBridges[who] then
-            stale[who] = nil
+        local old = who and core.activeAppearanceSnapshots[who]
+        if type(old) == "table" and old.MSP_stale and not core.appearanceRenderBridges[who] then
             core.activeAppearanceSnapshots[who] = nil
             if type(core.appearanceSnapshotFailures) == "table" then core.appearanceSnapshotFailures[who] = nil end
             redo[who] = true
@@ -270,7 +271,7 @@ local function wrapBridge(core, orig)
                 local done, err = pcall(firstOpen, who, bridge, snap)
                 if not done then report(err) end
             elseif base and not sameRefs(base, bridge.originalAttachedItems) then
-                stale[who] = true
+                snap.MSP_stale = true
             end
         end
         return ok, why
