@@ -9,49 +9,26 @@
 -- 標籤用英文：Kahlua 編譯器把字串字面值的非 ASCII 字元截成低位 byte（家族 pitfalls.md「非 ASCII 字串字面值」），中文標籤會印成亂碼。
 
 if not KAHLUA_RUN then
+    -- 版本目錄在這裡照共用規則挑好（scripts/lib_upstream_version.lua），Kahlua 端只收結果
+    local U = dofile("scripts/lib_upstream_version.lua")
     local game = os.getenv("PZ_GAME_DIR") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"
     local workshop = os.getenv("PZ_WORKSHOP_DIR") or "D:/SteamLibrary/steamapps/workshop/content/108600"
-    local extra = { '"' .. workshop .. '"' }
+    local root = workshop .. "/2503622437/mods/Skill Recovery Journal/"
+    local version = U.pick(root)
+    local extra = { '"' .. root .. version .. '/media/lua/shared/"', '"' .. version .. '"' }
     for i = 1, #arg do extra[#extra + 1] = '"' .. arg[i] .. '"' end
-    local ok = os.execute(string.format(
+    local r = os.execute(string.format(
         'java -Dstdout.encoding=UTF-8 -cp "%s/projectzomboid.jar" scripts/KahluaRun.java "%s" scripts/test_srj_ledger_json.lua %s',
         game, game, table.concat(extra, " ")))
-    os.exit(ok and 0 or 1)
+    os.exit((r == true or r == 0) and 0 or 1) -- Lua 5.1 回結束碼數字，5.2 起回 true／nil
 end
 
 -- ===== 以下在 Kahlua 內執行 =====
-local WORKSHOP = arg[1]
-local MUTANTS = arg[2] == "--mutants"
-local ROOT = WORKSHOP .. "/2503622437/mods/Skill Recovery Journal/"
+local SHARED = arg[1]
+local VERSION = arg[2]
+local MUTANTS = arg[3] == "--mutants"
 local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua"
 local TMP = "temp/srj-ledger-roundtrip.json"
-local GAME_VERSION = 42 * 1000 + 22 -- 42.22.2：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
-
--- 同 scripts/test_damn_repair_tarp.lua 的 versionKey／pickVersion（ZomboidFileSystem.java:463-479、:569-579）
-local function versionKey(name)
-    local function int(s)
-        local v = tonumber(s:match("^%s*([+-]?%d+)%s*$") or "")
-        return (v and v >= -2147483648 and v <= 2147483647) and v or 0
-    end
-    if not name:find(".", 1, true) then return int(name) * 1000 end
-    local a, b = name:match("^([^.]*)%.([^.]*)")
-    return int(a) * 1000 + math.min(int(b), 999)
-end
-local function pickVersion(names)
-    local best, bestKey = "42.0", 42000
-    for _, name in ipairs(names) do
-        local key = versionKey(name)
-        if key >= bestKey and key <= GAME_VERSION then best, bestKey = name, key end
-    end
-    return best
-end
-local function split(text)
-    local out = {}
-    for line in (text .. "\n"):gmatch("([^\n]*)\n") do if line ~= "" then out[#out + 1] = line end end
-    return out
-end
-local VERSION = pickVersion(split(assert(listDir(ROOT), "cannot list " .. ROOT)))
-local SHARED = ROOT .. VERSION .. "/media/lua/shared/"
 local UPSTREAM = SHARED .. "Skill Recovery Journal ModData.lua"
 local UPSTREAM_SRC = assert(readFile(UPSTREAM), "cannot read upstream " .. UPSTREAM)
 local LEDGER_SRC = assert(readFile(SHARED .. "Skill Recovery Journal Ledger.lua"), "cannot read Ledger.lua")
@@ -232,7 +209,7 @@ local function suite()
     check("broken JSON: nil plus the same error as upstream", a1 == nil and a2 ~= nil and a2 == b2 and b1 == nil)
     check("nil and empty string: nil", dec(nil) == nil and dec("") == nil)
 
-    -- 7. 落檔：Java 用 UTF-8 寫再讀回（孤立 surrogate 要寫成 \u，否則 UTF-8 寫不出來）
+    -- 7. 落檔：Java 用 UTF-8 寫再讀回（surrogate 一律寫成 \u，孤立的若寫原字 UTF-8 寫不出來）
     local file = { journals = {} }
     file.journals[NATIVE] = { identity = { username = NATIVE }, gainedXP = { Cooking = 18825 } }
     local controls = {}
@@ -294,8 +271,6 @@ local function installCases()
 end
 
 rawPrint("== Skill Recovery Journal ledger JSON wrapper (upstream " .. VERSION .. ", Kahlua)")
-check("version dir picked like the game: 42.20.1 over 42.19, nothing above 42.22",
-    pickVersion({ "42.19", "42.20.1", "42.23", "common", "mod.info" }) == "42.20.1")
 local function all()
     suite()
     installCases()
@@ -313,6 +288,8 @@ if MUTANTS then
         { "\\b not handled", [==[    elseif e == "b" then return "\8" .. m:sub(3)
 ]==], "" },
         { "restore pattern with a capture", [==["\1%x%x%x%x"]==], [==["\1(%x%x%x%x)"]==] },
+        { "encode skips restore wrongly", [==[text:find("\1", 1, true)]==], [==[text:find("\2", 1, true)]==] },
+        { "decode skips unescape wrongly", [==[not str:find("\\", 1, true)]==], [==[not str:find("\\\\", 1, true)]==] },
         { "upstream as-is not probed first", "if probe(encode, decode) then", "if false then" },
         { "wrapper installed without self-test", "if not probe(wrappedEncode, wrappedDecode) then", "if false then" },
         { "no re-wrap guard", "    if MSP_SrjLedgerJson and encode == MSP_SrjLedgerJson.encode then return end\n", "" },

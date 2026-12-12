@@ -26,13 +26,14 @@
        前 50 行內無「version=」視為檔案被截斷，兩者皆不判斷、不寫 state。
     4. 讀取 ini 的 Mods=；若未啟用本補丁模組，記錄 boot id 為已判後結束。
     5. 逐一檢查 EXPECTED 中有出現在 Mods= 的上游模組：在 SERVER STARTED 之前找對應前綴，
-       先判「NOT installed」（異常），再判缺行（異常），其餘「installed」與「not needed」
-       視為正常（not needed 會於 log 註記上游可能已變更或修正）。
+       先判「NOT installed」（異常），再判缺行（異常）；只有「installed」與「not needed」
+       視為正常（not needed 會於 log 註記上游可能已變更或修正），其他字樣也算異常。
     6. 若至少有一項期望，但 SERVER STARTED 前完全無本補丁模組任何 log，判定為
        patchmod-missing（卡片不列出個別模組名稱）。
     7. 異常時以「本地日期 YYYY-MM-DD + 問題集合」去重：當天同問題集合已發成功則不重發，
        否則透過 Discord webhook 送出卡片；僅在回傳 HTTP 200／204 時寫入去重鍵與 boot id。
     8. 發生未預期例外時寫入 traceback，並嘗試發送「檢查沒有完成」卡片（每天最多一次）。
+    9. 同一份 state 同時只跑一個（Linux 以 <state>.lock 的 flock 互斥，拿不到鎖就結束）。
 
 結束碼：
     0  正常完成、不需發卡、或條件未齊（未開機完／截斷／空檔／已判過／dry-run）
@@ -53,6 +54,11 @@ import tempfile
 import traceback
 import urllib.error
 import urllib.request
+
+try:
+    import fcntl
+except ImportError:  # Windows 開發機沒有；正式服是 Linux
+    fcntl = None
 
 EXPECTED = [
     ("SkillRecoveryJournal", "[MinidoracatServerPatchFor42][SkillRecoveryJournal] ledger JSON fix"),
@@ -123,10 +129,7 @@ def save_state(state_path, state):
             json.dump(state, fh, ensure_ascii=True, indent=2, sort_keys=True)
             fh.write("\n")
             fh.flush()
-            try:
-                os.fsync(fh.fileno())
-            except OSError:
-                pass
+            os.fsync(fh.fileno())
         os.replace(tmp_path, abs_path)
     except Exception:
         try:
@@ -187,6 +190,15 @@ def read_webhook_url(config_path, log_fn):
     return None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # 不跟隨轉址：POST 被轉成 GET 後別的頁面回 200 會被當成送達
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def send_webhook(url, payload_str):
     """以 urllib.request 送出 Discord webhook POST，回傳 HTTP 狀態碼。"""
     data = payload_str.encode("ascii")
@@ -200,7 +212,7 @@ def send_webhook(url, payload_str):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=WEBHOOK_TIMEOUT) as resp:
+        with _OPENER.open(req, timeout=WEBHOOK_TIMEOUT) as resp:
             status = getattr(resp, "status", None)
             if status is None:
                 status = resp.getcode()
@@ -286,7 +298,8 @@ def _dispatch_webhook(webhook_config_path, payload_str, log_fn, sender):
     try:
         status = sender(url, payload_str)
     except Exception as exc:
-        log_fn(f"發卡失敗（例外：{exc}）")
+        # 只記類別：urllib 的例外訊息可能帶完整網址，webhook token 就在網址裡
+        log_fn(f"發卡失敗（例外：{type(exc).__name__}）")
         return False
     if status in (200, 204):
         log_fn(f"發卡成功（HTTP {status}）")
@@ -296,8 +309,6 @@ def _dispatch_webhook(webhook_config_path, payload_str, log_fn, sender):
 
 
 def _run_check(args, log_fn, sender, now_fn, utc_now_fn):
-    log_fn(f"開始檢查（dry_run={args.dry_run}）")
-
     # 1. 讀 console 第一行當 boot id；不存在或空則不判斷
     if not os.path.exists(args.console):
         log_fn("略過：console 檔不存在")
@@ -312,13 +323,12 @@ def _run_check(args, log_fn, sender, now_fn, utc_now_fn):
         if not boot_id.strip():
             log_fn("略過：console 第一行為空")
             return 0
-        log_fn(f"boot_id: {boot_id[:80]}")
 
-        # 2. 比對 state 的 boot id；相同則不往下讀 console
+        # 2. 比對 state 的 boot id；相同則不往下讀 console，也不寫 log（每次排程都會走到這裡）
         state = load_state(args.state, log_fn)
         if state.get("last_boot_id") == boot_id:
-            log_fn("略過：這次開機已判定過")
             return 0
+        log_fn(f"開始檢查（dry_run={args.dry_run}）boot_id: {boot_id[:80]}")
 
         # 3. 逐行讀到 SERVER STARTED，同時檢查前 50 行內是否有 version=
         has_version = False
@@ -398,8 +408,11 @@ def _run_check(args, log_fn, sender, now_fn, utc_now_fn):
             broken_mods.append(mod_id)
         elif any(entry.startswith("not needed") for entry in entries):
             log_fn(f"判定 {mod_id}: not needed（上游檔已被改寫或作者修好）")
-        else:
+        elif any(re.match(r"installed\b", entry) for entry in entries):
             log_fn(f"判定 {mod_id}: ok")
+        else:
+            log_fn(f"判定 {mod_id}: 狀態行沒有 installed／not needed（{'; '.join(entries)[:200]}）")
+            broken_mods.append(mod_id)
 
     # 6. 判斷是否整個補丁模組都沒載入
     problem_kind = None
@@ -459,18 +472,29 @@ def _handle_unexpected_error(args, log_fn, sender, now_fn, utc_now_fn):
     except Exception:
         pass
 
+    state_readable = True
     try:
         state = load_state(args.state, log_fn)
     except Exception as exc:
         try:
-            log_fn(f"例外收尾讀取 state 失敗（{exc}），視為空狀態")
+            log_fn(f"例外收尾讀取 state 失敗（{exc}），這次不寫回 state")
         except Exception:
             pass
         state = {}
+        state_readable = False
 
     today = now_fn().strftime("%Y-%m-%d")
     dedup_key = f"{today}|check-failed"
     sent_keys = get_sent_keys(state)
+    # state 讀不到時不能覆寫它，去重改記在旁邊的標記檔，免得每次排程都發一張
+    marker_path = os.path.abspath(args.state) + ".check-failed"
+    if not state_readable:
+        try:
+            with open(marker_path, "r", encoding="utf-8") as fh:
+                if fh.read().strip() == today:
+                    sent_keys = [dedup_key]
+        except OSError:
+            pass
     if dedup_key in sent_keys:
         try:
             log_fn(f"略過發送檢查失敗卡片：{dedup_key} 今天已發過")
@@ -491,16 +515,20 @@ def _handle_unexpected_error(args, log_fn, sender, now_fn, utc_now_fn):
         sent_ok = _dispatch_webhook(args.webhook_config, payload_str, log_fn, sender)
     except Exception as exc:
         try:
-            log_fn(f"發送檢查失敗卡片時出錯：{exc}")
+            log_fn(f"發送檢查失敗卡片時出錯：{type(exc).__name__}")
         except Exception:
             pass
         return
 
     if sent_ok:
         try:
-            sent_keys.append(dedup_key)
-            state["sent_keys"] = sent_keys[-MAX_SENT_KEYS:]
-            save_state(args.state, state)
+            if state_readable:
+                sent_keys.append(dedup_key)
+                state["sent_keys"] = sent_keys[-MAX_SENT_KEYS:]
+                save_state(args.state, state)
+            else:
+                with open(marker_path, "w", encoding="utf-8") as fh:
+                    fh.write(today + "\n")
         except Exception as exc:
             try:
                 log_fn(f"寫入 check-failed state 失敗：{exc}")
@@ -528,13 +556,30 @@ def main(argv=None, sender=None, now_fn=None, utc_now_fn=None):
     active_sender = sender if sender is not None else send_webhook
 
     def log_fn(msg):
-        append_log(args.log, msg, now_fn=local_now)
+        try:
+            append_log(args.log, msg, now_fn=local_now)
+        except OSError as exc:  # log 寫不進去不能讓已送出的卡被當成沒送
+            sys.stderr.write(f"log 寫入失敗（{type(exc).__name__}）：{msg}\n")
 
+    lock_fd = None
+    if fcntl is not None:
+        lock_path = os.path.abspath(args.state) + ".lock"
+        os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+        lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(lock_fd)
+            log_fn("略過：另一次檢查還在跑")
+            return 0
     try:
         return _run_check(args, log_fn, active_sender, local_now, utc_now)
     except Exception:
         _handle_unexpected_error(args, log_fn, active_sender, local_now, utc_now)
         return 2
+    finally:
+        if lock_fd is not None:
+            os.close(lock_fd)
 
 
 if __name__ == "__main__":

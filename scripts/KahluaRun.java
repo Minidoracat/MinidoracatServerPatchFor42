@@ -17,7 +17,7 @@ import se.krka.kahlua.vm.KahluaUtil;
 // 標準 Lua 測不出這些差異（scripts/test_srj_ledger_json.lua 用它）。
 // 用法：java -cp <遊戲>/projectzomboid.jar scripts/KahluaRun.java <遊戲目錄> <測試.lua> [參數…]
 // 測試檔拿得到：KAHLUA_RUN = true、arg（參數表）、loadstring、stdout(s)（遊戲的 print 不寫到終端機）、readFile(path)（UTF-8，讀不到回 nil）、
-// writeFileUtf8(path, s)、listDir(dir)（換行分隔的檔名）。測試檔回傳失敗數，0 才以 0 結束。
+// writeFileUtf8(path, s)（會建上層資料夾）。測試檔回傳失敗數，0 才以 0 結束。
 public class KahluaRun {
     public static void main(String[] args) throws Exception {
         var platform = J2SEPlatform.getInstance();
@@ -50,15 +50,10 @@ public class KahluaRun {
         });
         env.rawset("writeFileUtf8", (JavaFunction) (frame, n) -> {
             try {
-                Files.writeString(Path.of((String) frame.get(0)), (String) frame.get(1), StandardCharsets.UTF_8);
+                Path path = Path.of((String) frame.get(0)).toAbsolutePath();
+                Files.createDirectories(path.getParent());
+                Files.writeString(path, (String) frame.get(1), StandardCharsets.UTF_8);
                 return frame.push(Boolean.TRUE);
-            } catch (java.io.IOException e) {
-                return frame.pushNil();
-            }
-        });
-        env.rawset("listDir", (JavaFunction) (frame, n) -> {
-            try (var names = Files.list(Path.of((String) frame.get(0)))) {
-                return frame.push(String.join("\n", names.map(p -> p.getFileName().toString()).toList()));
             } catch (java.io.IOException e) {
                 return frame.pushNil();
             }

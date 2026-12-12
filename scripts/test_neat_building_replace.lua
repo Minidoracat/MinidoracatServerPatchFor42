@@ -6,36 +6,12 @@
 --   lua scripts/test_neat_building_replace.lua             行為與邊界
 --   lua scripts/test_neat_building_replace.lua --mutants   另對補丁植入錯誤，確認測試抓得到
 
+local U = dofile("scripts/lib_upstream_version.lua")
 local WORKSHOP = (os.getenv("PZ_WORKSHOP_DIR") or "D:/SteamLibrary/steamapps/workshop/content/108600") .. "/"
 local ROOT = WORKSHOP .. "3536052310/mods/Neat_Building/"
 local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
-local GAME_VERSION = 42 * 1000 + 22 -- 42.22.2：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
+local readFile = U.readFile
 
-local function readFile(path)
-    local fh = assert(io.open(path, "rb"))
-    local s = fh:read("a")
-    fh:close()
-    return s
-end
-
--- 同 scripts/test_damn_repair_tarp.lua 的 versionKey／pickVersion（ZomboidFileSystem.java:463-479、:569-579）
-local function versionKey(name)
-    local function int(s)
-        local v = tonumber(s:match("^%s*([+-]?%d+)%s*$") or "")
-        return (v and v >= -2147483648 and v <= 2147483647) and v or 0
-    end
-    if not name:find(".", 1, true) then return int(name) * 1000 end
-    local a, b = name:match("^([^.]*)%.([^.]*)")
-    return int(a) * 1000 + math.min(int(b), 999)
-end
-local function pickVersion(names)
-    local best, bestKey = "42.0", 42000
-    for _, name in ipairs(names) do
-        local key = versionKey(name)
-        if key >= bestKey and key <= GAME_VERSION then best, bestKey = name, key end
-    end
-    return best
-end
 local function listLines(cmd)
     local p = assert(io.popen(cmd))
     local names = {}
@@ -43,7 +19,7 @@ local function listLines(cmd)
     p:close()
     return names
 end
-local VERSION = pickVersion(listLines('dir /b "' .. ROOT:gsub("/", "\\") .. '"'))
+local VERSION = U.pick(ROOT)
 local UPSTREAM = ROOT .. VERSION .. "/media/lua/server/buildrecipecode/nb_buildrecipecode.lua"
 local UPSTREAM_SRC = readFile(UPSTREAM)
 

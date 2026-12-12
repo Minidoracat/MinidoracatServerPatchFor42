@@ -520,7 +520,7 @@ class PatchStatusWatchTest(unittest.TestCase):
                 self.assertTrue(os.path.isfile(patch_abs), f"補丁檔不存在：{PATCH_FILES[mod_id]}")
                 with open(patch_abs, "r", encoding="utf-8") as fh:
                     src = fh.read()
-                self.assertIn(f"[{mod_id}]", src, f"{PATCH_FILES[mod_id]} 缺少 [{mod_id}]")
+                self.assertIn(f'local PREFIX = "{prefix}"', src, f"{PATCH_FILES[mod_id]} 的 PREFIX 和監控不同")
                 self.assertIn(label, src, f"{PATCH_FILES[mod_id]} 缺少前綴片語 {label!r}")
 
     def test_17_corrupted_state_json_treated_as_empty(self):
@@ -595,7 +595,7 @@ class PatchStatusWatchTest(unittest.TestCase):
             return FakeResp()
 
         payload = watch.build_patchmod_missing_payload(self.log_path, utc_now_fn=lambda: self.fixed_utc)
-        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with mock.patch.object(watch._OPENER, "open", side_effect=fake_urlopen):
             status = watch.send_webhook(SAMPLE_WEBHOOK, payload)
         self.assertEqual(status, 204)
         self.assertEqual(captured["url"], SAMPLE_WEBHOOK)
@@ -606,9 +606,107 @@ class PatchStatusWatchTest(unittest.TestCase):
         self.assertEqual(captured["data"], payload.encode("ascii"))
 
         err = urllib.error.HTTPError(SAMPLE_WEBHOOK, 500, "Internal Server Error", {}, None)
-        with mock.patch("urllib.request.urlopen", side_effect=err):
+        with mock.patch.object(watch._OPENER, "open", side_effect=err):
             status_err = watch.send_webhook(SAMPLE_WEBHOOK, payload)
         self.assertEqual(status_err, 500)
+
+    def _broken_srj_console(self, srj_tail):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} {srj_tail}",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+
+    def test_21_unknown_status_word_is_broken(self):
+        self._broken_srj_console("failed self-test")
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("`SkillRecoveryJournal`", json.loads(calls[0][1])["embeds"][0]["description"])
+        self.assertNotIn("Neat_Building", calls[0][1])
+
+    def test_22_sender_exception_text_not_logged(self):
+        secret = "SECRET-TOKEN-1234"
+
+        def raising_sender(url, payload_str):
+            raise ValueError(f"unknown url type: 'discord.invalid/api/webhooks/1/{secret}'")
+
+        self._broken_srj_console("NOT installed: x")
+        rc, _, _ = self._run(sender=raising_sender)
+        self.assertEqual(rc, 1)
+        self.assertNotIn(secret, self._read_log())
+        self.assertIn("ValueError", self._read_log())
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_23_redirect_is_not_followed(self):
+        import http.server
+        import threading
+
+        hits = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                hits.append("POST")
+                self.send_response(302)
+                self.send_header("Location", "/landing")
+                self.end_headers()
+
+            def do_GET(self):
+                hits.append("GET")
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            status = watch.send_webhook(f"http://127.0.0.1:{server.server_port}/hook", "{}")
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(status, 302)
+        self.assertEqual(hits, ["POST"])
+
+    def test_24_unwritable_log_still_dedups_check_failed(self):
+        self._broken_srj_console("installed (ok)")
+        os.makedirs(self.log_path)  # log 路徑是資料夾：每次寫 log 都失敗
+        stderr_buf = io.StringIO()
+        with contextlib.redirect_stderr(stderr_buf), \
+                mock.patch.object(watch, "parse_ini_mods", side_effect=OSError("disk error")):
+            rc1, calls1, _ = self._run()
+            rc2, calls2, _ = self._run()
+        self.assertEqual((rc1, rc2), (2, 2))
+        self.assertEqual(len(calls1), 1)
+        self.assertEqual(calls2, [])
+        self.assertIn("2026-12-12|check-failed", self._read_state()["sent_keys"])
+
+    def test_25_unreadable_state_is_not_overwritten(self):
+        original = '{"last_boot_id": "older boot", "sent_keys": ["2026-12-11|x"]}\n'
+        self._write_text(self.state_path, original)
+        self._broken_srj_console("installed (ok)")
+        with mock.patch.object(watch, "load_state", side_effect=PermissionError("denied")):
+            rc1, calls1, _ = self._run()
+            rc2, calls2, _ = self._run()
+        self.assertEqual((rc1, rc2), (2, 2))
+        self.assertEqual(len(calls1), 1)
+        self.assertEqual(calls2, [])
+        with open(self.state_path, "r", encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), original)
+
+    def test_26_fsync_error_keeps_previous_state(self):
+        original = '{"last_boot_id": "older boot"}\n'
+        self._write_text(self.state_path, original)
+        with mock.patch.object(watch.os, "fsync", side_effect=OSError(5, "EIO")):
+            with self.assertRaises(OSError):
+                watch.save_state(self.state_path, {"last_boot_id": "new boot"})
+        with open(self.state_path, "r", encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), original)
+        self.assertEqual([n for n in os.listdir(self.root) if n.endswith(".tmp")], [])
 
 
 if __name__ == "__main__":

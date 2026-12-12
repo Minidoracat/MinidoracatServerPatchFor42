@@ -13,7 +13,8 @@ Kahlua 的字串是 UTF-16 code unit（StringLib.java:720-769，42.22.2），上
 
 【修法】包住兩個表欄位，不含、不改上游程式：
 - encode：深拷貝值，值與字串鍵裡每個不在 \t \n \r、空白～~ 的 code unit（含 "\1" 本身）換成 "\1" 加 4 位 hex，
-  交上游 encode（它只會看到 ASCII，不會拆壞）；輸出裡的 "\1XXXX" 換回：小於 0x20 或孤立 surrogate 寫 \uXXXX，其他寫原字。
+  交上游 encode（它只會看到 ASCII，不會拆壞）；輸出裡的 "\1XXXX" 換回：小於 0x20 或任何 surrogate（emoji 的成對 surrogate 也算，
+  一次只看一個 code unit 分不出成對）寫 \uXXXX，其他寫原字。
   深拷貝是必要的：上游遞迴呼叫的是 local jsonEncode，只換表欄位攔不到內層。
 - decode：先把 \uXXXX（≥ 0x80）換成那一個 code unit、\b \f 換成控制字元，其餘反斜線組合原樣保留，再交上游（錯誤照上游回 nil, err）。
 寫出的格式和以前的伺服器修補相同；原版寫的 \u 帳本與原樣 UTF-8 帳本都讀得回。
@@ -126,10 +127,12 @@ local function install()
         return
     end
     local function wrappedEncode(val, ...)
-        return (encode(copy(val), ...):gsub("\1%x%x%x%x", restore))
+        local text = encode(copy(val), ...)
+        if not text:find("\1", 1, true) then return text end -- 全是 ASCII 的帳本不必再掃一次
+        return (text:gsub("\1%x%x%x%x", restore))
     end
     local function wrappedDecode(str)
-        if type(str) ~= "string" then return decode(str) end
+        if type(str) ~= "string" or not str:find("\\", 1, true) then return decode(str) end
         return decode((str:gsub("\\.%x?%x?%x?%x?", unescape)))
     end
     if not probe(wrappedEncode, wrappedDecode) then
