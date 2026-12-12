@@ -62,14 +62,31 @@ function instanceof(o, cls) return type(o) == "table" and o.cls == cls end
 local function javaList(items)
     return { size = function() return #items end, get = function(_, i) return items[i + 1] end }
 end
+-- objects 是伺服器的物件順序，client 是客戶端畫面上的順序（同引擎：加入帶 index、移除只送 index）
+local function indexOf(list, o)
+    for i, x in ipairs(list) do if x == o then return i - 1 end end
+    return -1
+end
 local function newSquare()
-    local sq = { special = {}, removed = {} }
+    local sq = { special = {}, objects = {}, client = {}, removed = {} }
     function sq:getSpecialObjects() return javaList(self.special) end
-    function sq:AddSpecialObject(o) self.special[#self.special + 1] = o; o.square = self end
+    function sq:getObjects() return javaList(self.objects) end
+    function sq:AddSpecialObject(o, index)
+        if index and index >= 0 and index <= #self.objects then table.insert(self.objects, index + 1, o)
+        else self.objects[#self.objects + 1] = o end
+        self.special[#self.special + 1] = o
+        o.square = self
+    end
+    -- IsoGridSquare.transmitRemoveItemFromSquare → GameServer.RemoveItemFromMap：伺服器移除，客戶端移掉同 index 的物件
     function sq:transmitRemoveItemFromSquare(o)
+        local index = indexOf(self.objects, o)
+        if index < 0 then return -1 end
+        table.remove(self.objects, index + 1)
         for i, x in ipairs(self.special) do if x == o then table.remove(self.special, i); break end end
+        if index < #self.client then table.remove(self.client, index + 1) end -- RemoveItemFromSquarePacket.processClient
         self.removed[#self.removed + 1] = o
         o.square = nil
+        return index
     end
     return sq
 end
@@ -82,6 +99,16 @@ local function newObject(cls, sprite)
     function o:getModData() return self.md end
     function o:getKeyId() return 7 end
     function o:getHealth() return 300 end
+    function o:getObjectIndex() return self.square and indexOf(self.square.objects, self) or -1 end
+    -- AddItemToMapPacket：客戶端照伺服器當下的 index 插入（IsoObject.loadFromRemoteBuffer）
+    function o:transmitCompleteItemToClients()
+        local sq = self.square
+        if not sq then return end
+        sq.sends = (sq.sends or 0) + 1
+        local index = self:getObjectIndex()
+        if index >= 0 and index <= #sq.client then table.insert(sq.client, index + 1, self)
+        else sq.client[#sq.client + 1] = self end
+    end
     for _, k in ipairs({ "setName", "setModData", "setKeyId", "setIsLocked", "setLockedByKey", "setHealth" }) do
         o[k] = function() end
     end
@@ -90,24 +117,40 @@ end
 IsoWindow = { new = function(_, _, sprite) return newObject("IsoWindow", sprite) end }
 IsoDoor = { new = function(_, _, sprite) return newObject("IsoDoor", sprite) end }
 
--- 原版 ISBuildIsoEntity:create 的結尾：thumpable 已經加到格子上，呼叫 OnCreate，依回傳值決定送出哪個物件
-local function build(onCreate, sprite)
+-- 原版 ISBuildIsoEntity:create 的結尾：thumpable 已經加到格子上（ISBuildIsoEntity.lua:742，可帶 replacedObjectIndex），
+-- 呼叫 OnCreate，依回傳值決定送出哪個物件，送出的物件客戶端照 index 插入。
+-- existing：格子上原有、客戶端也有的物件名稱；at：牆框插入的 index（nil＝最後）
+local function build(onCreate, sprite, existing, at)
     local sq = newSquare()
+    for _, name in ipairs(existing or {}) do
+        local o = newObject("IsoObject", name)
+        sq.objects[#sq.objects + 1] = o
+        sq.client[#sq.client + 1] = o
+        o.square = sq
+    end
     local thumpable = newObject("IsoThumpable", sprite or "glass_wall_0")
-    sq:AddSpecialObject(thumpable)
+    sq:AddSpecialObject(thumpable, at)
     return sq, thumpable, function(extra)
         if extra then for _, o in ipairs(extra) do sq:AddSpecialObject(o) end end
         local a, b, c = onCreate:match("^([%w_]+)%.([%w_]+)%.([%w_]+)$")
         local fn = _G[a][b][c]
         local result = fn({ thumpable = thumpable, craftRecipeData = {}, character = {}, facing = "S" })
+        local sent = { thumpable }
         if result ~= nil then
-            if result.objectAlreadyTransmitted then return {} end
-            if result.replaceObject and result.object ~= nil then return { result.object } end
-            return {}
+            sent = {}
+            if not result.objectAlreadyTransmitted and result.replaceObject and result.object ~= nil then sent = { result.object } end
         end
-        return { thumpable }
+        for _, o in ipairs(sent) do o:transmitCompleteItemToClients() end
+        return sent
     end
 end
+-- 客戶端畫面和伺服器一致（同一批物件、同順序）
+local function clientMatches(sq)
+    if #sq.client ~= #sq.objects then return false end
+    for i, o in ipairs(sq.objects) do if sq.client[i] ~= o then return false end end
+    return true
+end
+local DOOR_SQUARE = { "floor", "doorframe_W", "door_W", "grass" }
 local WINDOW, GATE = "NB_BuildRecipeCode.WindowWall.OnCreate", "NB_BuildRecipeCode.BigGate.OnCreate"
 
 local MUTATION
@@ -153,6 +196,11 @@ local function suite()
     sq, thump, run = build(GATE)
     sent = run()
     check("前提：上游原樣，大門也送出已移除的 thumpable", #sent == 1 and sent[1] == thump and sq.special[1].cls == "IsoDoor")
+    sq, thump, run = build(WINDOW, nil, DOOR_SQUARE, 1)
+    local doorFrame = sq.objects[3]
+    run()
+    check("前提：上游原樣，牆框排在門框前時客戶端的門框被移掉（2026-12-12 實機同）",
+        indexOf(sq.objects, doorFrame) >= 0 and indexOf(sq.client, doorFrame) < 0)
 
     -- 2. 兩種載入順序：送出新窗／新門
     for _, order in ipairs({ "after", "before" }) do
@@ -169,7 +217,22 @@ local function suite()
         sq, thump, run = build(GATE)
         sent = run()
         check(order .. "：大門送出的是格子上的新門", #sent == 1 and sent[1].cls == "IsoDoor" and sent[1].square == sq)
+        for _, case in ipairs({ { WINDOW, "玻璃牆" }, { GATE, "大門" } }) do
+            sq, thump, run = build(case[1], nil, DOOR_SQUARE, 1)
+            run()
+            check(order .. "：" .. case[2] .. "的牆框排在門框前，客戶端和伺服器一致（門框還在、新物件在、牆框不在）", clientMatches(sq))
+        end
     end
+
+    -- 2b. 牆框本來就在最後：客戶端收到的移除 index 超出範圍，不先送，只送新窗一次
+    reset({ patch = "after" })
+    sq, thump, run = build(WINDOW, nil, DOOR_SQUARE)
+    run()
+    check("牆框在最後：不先送牆框（只送新窗一次），客戶端和伺服器一致", sq.sends == 1 and clientMatches(sq))
+    sq, thump, run = build(WINDOW, nil, DOOR_SQUARE)
+    table.remove(sq.objects) -- 牆框有 square 卻不在物件清單裡（異常狀態）
+    NB_BuildRecipeCode.WindowWall.OnCreate({ thumpable = thump })
+    check("牆框不在格子的物件清單裡：不先送它", sq.sends == nil)
 
     -- 3. 格子上已有別的窗：只認這次新加的
     reset({ patch = "after" })
@@ -294,6 +357,9 @@ if arg and arg[1] == "--mutants" then
         { "不檢查上游啟用", 'if not (mods:contains("Neat_Building") or mods:contains("\\\\Neat_Building")) then return end', "" },
         { "不認 \\Neat_Building", ' or mods:contains("\\\\Neat_Building")', "" },
         { "回錯形狀", "return { replaceObject = true, object = found }", "return { object = found }" },
+        { "不先送牆框", "            if index >= 0 and index < square:getObjects():size() - 1 then thumpable:transmitCompleteItemToClients() end\n", "" },
+        { "牆框在最後也先送", "index < square:getObjects():size() - 1 then", "index < square:getObjects():size() then" },
+        { "不看牆框在不在清單", "if index >= 0 and index <", "if index <" },
     }
     rawPrint("== 突變")
     local survived = 0

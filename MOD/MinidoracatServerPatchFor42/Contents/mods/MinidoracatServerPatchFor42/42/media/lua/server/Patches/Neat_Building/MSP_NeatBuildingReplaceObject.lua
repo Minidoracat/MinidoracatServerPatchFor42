@@ -1,5 +1,5 @@
 --[[
-MSP_NeatBuildingReplaceObject — Neat Building 的商用玻璃牆蓋好後，其他玩家要重登才看得到窗
+MSP_NeatBuildingReplaceObject — Neat Building 的商用玻璃牆蓋好後，其他玩家要重登才看得到窗，同格的門框等物件還會從他們畫面上消失
 
 【上游】Neat Building（Workshop 3536052310，mod id Neat_Building，作者 Rocco、Afyrmo；42.22.2 載入 `42.22/`，42.23 有同內容的 `42.23/`）。
 upstream.json 有登記（不留上游快照）。
@@ -9,10 +9,18 @@ upstream.json 有登記（不留上游快照）。
 原版 ISBuildIsoEntity:create 收到 nil 就把 thumpable 送給客戶端（server/BuildingObjects/ISBuildIsoEntity.lua:748-771，42.22.2），
 送的是已經移除的牆框，新窗沒送出去：其他玩家看不到窗，要重新載入那塊地圖才出現。
 同檔的 BigGate.OnCreate（建 IsoDoor）同樣沒有 return，但目前沒有任何配方引用它。
+第二個缺陷：上游用 transmitRemoveItemFromSquare 移牆框，伺服器照牆框的 index 叫客戶端移除（GameServer.java:3012-3020、
+RemoveItemFromSquarePacket.java:76-97），但牆框從沒送給客戶端；牆框不在格子最後時（例如原版 ISBuildIsoEntity.lua:742 帶
+replacedObjectIndex、或 placeWallAndDoorCheck 把它排在門前，IsoGridSquare.java:5795-5806、:5875-5912），客戶端移掉的是排在那格的
+別的物件。2026-12-12 實機：W 邊有木門框＋木門的格子往 N 邊蓋，兩個客戶端的門框都不見，要重新載入那塊地圖才回來。
 
 【修法】包住上游函式：呼叫前記下格子上既有的 special objects，呼叫後上游自己回了值就原樣轉交；否則找出呼叫前不在、
 型別對（WindowWall 是 IsoWindow、BigGate 是 IsoDoor）的物件，剛好一個就回 { replaceObject = true, object = 它 }，
 讓原版送新物件。上游的錯誤不攔，照樣往上丟。格子要在呼叫前取：上游最後會把 thumpable 移出格子。
+呼叫上游前，牆框不在格子最後就先 transmitCompleteItemToClients 送給客戶端：客戶端照同一個 index 插入（IsoObject.java:4451-4456），
+上游的移除就剛好移掉它。新窗用同一個 sprite 加入，placeWallAndDoorCheck 的分類和牆框相同，一定排在牆框之後，不影響牆框的 index。
+牆框在最後時客戶端收到的 index 超出範圍、什麼都不做（RemoveItemFromSquarePacket.java:84），不必先送。單機時送出是空操作。
+假設上游一定用 transmitRemoveItemFromSquare 移牆框：改成只在伺服器移除的話，先送出去的牆框會留在客戶端，重核時要看這點。
 上游用 AddSpecialObject 加新物件，一定進 special objects（IsoGridSquare.java:5799-5809，getSpecialObjects 在 :9251）；
 IsoObject 沒覆寫 equals／hashCode，Java 物件當 Lua 表鍵是身分比對。
 安裝在 OnInitGlobalModData（GlobalModData.java:51-55）：在全部 Lua 載入之後、玩家能建造之前。
@@ -45,6 +53,8 @@ local function wrap(original, javaClass)
         if square then
             local list = square:getSpecialObjects()
             for i = 0, list:size() - 1 do before[list:get(i)] = true end
+            local index = thumpable:getObjectIndex()
+            if index >= 0 and index < square:getObjects():size() - 1 then thumpable:transmitCompleteItemToClients() end
         end
         local result = original(params, ...)
         if result ~= nil or not square then return result end
@@ -80,7 +90,7 @@ local function install()
         bigGate.OnCreate = wrapper.BigGate
     end
     MSP_NeatBuildingReplaceObject = { original = original, wrapper = wrapper }
-    print(PREFIX .. " installed (new windows" .. (wrapper.BigGate and " and gates" or "") .. " reach other players right away)")
+    print(PREFIX .. " installed (new windows" .. (wrapper.BigGate and " and gates" or "") .. " reach other players right away, nothing else on the square disappears)")
 end
 
 Events.OnInitGlobalModData.Add(install)

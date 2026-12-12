@@ -988,13 +988,14 @@ do
     function instanceof(o, cls) return type(o) == "table" and o.cls == cls end
     local nbSquare = { special = {} }
     function nbSquare:getSpecialObjects() return javaList(self.special) end
+    function nbSquare:getObjects() return javaList(self.special) end
     NB_BuildRecipeCode = { WindowWall = {}, BigGate = {} }
     function NB_BuildRecipeCode.WindowWall.OnCreate(params)
         local sq = params.thumpable:getSquare()
         sq.special[#sq.special + 1] = { cls = "IsoWindow" }
         table.remove(sq.special, 1) -- 上游把牆框移出格子
     end
-    local frame = { cls = "IsoThumpable", getSquare = function() return nbSquare end }
+    local frame = { cls = "IsoThumpable", getSquare = function() return nbSquare end, getObjectIndex = function() return 0 end }
     nbSquare.special[1] = frame
     local out = loadCompat(NB, { "Neat_Building", "MinidoracatServerPatchFor42" })
     local result = NB_BuildRecipeCode.WindowWall.OnCreate({ thumpable = frame })
