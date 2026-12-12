@@ -1031,6 +1031,30 @@
         "mods/PingItemsFriends/42/mod.info"
       ],
       "acked_title": "Ping Items! Friends! 42.20 MP Official"
+    },
+    {
+      "wid": "2503622437",
+      "mod_id": "SkillRecoveryJournal",
+      "name": "Skill Recovery Journal",
+      "acked_time_updated": 1797059912,
+      "patches": [
+        "server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua"
+      ],
+      "recheck": "上游 LICENSE 禁止散布其檔案，repo 不留內容快照（watch_files 留空），以本機 Steam 副本比對；issue 看 files.json 雜湊點出哪個檔變了，重核看 <版本目錄>/media/lua/shared/ 的 Skill Recovery Journal ModData.lua 與 Skill Recovery Journal Ledger.lua。MSP_SrjLedgerJson 在 OnInitGlobalModData 包住 SRJ_ModDataHandler.jsonEncode／jsonDecode（require 拿到同一張表），先用探針測上游原樣往返：正確就印 not needed、不包（作者修好，issue #154）；不正確才測包裝，通過印 installed、不通過印 NOT installed 不動上游。更新後跑 lua scripts/test_srj_ledger_json.lua --mutants（遊戲 Kahlua）：前提 FAIL 分兩種：Ledger 不再經表欄位呼叫、或模組表沒有這兩個函式，照新結構重寫；上游原樣已能往返中文，確認正式服印 not needed 後讓補丁退場。往返或 ASCII 逐字相同 FAIL＝上游 encode／decode 的前提變了（ASCII 輸入時輸出不變形、不自己產生 \\1、解碼照抄非 ASCII 字元、\\u 小於 0x80 時正確），照新寫法重核包裝。版本目錄換了（例 42.23/）先確認遊戲實際載入哪個。",
+      "watch_files": [],
+      "acked_title": "Skill Recovery Journal"
+    },
+    {
+      "wid": "3536052310",
+      "mod_id": "Neat_Building",
+      "name": "Neat Building",
+      "acked_time_updated": 1796218333,
+      "patches": [
+        "server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
+      ],
+      "recheck": "repo 不留內容快照（watch_files 留空，服主 2026-12-12 裁定），以本機 Steam 副本比對；重核看 <版本目錄>/media/lua/server/buildrecipecode/nb_buildrecipecode.lua 的 WindowWall.OnCreate、BigGate.OnCreate，以及 media/scripts 底下哪些建造腳本引用它們。MSP_NeatBuildingReplaceObject 在 OnInitGlobalModData 包住這兩個 OnCreate：上游回非 nil 就原樣轉交；否則找呼叫前不在、IsoWindow／IsoDoor 的唯一新物件回 { replaceObject = true, object = 它 }。WindowWall 找不到印 NOT installed，BigGate 沒有不算失敗。更新後跑 lua scripts/test_neat_building_replace.lua --mutants：前提「6 個腳本引用 WindowWall、0 個引用 BigGate」變了就重核哪些建造走這個包裝（BigGate 有人用了要補實機驗證）；「上游原樣送出已移除的牆框」FAIL＝上游自己回了新物件，確認後讓補丁退場。版本目錄換了（例 42.23/）先確認遊戲實際載入哪個。",
+      "watch_files": [],
+      "acked_title": "Neat Building [B42]"
     }
   ]
 }

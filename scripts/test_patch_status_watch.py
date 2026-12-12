@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""scripts/remote/patch_status_watch.py 的離線單元測試（不連網）。
+
+從 repo 根目錄執行：
+    python scripts/test_patch_status_watch.py
+"""
+import contextlib
+import datetime
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+import urllib.error
+from unittest import mock
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REMOTE_DIR = os.path.join(REPO_ROOT, "scripts", "remote")
+if REMOTE_DIR not in sys.path:
+    sys.path.insert(0, REMOTE_DIR)
+
+import patch_status_watch as watch  # noqa: E402
+
+SAMPLE_WEBHOOK = "https://example.invalid/api/webhooks/test"
+BOOT_LINE_1 = "LOG  : General      f:0 st:789,698,988> SLF4J(W): No SLF4J providers were found."
+BOOT_LINE_2 = "LOG  : General      f:0 st:800,100,000> SLF4J(W): No SLF4J providers were found."
+BOOT_LINE_3 = "LOG  : General      f:0 st:810,200,000> SLF4J(W): No SLF4J providers were found."
+VERSION_LINE = "LOG  : General      f:0 st:789,699,024> version=42.22.2 3d39148846 integrity=pending demo=false"
+OTHER_PATCH_LINE = (
+    "LOG  : Lua          f:0 st:789,724,818> "
+    "[MinidoracatServerPatchFor42][damnlib] tire pressure fix installed (driver requests)"
+)
+STARTED_LINE = "LOG  : Network      f:0 st:789,727,897> *** SERVER STARTED ****"
+
+SRJ_PREFIX = "[MinidoracatServerPatchFor42][SkillRecoveryJournal] ledger JSON fix"
+NEAT_PREFIX = "[MinidoracatServerPatchFor42][Neat_Building] window wall fix"
+
+PATCH_FILES = {
+    "SkillRecoveryJournal": (
+        "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42"
+        "/42/media/lua/server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua"
+    ),
+    "Neat_Building": (
+        "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42"
+        "/42/media/lua/server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
+    ),
+}
+
+
+def _iter_json_strings(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(k, str):
+                yield k
+            for s in _iter_json_strings(v):
+                yield s
+    elif isinstance(obj, list):
+        for item in obj:
+            for s in _iter_json_strings(item):
+                yield s
+
+
+class PatchStatusWatchTest(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.root = self.tmpdir.name
+        self.console_path = os.path.join(self.root, "server-console.txt")
+        self.ini_path = os.path.join(self.root, "server.ini")
+        self.cfg_path = os.path.join(self.root, "webhook.cfg")
+        self.state_path = os.path.join(self.root, "state.json")
+        self.log_path = os.path.join(self.root, "patch_watch.log")
+
+        self._write_text(self.cfg_path, f"DISCORD_WEBHOOK={SAMPLE_WEBHOOK}\n")
+        self._write_text(
+            self.ini_path,
+            "PVP=false\n"
+            "Mods=\\SkillRecoveryJournal;\\Neat_Building;\\MinidoracatServerPatchFor42\n",
+        )
+        self.fixed_local = datetime.datetime(2026, 12, 12, 16, 0, 0)
+        self.fixed_utc = datetime.datetime(2026, 12, 12, 8, 0, 0, tzinfo=datetime.timezone.utc)
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def _write_text(self, path, text, encoding="utf-8"):
+        with open(path, "w", encoding=encoding, newline="") as fh:
+            fh.write(text)
+
+    def _write_console(self, lines):
+        self._write_text(self.console_path, "\n".join(lines) + "\n")
+
+    def _read_log(self):
+        with open(self.log_path, "r", encoding="utf-8") as fh:
+            return fh.read()
+
+    def _read_state(self):
+        with open(self.state_path, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def _run(self, status_code=204, dry_run=False, sender=None):
+        calls = []
+
+        def default_sender(url, payload_str):
+            calls.append((url, payload_str))
+            return status_code
+
+        use_sender = sender if sender is not None else default_sender
+        argv = [
+            "--console", self.console_path,
+            "--ini", self.ini_path,
+            "--webhook-config", self.cfg_path,
+            "--state", self.state_path,
+            "--log", self.log_path,
+        ]
+        if dry_run:
+            argv.append("--dry-run")
+
+        stdout_buf = io.StringIO()
+        with contextlib.redirect_stdout(stdout_buf):
+            rc = watch.main(
+                argv=argv,
+                sender=use_sender,
+                now_fn=lambda: self.fixed_local,
+                utc_now_fn=lambda: self.fixed_utc,
+            )
+        return rc, calls, stdout_buf.getvalue()
+
+    def test_01_no_server_started_skips(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,700,000> {SRJ_PREFIX} NOT installed: changed",
+        ])
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_02_both_installed_skips_second_run_without_rereading(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} installed (ok)",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertEqual(self._read_state()["last_boot_id"], BOOT_LINE_1)
+
+        # 保留相同第一行（同一次開機），把後續改成會壞的內容，驗證第二次不重判也不發卡
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: broken now",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} NOT installed: broken now",
+            STARTED_LINE,
+        ])
+        read_lines = []
+        real_open = open
+
+        def counting_open(path, mode="r", *args, **kwargs):
+            fh = real_open(path, mode, *args, **kwargs)
+            if os.path.abspath(path) == os.path.abspath(self.console_path) and "b" in mode:
+                class CountingReader:
+                    def __init__(self, inner):
+                        self._inner = inner
+
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *exc):
+                        return self._inner.__exit__(*exc)
+
+                    def readline(self, *a, **kw):
+                        line = self._inner.readline(*a, **kw)
+                        read_lines.append(line)
+                        return line
+
+                    def __iter__(self):
+                        for line in self._inner:
+                            read_lines.append(line)
+                            yield line
+
+                return CountingReader(fh)
+            return fh
+
+        with mock.patch("builtins.open", side_effect=counting_open):
+            rc2, calls2, _ = self._run()
+        self.assertEqual(rc2, 0)
+        self.assertEqual(calls2, [])
+        self.assertEqual(len(read_lines), 1)
+
+    def test_03_srj_not_installed_sends_card_and_dedups_same_boot(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: upstream signature changed",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run(status_code=204)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(calls), 1)
+        url, raw_payload = calls[0]
+        self.assertEqual(url, SAMPLE_WEBHOOK)
+        embed = json.loads(raw_payload)["embeds"][0]
+        self.assertEqual(embed["title"], "模組相容修補待更新 / Mod compatibility patch needs an update")
+        self.assertEqual(embed["color"], 3447003)
+        self.assertEqual(embed["footer"]["text"], "Project Zomboid Server · 管理員 / Admin: patch_watch.log")
+        self.assertEqual(embed["timestamp"], "2026-12-12T08:00:00Z")
+        self.assertIn("`SkillRecoveryJournal` 更新了，伺服器對應的相容修補要跟著更新。", embed["description"])
+        self.assertIn("Mod update: `SkillRecoveryJournal`.", embed["description"])
+        self.assertIn("這不是伺服器故障，可以照常遊玩，不用做任何事。", embed["description"])
+        self.assertIn("This is not a server outage. You can keep playing; no action is needed.", embed["description"])
+        self.assertNotIn("Neat_Building", embed["description"])
+
+        state = self._read_state()
+        self.assertEqual(state["last_boot_id"], BOOT_LINE_1)
+        self.assertIn("2026-12-12|SkillRecoveryJournal", state["sent_keys"])
+
+        # 同一天、同一 boot 再跑不發
+        rc2, calls2, _ = self._run(status_code=204)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(calls2, [])
+
+    def test_04_same_day_new_boot_dedup_and_new_problem_resends(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: reason 1",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc1, calls1, _ = self._run(status_code=204)
+        self.assertEqual(rc1, 0)
+        self.assertEqual(len(calls1), 1)
+
+        # 同一天、新 boot id、相同問題集合 → 不重發，state 更新 boot id
+        self._write_console([
+            BOOT_LINE_2,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:800,110,000> {SRJ_PREFIX} NOT installed: reason 2",
+            f"LOG  : Lua          f:0 st:800,110,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc2, calls2, _ = self._run(status_code=204)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(calls2, [])
+        self.assertEqual(self._read_state()["last_boot_id"], BOOT_LINE_2)
+
+        # 同一天、新 boot id、多壞一個 → 再發，且 mod id 排序
+        self._write_console([
+            BOOT_LINE_3,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:810,210,000> {SRJ_PREFIX} NOT installed: reason 3",
+            f"LOG  : Lua          f:0 st:810,210,100> {NEAT_PREFIX} NOT installed: reason 4",
+            STARTED_LINE,
+        ])
+        rc3, calls3, _ = self._run(status_code=204)
+        self.assertEqual(rc3, 0)
+        self.assertEqual(len(calls3), 1)
+        desc = json.loads(calls3[0][1])["embeds"][0]["description"]
+        self.assertIn("`Neat_Building`、`SkillRecoveryJournal` 更新了", desc)
+        self.assertIn("Mod update: `Neat_Building`, `SkillRecoveryJournal`.", desc)
+        self.assertIn("2026-12-12|Neat_Building,SkillRecoveryJournal", self._read_state()["sent_keys"])
+
+    def test_05_webhook_500_exits_1_and_retries(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: reason",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc1, calls1, _ = self._run(status_code=500)
+        self.assertEqual(rc1, 1)
+        self.assertEqual(len(calls1), 1)
+        self.assertFalse(os.path.exists(self.state_path))
+
+        # 下一次再執行會重試；這次回 200 成功
+        rc2, calls2, _ = self._run(status_code=200)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(len(calls2), 1)
+        self.assertEqual(self._read_state()["last_boot_id"], BOOT_LINE_1)
+
+    def test_06_not_needed_is_ok_and_logged(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} not needed (already fixed upstream)",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertEqual(self._read_state()["last_boot_id"], BOOT_LINE_1)
+        self.assertIn("not needed", self._read_log())
+
+    def test_07_upstream_not_in_mods_and_ini_formats(self):
+        # BOM + CRLF，只認第一個 Mods=，同時測無反斜線與有反斜線，且不含 SkillRecoveryJournal
+        ini_content = (
+            "\ufeff"
+            "PVP=false\r\n"
+            "Mods=Neat_Building;;\\MinidoracatServerPatchFor42;\r\n"
+            "Mods=\\SkillRecoveryJournal;\\MinidoracatServerPatchFor42\r\n"
+        )
+        self._write_text(self.ini_path, ini_content)
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            # SkillRecoveryJournal 沒有狀態行，但不在第一個 Mods= 裡，不應報錯
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+
+        # 改用 \Neat_Building（有反斜線）且缺行 → 應認出 Neat_Building 並報壞
+        self._write_text(
+            self.ini_path,
+            "\ufeffMods=\\Neat_Building;MinidoracatServerPatchFor42\r\n",
+        )
+        self._write_console([
+            BOOT_LINE_2,
+            VERSION_LINE,
+            OTHER_PATCH_LINE,
+            STARTED_LINE,
+        ])
+        rc2, calls2, _ = self._run(status_code=204)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(len(calls2), 1)
+        desc = json.loads(calls2[0][1])["embeds"][0]["description"]
+        self.assertIn("`Neat_Building`", desc)
+        self.assertNotIn("SkillRecoveryJournal", desc)
+
+    def test_08_self_mod_not_in_mods_skips(self):
+        self._write_text(self.ini_path, "Mods=\\SkillRecoveryJournal;\\Neat_Building\n")
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertEqual(self._read_state()["last_boot_id"], BOOT_LINE_1)
+
+    def test_09_patchmod_missing_sends_generic_card(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            "LOG  : Lua          f:0 st:789,710,000> some other mod log",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run(status_code=204)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(calls), 1)
+        embed = json.loads(calls[0][1])["embeds"][0]
+        self.assertEqual(embed["title"], "模組相容修補待更新 / Mod compatibility patch needs an update")
+        self.assertIn("模組或遊戲更新後，伺服器的相容修補要跟著更新。", embed["description"])
+        self.assertIn(
+            "After a mod or game update, the server's compatibility patches need an update too.",
+            embed["description"],
+        )
+        for mod_id, _ in watch.EXPECTED:
+            self.assertNotIn(mod_id, embed["description"])
+        self.assertIn("2026-12-12|patchmod-missing", self._read_state()["sent_keys"])
+
+    def test_10_missing_status_line_when_other_patch_present(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            OTHER_PATCH_LINE,
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run(status_code=204)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(calls), 1)
+        desc = json.loads(calls[0][1])["embeds"][0]["description"]
+        self.assertIn("`SkillRecoveryJournal`", desc)
+        self.assertNotIn("Neat_Building", desc)
+
+    def test_11_truncated_console_without_version_skips(self):
+        # 情況 A：不到 50 行就有 SERVER STARTED，但沒有 version=（開頭被截斷）
+        self._write_console([
+            BOOT_LINE_1,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: x",
+            STARTED_LINE,
+        ])
+        rc1, calls1, _ = self._run()
+        self.assertEqual(rc1, 0)
+        self.assertEqual(calls1, [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+        # 情況 B：前 50 行都沒有 version=，第 51 行才有 version=
+        lines = [BOOT_LINE_1] + [f"LOG  : General      f:0 st:{i}> filler" for i in range(49)]
+        lines.append(VERSION_LINE)
+        lines.append(f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: x")
+        lines.append(STARTED_LINE)
+        self._write_console(lines)
+        rc2, calls2, _ = self._run()
+        self.assertEqual(rc2, 0)
+        self.assertEqual(calls2, [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_12_internal_exception_exits_2_and_sends_check_failed(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} installed (ok)",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        with mock.patch.object(watch, "parse_ini_mods", side_effect=OSError("disk error")):
+            rc, calls, _ = self._run(status_code=204)
+        self.assertEqual(rc, 2)
+        self.assertEqual(len(calls), 1)
+        embed = json.loads(calls[0][1])["embeds"][0]
+        self.assertEqual(embed["title"], "模組相容修補檢查沒有完成 / Mod compatibility check did not finish")
+        self.assertIn("伺服器定時檢查模組相容修補的程式這次沒有跑完，已經套用的修補不受影響。", embed["description"])
+        self.assertIn(
+            "The scheduled mod compatibility patch check did not finish this time. Patches already applied stay in place.",
+            embed["description"],
+        )
+        self.assertIn("Traceback (most recent call last):", self._read_log())
+        state = self._read_state()
+        self.assertIn("2026-12-12|check-failed", state["sent_keys"])
+        self.assertNotIn("last_boot_id", state)
+
+        # 同一天再出錯不重發 check-failed，仍結束 2
+        with mock.patch.object(watch, "parse_ini_mods", side_effect=OSError("disk error again")):
+            rc2, calls2, _ = self._run(status_code=204)
+        self.assertEqual(rc2, 2)
+        self.assertEqual(calls2, [])
+
+    def test_13_dry_run_prints_payload_no_send_no_state(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: changed",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, stdout_text = self._run(dry_run=True)
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertFalse(os.path.exists(self.state_path))
+        parsed = json.loads(stdout_text.strip())
+        self.assertEqual(
+            parsed["embeds"][0]["title"],
+            "模組相容修補待更新 / Mod compatibility patch needs an update",
+        )
+        self.assertIn("dry-run", self._read_log())
+
+    def test_14_payload_pure_ascii_and_valid_json(self):
+        cases = [
+            (
+                watch.build_broken_mods_payload(["SkillRecoveryJournal"], self.log_path, utc_now_fn=lambda: self.fixed_utc),
+                "模組相容修補待更新 / Mod compatibility patch needs an update",
+            ),
+            (
+                watch.build_patchmod_missing_payload(self.log_path, utc_now_fn=lambda: self.fixed_utc),
+                "模組相容修補待更新 / Mod compatibility patch needs an update",
+            ),
+            (
+                watch.build_check_failed_payload(self.log_path, utc_now_fn=lambda: self.fixed_utc),
+                "模組相容修補檢查沒有完成 / Mod compatibility check did not finish",
+            ),
+        ]
+        for payload_str, expected_title in cases:
+            payload_str.encode("ascii")
+            parsed = json.loads(payload_str)
+            self.assertEqual(parsed["embeds"][0]["title"], expected_title)
+
+    def test_15_status_line_after_server_started_treated_as_missing(self):
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            OTHER_PATCH_LINE,
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+            f"LOG  : Lua          f:0 st:789,730,000> {SRJ_PREFIX} installed (too late)",
+        ])
+        rc, calls, _ = self._run(status_code=204)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(calls), 1)
+        desc = json.loads(calls[0][1])["embeds"][0]["description"]
+        self.assertIn("`SkillRecoveryJournal`", desc)
+        self.assertNotIn("Neat_Building", desc)
+
+    def test_16_expected_sync_with_upstream_and_patch_sources(self):
+        upstream_path = os.path.join(REPO_ROOT, "upstream.json")
+        with open(upstream_path, "r", encoding="utf-8") as fh:
+            upstream_data = json.load(fh)
+        all_upstream_strings = list(_iter_json_strings(upstream_data))
+
+        for mod_id, prefix in watch.EXPECTED:
+            with self.subTest(mod_id=mod_id):
+                self.assertIn(mod_id, PATCH_FILES, f"PATCH_FILES 缺少 {mod_id} 的對照路徑")
+                self.assertTrue(
+                    any(mod_id in s for s in all_upstream_strings),
+                    f"upstream.json 找不到 {mod_id}",
+                )
+                m = re.match(r"^\[[^\]]+\]\[([^\]]+)\]\s+(.+)$", prefix)
+                self.assertIsNotNone(m, f"前綴格式不符：{prefix}")
+                self.assertEqual(m.group(1), mod_id)
+                label = m.group(2)
+
+                patch_abs = os.path.join(REPO_ROOT, PATCH_FILES[mod_id])
+                self.assertTrue(os.path.isfile(patch_abs), f"補丁檔不存在：{PATCH_FILES[mod_id]}")
+                with open(patch_abs, "r", encoding="utf-8") as fh:
+                    src = fh.read()
+                self.assertIn(f"[{mod_id}]", src, f"{PATCH_FILES[mod_id]} 缺少 [{mod_id}]")
+                self.assertIn(label, src, f"{PATCH_FILES[mod_id]} 缺少前綴片語 {label!r}")
+
+    def test_17_corrupted_state_json_treated_as_empty(self):
+        self._write_text(self.state_path, "{broken json")
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} installed (ok)",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertEqual(self._read_state()["last_boot_id"], BOOT_LINE_1)
+
+    def test_18_webhook_config_parsing_and_missing(self):
+        # 雙引號與前後空白 + BOM + CRLF
+        self._write_text(self.cfg_path, f"\ufeff  DISCORD_WEBHOOK=  \"{SAMPLE_WEBHOOK}\"  \r\n")
+        self.assertEqual(watch.read_webhook_url(self.cfg_path, lambda _m: None), SAMPLE_WEBHOOK)
+
+        # 單引號
+        self._write_text(self.cfg_path, f"DISCORD_WEBHOOK='{SAMPLE_WEBHOOK}'\n")
+        self.assertEqual(watch.read_webhook_url(self.cfg_path, lambda _m: None), SAMPLE_WEBHOOK)
+
+        # 檔案不存在 → 沒有 webhook，發卡回 1 且不寫 state
+        os.unlink(self.cfg_path)
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            f"LOG  : Lua          f:0 st:789,710,000> {SRJ_PREFIX} NOT installed: reason",
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        rc, calls, _ = self._run()
+        self.assertEqual(rc, 1)
+        self.assertEqual(calls, [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_19_missing_or_empty_console_exits_0(self):
+        # console 不存在
+        rc1, calls1, _ = self._run()
+        self.assertEqual(rc1, 0)
+        self.assertEqual(calls1, [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+        # console 空檔
+        self._write_text(self.console_path, "")
+        rc2, calls2, _ = self._run()
+        self.assertEqual(rc2, 0)
+        self.assertEqual(calls2, [])
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_20_send_webhook_request_headers_and_http_error(self):
+        captured = {}
+
+        class FakeResp:
+            status = 204
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            captured["url"] = req.full_url
+            captured["method"] = req.get_method()
+            captured["data"] = req.data
+            captured["headers"] = {k.lower(): v for k, v in req.header_items()}
+            captured["timeout"] = timeout
+            return FakeResp()
+
+        payload = watch.build_patchmod_missing_payload(self.log_path, utc_now_fn=lambda: self.fixed_utc)
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            status = watch.send_webhook(SAMPLE_WEBHOOK, payload)
+        self.assertEqual(status, 204)
+        self.assertEqual(captured["url"], SAMPLE_WEBHOOK)
+        self.assertEqual(captured["method"], "POST")
+        self.assertEqual(captured["headers"]["content-type"], "application/json")
+        self.assertEqual(captured["headers"]["user-agent"], "DiscordBot (https://github.com/Minidoracat, 1.0)")
+        self.assertEqual(captured["timeout"], 15)
+        self.assertEqual(captured["data"], payload.encode("ascii"))
+
+        err = urllib.error.HTTPError(SAMPLE_WEBHOOK, 500, "Internal Server Error", {}, None)
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            status_err = watch.send_webhook(SAMPLE_WEBHOOK, payload)
+        self.assertEqual(status_err, 500)
+
+
+if __name__ == "__main__":
+    unittest.main()

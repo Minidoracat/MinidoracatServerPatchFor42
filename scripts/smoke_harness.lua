@@ -947,6 +947,63 @@ do
     end
 end
 
+-- Skill Recovery Journal 帳本 JSON（server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua）、Neat Building 玻璃牆送新物件
+-- （server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua）：上游真檔差分在 scripts/test_srj_ledger_json.lua（遊戲 Kahlua）
+-- 與 scripts/test_neat_building_replace.lua；這裡守住安裝條件，Neat Building 另用假上游跑一次「送出新窗」。
+do
+    local SRJ = MEDIA .. "/server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua"
+    local NB = MEDIA .. "/server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
+    local function loadCompat(path, mods, client)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        function isClient() return client == true end
+        MSP_SrjLedgerJson, MSP_NeatBuildingReplaceObject = nil, nil
+        for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+        local out, realPrint = {}, print
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(path)
+            for _, fn in ipairs(initModDataHandlers) do fn(true) end
+        end)
+        print = realPrint
+        function isClient() return false end
+        if not ok then error(err) end
+        return out
+    end
+
+    print("情境十八：Skill Recovery Journal、Neat Building 缺席或在 MP 客戶端＝零行為")
+    for _, case in ipairs({
+        { "SRJ 缺席", SRJ, { "MinidoracatServerPatchFor42" }, false },
+        { "SRJ 在 MP 客戶端", SRJ, { "SkillRecoveryJournal" }, true },
+        { "Neat Building 缺席", NB, { "MinidoracatServerPatchFor42" }, false },
+        { "Neat Building 在 MP 客戶端", NB, { "Neat_Building" }, true },
+    }) do
+        local out = loadCompat(case[2], case[3], case[4])
+        check(#initModDataHandlers == 0 and #out == 0 and MSP_SrjLedgerJson == nil and MSP_NeatBuildingReplaceObject == nil,
+            case[1] .. "：不註冊、不設全域表、不印 log")
+    end
+
+    print("情境十九：Neat Building 在場（伺服器），玻璃牆回傳新窗")
+    function instanceof(o, cls) return type(o) == "table" and o.cls == cls end
+    local nbSquare = { special = {} }
+    function nbSquare:getSpecialObjects() return javaList(self.special) end
+    NB_BuildRecipeCode = { WindowWall = {}, BigGate = {} }
+    function NB_BuildRecipeCode.WindowWall.OnCreate(params)
+        local sq = params.thumpable:getSquare()
+        sq.special[#sq.special + 1] = { cls = "IsoWindow" }
+        table.remove(sq.special, 1) -- 上游把牆框移出格子
+    end
+    local frame = { cls = "IsoThumpable", getSquare = function() return nbSquare end }
+    nbSquare.special[1] = frame
+    local out = loadCompat(NB, { "Neat_Building", "MinidoracatServerPatchFor42" })
+    local result = NB_BuildRecipeCode.WindowWall.OnCreate({ thumpable = frame })
+    check(#out == 1 and out[1]:find("window wall fix installed", 1, true) ~= nil and MSP_NeatBuildingReplaceObject ~= nil
+        and type(result) == "table" and result.replaceObject == true and result.object == nbSquare.special[1],
+        "OnInitGlobalModData 時換上包裝、印一行 installed、回傳格子上的新窗")
+    NB_BuildRecipeCode, instanceof, MSP_NeatBuildingReplaceObject = nil, nil, nil
+end
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
