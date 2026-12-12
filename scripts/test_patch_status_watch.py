@@ -13,7 +13,6 @@ import os
 import re
 import sys
 import tempfile
-import types
 import unittest
 import urllib.error
 import urllib.request
@@ -723,24 +722,27 @@ class PatchStatusWatchTest(unittest.TestCase):
             self.assertEqual(fh.read(), original)
         self.assertEqual([n for n in os.listdir(self.root) if n.endswith(".tmp")], [])
 
-    def _fake_fcntl(self, flock_error):
-        def flock(fd, op):
-            if flock_error is not None:
-                raise flock_error
-        return types.SimpleNamespace(LOCK_EX=2, LOCK_NB=4, flock=flock)
+    def test_27_check_failed_not_sent_when_marker_unwritable_and_retried_after_send_failure(self):
+        self._broken_srj_console("installed (ok)")
+        real_open = open
 
-    def test_27_lock_held_skips_but_other_lock_errors_report(self):
-        self._broken_srj_console("NOT installed: x")
-        with mock.patch.object(watch, "fcntl", self._fake_fcntl(BlockingIOError(11, "busy"))):
-            rc, calls, _ = self._run()
-        self.assertEqual((rc, calls), (0, []))
-        self.assertIn("另一次檢查還在跑", self._read_log())
+        def no_marker_open(path, mode="r", *a, **kw):
+            if str(path).endswith(".check-failed") and "w" in mode:
+                raise PermissionError("read-only dir")
+            return real_open(path, mode, *a, **kw)
 
-        with mock.patch.object(watch, "fcntl", self._fake_fcntl(OSError(37, "ENOLCK"))):
-            rc, calls, _ = self._run()
-        self.assertEqual(rc, 2)
-        self.assertEqual(len(calls), 1)
-        self.assertIn("Mod compatibility check did not finish", calls[0][1])
+        with mock.patch.object(watch, "parse_ini_mods", side_effect=OSError("disk error")), \
+                mock.patch("builtins.open", no_marker_open):
+            rcs = [self._run()[:2] for _ in range(3)]
+        self.assertEqual(rcs, [(2, [])] * 3)
+
+        # 送出失敗：標記刪掉，下次重試
+        with mock.patch.object(watch, "parse_ini_mods", side_effect=OSError("disk error")):
+            rc1, calls1, _ = self._run(status_code=500)
+            rc2, calls2, _ = self._run(status_code=204)
+        self.assertEqual((rc1, rc2), (2, 2))
+        self.assertEqual((len(calls1), len(calls2)), (1, 1))
+        self.assertEqual(self._read_marker(), "2026-12-12\n")
 
     def test_28_saved_state_failure_after_send_resends_only_that_card(self):
         self._broken_srj_console("NOT installed: x")

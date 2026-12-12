@@ -17,7 +17,7 @@ Kahlua 的字串是 UTF-16 code unit（StringLib.java:720-769，42.22.2），上
   一次只看一個 code unit 分不出成對）寫 \uXXXX，其他寫原字。
   深拷貝是必要的：上游遞迴呼叫的是 local jsonEncode，只換表欄位攔不到內層。
 - decode：先把 \uXXXX（≥ 0x80）換成那一個 code unit、\b \f 換成控制字元，其餘反斜線組合原樣保留，再交上游（錯誤照上游回 nil, err）。
-寫出的格式和以前的伺服器修補相同；原版寫的 \u 帳本與原樣 UTF-8 帳本都讀得回。
+和以前的伺服器修補寫出的檔互相讀得回（只差在 \n \r \t 舊修補寫成 \u000a 這類）；原版寫的 \u 帳本與原樣 UTF-8 帳本也都讀得回。
 Kahlua 的 gsub 和標準 Lua 不同（StringLib.java:1429-1452、:1579-1587）：pattern 有 capture 時回呼只收到第一個 capture，
 回 nil 時填回第一個 capture 而不是整段比對、回 false 寫成 "null"。所以兩個回呼的 pattern 都不放 capture，每條路都回字串。
 

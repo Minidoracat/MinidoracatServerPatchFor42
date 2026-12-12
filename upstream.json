@@ -1052,7 +1052,7 @@
       "patches": [
         "server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
       ],
-      "recheck": "repo 不留內容快照（watch_files 留空，服主 2026-12-12 裁定），以本機 Steam 副本比對；重核看 <版本目錄>/media/lua/server/buildrecipecode/nb_buildrecipecode.lua 的 WindowWall.OnCreate、BigGate.OnCreate，以及 media/scripts 底下哪些建造腳本引用它們。MSP_NeatBuildingReplaceObject 在 OnInitGlobalModData 包住這兩個 OnCreate：上游回非 nil 就原樣轉交；否則找呼叫前不在、IsoWindow／IsoDoor 的唯一新物件回 { replaceObject = true, object = 它 }。WindowWall 找不到印 NOT installed，BigGate 沒有不算失敗。更新後跑 lua scripts/test_neat_building_replace.lua --mutants：前提「6 個腳本引用 WindowWall、0 個引用 BigGate」變了就重核哪些建造走這個包裝（BigGate 有人用了要補實機驗證）；「上游原樣送出已移除的牆框」FAIL＝上游自己回了新物件，確認後讓補丁退場。版本目錄換了（例 42.23/）先確認遊戲實際載入哪個。",
+      "recheck": "repo 不留內容快照（watch_files 留空，服主 2026-12-12 裁定），以本機 Steam 副本比對；重核看 <版本目錄>/media/lua/server/buildrecipecode/nb_buildrecipecode.lua 的 WindowWall.OnCreate、BigGate.OnCreate，以及 media/scripts 底下哪些建造腳本引用它們。MSP_NeatBuildingReplaceObject 在 OnInitGlobalModData 包住這兩個 OnCreate：上游回非 nil 就原樣轉交；否則找呼叫前不在、IsoWindow／IsoDoor 的唯一新物件回 { replaceObject = true, object = 它 }。WindowWall 找不到印 NOT installed，BigGate 沒有不算失敗。更新後跑 lua scripts/test_neat_building_replace.lua --mutants：前提「6 個腳本引用 WindowWall、0 個引用 BigGate」變了就重核哪些建造走這個包裝（BigGate 有人用了要補實機驗證）；「上游原樣送出已移除的牆框」FAIL＝上游自己回了新物件，確認後讓補丁退場。版本目錄換了（例 42.23/）先確認遊戲實際載入哪個。同一個 Workshop 另有變體 Neat_Building_Buildables_SESCompat（帶同一支檔）：補丁與監控只認 Neat_Building，伺服器換用變體時兩邊都要加上它的 mod id。",
       "watch_files": [],
       "acked_title": "Neat Building [B42]"
     }

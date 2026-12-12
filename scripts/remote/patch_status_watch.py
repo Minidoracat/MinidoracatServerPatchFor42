@@ -34,13 +34,13 @@
        否則透過 Discord webhook 送出卡片；僅在回傳 HTTP 200／204 時寫入去重鍵與 boot id
        （送出後 state 寫不進去就結束 1，下次重發這張，不另發「檢查沒有完成」）。
     8. 發生未預期例外時寫入 traceback，並嘗試發送「檢查沒有完成」卡片（每天最多一次）。
-       這張卡的去重只記在 <state>.check-failed（內容是送出的日期），不讀也不寫 state，
-       state 本身讀不到時也照樣去重、不會被覆寫。
-    9. 同一份 state 同時只跑一個（Linux 以 <state>.lock 的 flock 互斥）：鎖被別的執行拿著就結束 0，
-       建鎖或上鎖的其他錯誤當未預期例外處理。
+       這張卡的去重只記在 <state>.check-failed（內容是日期），不讀也不寫 state；
+       先寫標記、寫得進去才發，送出失敗再刪標記：標記寫不進去（例如目錄唯讀）就只記 log，
+       不然每次排程都會發一張。
+    不加程式內互斥：排程間隔遠長於單次執行（webhook 逾時 15 秒），重疊最多讓同一張卡多發一次。
 
 結束碼：
-    0  正常完成、不需發卡、或條件未齊（未開機完／截斷／空檔／已判過／dry-run／另一次檢查還在跑）
+    0  正常完成、不需發卡、或條件未齊（未開機完／截斷／空檔／已判過／dry-run）
     1  需要發卡但送出失敗或未設定 webhook，或送出後 state 寫不進去（待下次重試）
     2  腳本執行期間發生未預期例外
 
@@ -58,11 +58,6 @@ import tempfile
 import traceback
 import urllib.error
 import urllib.request
-
-try:
-    import fcntl
-except ImportError:  # Windows 開發機沒有；正式服是 Linux
-    fcntl = None
 
 EXPECTED = [
     ("SkillRecoveryJournal", "[MinidoracatServerPatchFor42][SkillRecoveryJournal] ledger JSON fix"),
@@ -506,24 +501,30 @@ def _handle_unexpected_error(args, log_fn, sender, now_fn, utc_now_fn):
             pass
         return
 
+    # 先寫標記：寫不進去時下次也認不出已發過，寧可不發也不要每次排程洗一張
     try:
-        sent_ok = _dispatch_webhook(args.webhook_config, payload_str, log_fn, sender)
-    except Exception as exc:
+        with open(marker_path, "w", encoding="ascii") as fh:
+            fh.write(today + "\n")
+    except OSError as exc:
         try:
-            log_fn(f"發送檢查失敗卡片時出錯：{type(exc).__name__}")
+            log_fn(f"寫不進 check-failed 標記（{type(exc).__name__}），不發檢查失敗卡片")
         except Exception:
             pass
         return
 
-    if sent_ok:
+    try:
+        sent_ok = _dispatch_webhook(args.webhook_config, payload_str, log_fn, sender)
+    except Exception as exc:
+        sent_ok = False
         try:
-            with open(marker_path, "w", encoding="ascii") as fh:
-                fh.write(today + "\n")
-        except Exception as exc:
-            try:
-                log_fn(f"寫入 check-failed 標記失敗：{type(exc).__name__}")
-            except Exception:
-                pass
+            log_fn(f"發送檢查失敗卡片時出錯：{type(exc).__name__}")
+        except Exception:
+            pass
+    if not sent_ok:
+        try:
+            os.remove(marker_path)
+        except OSError:
+            pass
 
 
 def build_parser():
@@ -554,24 +555,11 @@ def main(argv=None, sender=None, now_fn=None, utc_now_fn=None):
             except OSError:
                 pass
 
-    lock_fd = None
     try:
-        if fcntl is not None:
-            lock_path = os.path.abspath(args.state) + ".lock"
-            os.makedirs(os.path.dirname(lock_path), exist_ok=True)
-            lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
-            try:
-                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:  # 只有「別人拿著」才算有人在跑；ENOLCK 等其他錯誤往下當例外
-                log_fn("略過：另一次檢查還在跑")
-                return 0
         return _run_check(args, log_fn, active_sender, local_now, utc_now)
     except Exception:
         _handle_unexpected_error(args, log_fn, active_sender, local_now, utc_now)
         return 2
-    finally:
-        if lock_fd is not None:
-            os.close(lock_fd)
 
 
 if __name__ == "__main__":
