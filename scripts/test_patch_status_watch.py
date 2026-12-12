@@ -13,8 +13,10 @@ import os
 import re
 import sys
 import tempfile
+import types
 import unittest
 import urllib.error
+import urllib.request
 from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -433,9 +435,8 @@ class PatchStatusWatchTest(unittest.TestCase):
             embed["description"],
         )
         self.assertIn("Traceback (most recent call last):", self._read_log())
-        state = self._read_state()
-        self.assertIn("2026-12-12|check-failed", state["sent_keys"])
-        self.assertNotIn("last_boot_id", state)
+        self.assertEqual(self._read_marker(), "2026-12-12\n")
+        self.assertFalse(os.path.exists(self.state_path))
 
         # 同一天再出錯不重發 check-failed，仍結束 2
         with mock.patch.object(watch, "parse_ini_mods", side_effect=OSError("disk error again")):
@@ -619,13 +620,24 @@ class PatchStatusWatchTest(unittest.TestCase):
             STARTED_LINE,
         ])
 
+    def _read_marker(self):
+        with open(self.state_path + ".check-failed", "r", encoding="ascii") as fh:
+            return fh.read()
+
     def test_21_unknown_status_word_is_broken(self):
-        self._broken_srj_console("failed self-test")
-        rc, calls, _ = self._run()
-        self.assertEqual(rc, 0)
-        self.assertEqual(len(calls), 1)
-        self.assertIn("`SkillRecoveryJournal`", json.loads(calls[0][1])["embeds"][0]["description"])
-        self.assertNotIn("Neat_Building", calls[0][1])
+        for tail in ("failed self-test", "installed=false", "not neededX",
+                     "installed (ok)\nLOG  : Lua          f:0 st:789,710,050> "
+                     "[MinidoracatServerPatchFor42][SkillRecoveryJournal] ledger JSON fix failed self-test"):
+            with self.subTest(tail=tail):
+                for path in (self.state_path, self.log_path):
+                    if os.path.exists(path):
+                        os.remove(path)
+                self._broken_srj_console(tail)
+                rc, calls, _ = self._run()
+                self.assertEqual(rc, 0)
+                self.assertEqual(len(calls), 1)
+                self.assertIn("`SkillRecoveryJournal`", json.loads(calls[0][1])["embeds"][0]["description"])
+                self.assertNotIn("Neat_Building", calls[0][1])
 
     def test_22_sender_exception_text_not_logged(self):
         secret = "SECRET-TOKEN-1234"
@@ -664,8 +676,11 @@ class PatchStatusWatchTest(unittest.TestCase):
         server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        # 同正式的轉址處理，只拿掉系統代理設定，請求一定打到本機
+        no_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}), watch._NoRedirect)
         try:
-            status = watch.send_webhook(f"http://127.0.0.1:{server.server_port}/hook", "{}")
+            with mock.patch.object(watch, "_OPENER", no_proxy):
+                status = watch.send_webhook(f"http://127.0.0.1:{server.server_port}/hook", "{}")
         finally:
             server.shutdown()
             server.server_close()
@@ -683,7 +698,7 @@ class PatchStatusWatchTest(unittest.TestCase):
         self.assertEqual((rc1, rc2), (2, 2))
         self.assertEqual(len(calls1), 1)
         self.assertEqual(calls2, [])
-        self.assertIn("2026-12-12|check-failed", self._read_state()["sent_keys"])
+        self.assertEqual(self._read_marker(), "2026-12-12\n")
 
     def test_25_unreadable_state_is_not_overwritten(self):
         original = '{"last_boot_id": "older boot", "sent_keys": ["2026-12-11|x"]}\n'
@@ -707,6 +722,72 @@ class PatchStatusWatchTest(unittest.TestCase):
         with open(self.state_path, "r", encoding="utf-8") as fh:
             self.assertEqual(fh.read(), original)
         self.assertEqual([n for n in os.listdir(self.root) if n.endswith(".tmp")], [])
+
+    def _fake_fcntl(self, flock_error):
+        def flock(fd, op):
+            if flock_error is not None:
+                raise flock_error
+        return types.SimpleNamespace(LOCK_EX=2, LOCK_NB=4, flock=flock)
+
+    def test_27_lock_held_skips_but_other_lock_errors_report(self):
+        self._broken_srj_console("NOT installed: x")
+        with mock.patch.object(watch, "fcntl", self._fake_fcntl(BlockingIOError(11, "busy"))):
+            rc, calls, _ = self._run()
+        self.assertEqual((rc, calls), (0, []))
+        self.assertIn("另一次檢查還在跑", self._read_log())
+
+        with mock.patch.object(watch, "fcntl", self._fake_fcntl(OSError(37, "ENOLCK"))):
+            rc, calls, _ = self._run()
+        self.assertEqual(rc, 2)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("Mod compatibility check did not finish", calls[0][1])
+
+    def test_28_saved_state_failure_after_send_resends_only_that_card(self):
+        self._broken_srj_console("NOT installed: x")
+        with mock.patch.object(watch.os, "fsync", side_effect=OSError(5, "EIO")):
+            rc1, calls1, _ = self._run()
+            rc2, calls2, _ = self._run()
+        self.assertEqual((rc1, rc2), (1, 1))
+        self.assertEqual([len(calls1), len(calls2)], [1, 1])
+        for calls in (calls1, calls2):
+            self.assertIn("needs an update", calls[0][1])
+        self.assertFalse(os.path.exists(self.state_path + ".check-failed"))
+
+    def test_29_corrupt_marker_still_sends_and_state_kept(self):
+        original = '{"last_boot_id": "older boot"}\n'
+        self._write_text(self.state_path, original)
+        with open(self.state_path + ".check-failed", "wb") as fh:
+            fh.write(b"\xff\xfe garbage")
+        self._broken_srj_console("installed (ok)")
+        with mock.patch.object(watch, "parse_ini_mods", side_effect=OSError("disk error")):
+            rc, calls, _ = self._run()
+        self.assertEqual(rc, 2)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self._read_marker(), "2026-12-12\n")
+        with open(self.state_path, "r", encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), original)
+
+    def test_30_logging_failure_does_not_chain_secret_into_traceback(self):
+        secret = "SECRET-TOKEN-5678"
+
+        def raising_sender(url, payload_str):
+            raise ValueError(f"unknown url type: 'x/{secret}'")
+
+        raised = []
+        real_append = watch.append_log
+
+        def flaky_append(path, message, now_fn=None):
+            if "發卡失敗" in str(message) and not raised:  # 只有記發卡失敗那一次寫不進去
+                raised.append(message)
+                raise OSError("log full")
+            real_append(path, message, now_fn=now_fn)
+
+        self._broken_srj_console("NOT installed: x")
+        with mock.patch.object(watch, "append_log", flaky_append), \
+                mock.patch.object(watch.sys, "stderr", mock.Mock(write=mock.Mock(side_effect=BrokenPipeError()))):
+            rc, _, _ = self._run(sender=raising_sender)
+        self.assertEqual(rc, 1)
+        self.assertNotIn(secret, self._read_log())
 
 
 if __name__ == "__main__":

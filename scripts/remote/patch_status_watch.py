@@ -26,18 +26,22 @@
        前 50 行內無「version=」視為檔案被截斷，兩者皆不判斷、不寫 state。
     4. 讀取 ini 的 Mods=；若未啟用本補丁模組，記錄 boot id 為已判後結束。
     5. 逐一檢查 EXPECTED 中有出現在 Mods= 的上游模組：在 SERVER STARTED 之前找對應前綴，
-       先判「NOT installed」（異常），再判缺行（異常）；只有「installed」與「not needed」
-       視為正常（not needed 會於 log 註記上游可能已變更或修正），其他字樣也算異常。
+       缺行算異常；每一行都要是「installed」或「not needed」（可帶括號說明）才算正常，
+       有任何一行是「NOT installed」或其他字樣就算異常（not needed 會於 log 註記上游可能已變更或修正）。
     6. 若至少有一項期望，但 SERVER STARTED 前完全無本補丁模組任何 log，判定為
        patchmod-missing（卡片不列出個別模組名稱）。
     7. 異常時以「本地日期 YYYY-MM-DD + 問題集合」去重：當天同問題集合已發成功則不重發，
-       否則透過 Discord webhook 送出卡片；僅在回傳 HTTP 200／204 時寫入去重鍵與 boot id。
+       否則透過 Discord webhook 送出卡片；僅在回傳 HTTP 200／204 時寫入去重鍵與 boot id
+       （送出後 state 寫不進去就結束 1，下次重發這張，不另發「檢查沒有完成」）。
     8. 發生未預期例外時寫入 traceback，並嘗試發送「檢查沒有完成」卡片（每天最多一次）。
-    9. 同一份 state 同時只跑一個（Linux 以 <state>.lock 的 flock 互斥，拿不到鎖就結束）。
+       這張卡的去重只記在 <state>.check-failed（內容是送出的日期），不讀也不寫 state，
+       state 本身讀不到時也照樣去重、不會被覆寫。
+    9. 同一份 state 同時只跑一個（Linux 以 <state>.lock 的 flock 互斥）：鎖被別的執行拿著就結束 0，
+       建鎖或上鎖的其他錯誤當未預期例外處理。
 
 結束碼：
-    0  正常完成、不需發卡、或條件未齊（未開機完／截斷／空檔／已判過／dry-run）
-    1  需要發卡但送出失敗或未設定 webhook（不寫 state，待下次重試）
+    0  正常完成、不需發卡、或條件未齊（未開機完／截斷／空檔／已判過／dry-run／另一次檢查還在跑）
+    1  需要發卡但送出失敗或未設定 webhook，或送出後 state 寫不進去（待下次重試）
     2  腳本執行期間發生未預期例外
 
 維護提醒：
@@ -72,6 +76,7 @@ VERSION_MARKER = "version="
 VERSION_CHECK_LINES = 50
 
 WEBHOOK_LINE_RE = re.compile(r"^\s*DISCORD_WEBHOOK=(.*)$")
+OK_STATUS_RE = re.compile(r"(installed|not needed)( \(.*\))?$")
 DISCORD_USER_AGENT = "DiscordBot (https://github.com/Minidoracat, 1.0)"
 WEBHOOK_TIMEOUT = 15
 EMBED_COLOR = 3447003
@@ -102,12 +107,12 @@ def append_log(log_path, message, now_fn=_local_now):
 
 
 def load_state(state_path, log_fn):
-    """讀取 state JSON；不存在或內容損壞時視為空字典。"""
-    if not os.path.exists(state_path):
-        return {}
+    """讀取 state JSON；不存在或內容損壞時視為空字典，其他讀取錯誤照常丟出。"""
     try:
         with open(state_path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
+    except FileNotFoundError:
+        return {}
     except (ValueError, UnicodeDecodeError) as exc:
         log_fn(f"state 檔無效（{exc}），視為空狀態")
         return {}
@@ -295,11 +300,15 @@ def _dispatch_webhook(webhook_config_path, payload_str, log_fn, sender):
     url = read_webhook_url(webhook_config_path, log_fn)
     if not url:
         return False
+    error_name = None
     try:
         status = sender(url, payload_str)
     except Exception as exc:
-        # 只記類別：urllib 的例外訊息可能帶完整網址，webhook token 就在網址裡
-        log_fn(f"發卡失敗（例外：{type(exc).__name__}）")
+        # 只記類別，而且離開 except 才寫：urllib 的例外訊息可能帶完整網址（token 在網址裡），
+        # 在 except 裡寫 log 失敗時新例外會串著它，traceback 又把它印出來
+        error_name = type(exc).__name__
+    if error_name is not None:
+        log_fn(f"發卡失敗（例外：{error_name}）")
         return False
     if status in (200, 204):
         log_fn(f"發卡成功（HTTP {status}）")
@@ -398,21 +407,17 @@ def _run_check(args, log_fn, sender, now_fn, utc_now_fn):
             broken_mods.append(mod_id)
             continue
         bad_reasons = [
-            _extract_not_installed_reason(entry)
+            _extract_not_installed_reason(entry) if "NOT installed" in entry else entry
             for entry in entries
-            if "NOT installed" in entry
+            if not OK_STATUS_RE.match(entry)
         ]
         if bad_reasons:
-            reason_str = "; ".join(bad_reasons)
-            log_fn(f"判定 {mod_id}: NOT installed（原因：{reason_str}）")
+            log_fn(f"判定 {mod_id}: 異常（{'; '.join(bad_reasons)[:200]}）")
             broken_mods.append(mod_id)
         elif any(entry.startswith("not needed") for entry in entries):
             log_fn(f"判定 {mod_id}: not needed（上游檔已被改寫或作者修好）")
-        elif any(re.match(r"installed\b", entry) for entry in entries):
-            log_fn(f"判定 {mod_id}: ok")
         else:
-            log_fn(f"判定 {mod_id}: 狀態行沒有 installed／not needed（{'; '.join(entries)[:200]}）")
-            broken_mods.append(mod_id)
+            log_fn(f"判定 {mod_id}: ok")
 
     # 6. 判斷是否整個補丁模組都沒載入
     problem_kind = None
@@ -459,7 +464,11 @@ def _run_check(args, log_fn, sender, now_fn, utc_now_fn):
         sent_keys.append(dedup_key)
         state["sent_keys"] = sent_keys[-MAX_SENT_KEYS:]
         state["last_boot_id"] = boot_id
-        save_state(args.state, state)
+        try:
+            save_state(args.state, state)
+        except OSError as exc:
+            log_fn(f"卡已送出但 state 沒寫入（{type(exc).__name__}），下次會重發這張")
+            return 1
         return 0
 
     log_fn("發卡未成功，不寫 state，待下次重試")
@@ -472,30 +481,16 @@ def _handle_unexpected_error(args, log_fn, sender, now_fn, utc_now_fn):
     except Exception:
         pass
 
-    state_readable = True
-    try:
-        state = load_state(args.state, log_fn)
-    except Exception as exc:
-        try:
-            log_fn(f"例外收尾讀取 state 失敗（{exc}），這次不寫回 state")
-        except Exception:
-            pass
-        state = {}
-        state_readable = False
-
+    # 去重只看旁邊的標記檔：出錯的可能正是 state，這裡不讀也不寫它
     today = now_fn().strftime("%Y-%m-%d")
     dedup_key = f"{today}|check-failed"
-    sent_keys = get_sent_keys(state)
-    # state 讀不到時不能覆寫它，去重改記在旁邊的標記檔，免得每次排程都發一張
     marker_path = os.path.abspath(args.state) + ".check-failed"
-    if not state_readable:
-        try:
-            with open(marker_path, "r", encoding="utf-8") as fh:
-                if fh.read().strip() == today:
-                    sent_keys = [dedup_key]
-        except OSError:
-            pass
-    if dedup_key in sent_keys:
+    try:
+        with open(marker_path, "rb") as fh:
+            already_sent = fh.read(32).strip() == today.encode("ascii")
+    except OSError:
+        already_sent = False
+    if already_sent:
         try:
             log_fn(f"略過發送檢查失敗卡片：{dedup_key} 今天已發過")
         except Exception:
@@ -522,16 +517,11 @@ def _handle_unexpected_error(args, log_fn, sender, now_fn, utc_now_fn):
 
     if sent_ok:
         try:
-            if state_readable:
-                sent_keys.append(dedup_key)
-                state["sent_keys"] = sent_keys[-MAX_SENT_KEYS:]
-                save_state(args.state, state)
-            else:
-                with open(marker_path, "w", encoding="utf-8") as fh:
-                    fh.write(today + "\n")
+            with open(marker_path, "w", encoding="ascii") as fh:
+                fh.write(today + "\n")
         except Exception as exc:
             try:
-                log_fn(f"寫入 check-failed state 失敗：{exc}")
+                log_fn(f"寫入 check-failed 標記失敗：{type(exc).__name__}")
             except Exception:
                 pass
 
@@ -559,20 +549,22 @@ def main(argv=None, sender=None, now_fn=None, utc_now_fn=None):
         try:
             append_log(args.log, msg, now_fn=local_now)
         except OSError as exc:  # log 寫不進去不能讓已送出的卡被當成沒送
-            sys.stderr.write(f"log 寫入失敗（{type(exc).__name__}）：{msg}\n")
+            try:
+                sys.stderr.write(f"log 寫入失敗（{type(exc).__name__}）：{msg}\n")
+            except OSError:
+                pass
 
     lock_fd = None
-    if fcntl is not None:
-        lock_path = os.path.abspath(args.state) + ".lock"
-        os.makedirs(os.path.dirname(lock_path), exist_ok=True)
-        lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
-        try:
-            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            os.close(lock_fd)
-            log_fn("略過：另一次檢查還在跑")
-            return 0
     try:
+        if fcntl is not None:
+            lock_path = os.path.abspath(args.state) + ".lock"
+            os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+            lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:  # 只有「別人拿著」才算有人在跑；ENOLCK 等其他錯誤往下當例外
+                log_fn("略過：另一次檢查還在跑")
+                return 0
         return _run_check(args, log_fn, active_sender, local_now, utc_now)
     except Exception:
         _handle_unexpected_error(args, log_fn, active_sender, local_now, utc_now)
