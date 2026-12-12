@@ -85,8 +85,7 @@ local function newSquare()
         for i, x in ipairs(self.special) do if x == o then table.remove(self.special, i); break end end
         if index < #self.client then table.remove(self.client, index + 1) end -- RemoveItemFromSquarePacket.processClient
         self.removed[#self.removed + 1] = o
-        o.square = nil
-        return index
+        return index -- 引擎不清 o.square：之後再送它，客戶端收到 index -1、加在最後（IsoObject.java:4451-4456、:4865-4874）
     end
     return sq
 end
@@ -192,15 +191,15 @@ local function suite()
     local sq, thump, run = build(WINDOW)
     local sent = run()
     check("前提：上游原樣，玻璃牆送出的是已移除的牆框、新窗沒送",
-        #sent == 1 and sent[1] == thump and thump.square == nil and #sq.special == 1 and sq.special[1].cls == "IsoWindow")
+        #sent == 1 and sent[1] == thump and thump:getObjectIndex() == -1 and #sq.special == 1 and sq.special[1].cls == "IsoWindow")
     sq, thump, run = build(GATE)
     sent = run()
     check("前提：上游原樣，大門也送出已移除的 thumpable", #sent == 1 and sent[1] == thump and sq.special[1].cls == "IsoDoor")
     sq, thump, run = build(WINDOW, nil, DOOR_SQUARE, 1)
     local doorFrame = sq.objects[3]
     run()
-    check("前提：上游原樣，牆框排在門框前時客戶端的門框被移掉（2026-12-12 實機同）",
-        indexOf(sq.objects, doorFrame) >= 0 and indexOf(sq.client, doorFrame) < 0)
+    check("前提：上游原樣，牆框排在門框前時客戶端的門框被移掉、尾端多一個牆框殼（2026-12-12 實機同）",
+        indexOf(sq.objects, doorFrame) >= 0 and indexOf(sq.client, doorFrame) < 0 and sq.client[#sq.client] == thump)
 
     -- 2. 兩種載入順序：送出新窗／新門
     for _, order in ipairs({ "after", "before" }) do
@@ -213,15 +212,16 @@ local function suite()
         sq, thump, run = build(WINDOW)
         sent = run()
         check(order .. "：玻璃牆送出的是格子上的新窗", #sent == 1 and sent[1] ~= thump and sent[1].cls == "IsoWindow"
-            and sent[1].square == sq and thump.square == nil)
+            and sent[1].square == sq and thump:getObjectIndex() == -1)
         sq, thump, run = build(GATE)
         sent = run()
         check(order .. "：大門送出的是格子上的新門", #sent == 1 and sent[1].cls == "IsoDoor" and sent[1].square == sq)
-        for _, case in ipairs({ { WINDOW, "玻璃牆" }, { GATE, "大門" } }) do
-            sq, thump, run = build(case[1], nil, DOOR_SQUARE, 1)
-            run()
-            check(order .. "：" .. case[2] .. "的牆框排在門框前，客戶端和伺服器一致（門框還在、新物件在、牆框不在）", clientMatches(sq))
-        end
+        sq, thump, run = build(WINDOW, nil, DOOR_SQUARE, 1)
+        run()
+        check(order .. "：玻璃牆的牆框排在門框前，客戶端和伺服器一致（門框還在、新窗在、沒有牆框殼）", clientMatches(sq))
+        sq, thump, run = build(GATE, nil, DOOR_SQUARE, 1)
+        run()
+        check(order .. "：大門不先送（門類圖塊的排序沒驗過），只送新門一次", sq.sends == 1)
     end
 
     -- 2b. 牆框本來就在最後：客戶端收到的移除 index 超出範圍，不先送，只送新窗一次
@@ -259,6 +259,28 @@ local function suite()
     fire("OnInitGlobalModData", true)
     sq, thump, run = build(WINDOW)
     check("上游回 objectAlreadyTransmitted：原樣轉交、不另外送", #run() == 0)
+
+    -- 4b. 上游只補 return（正式服舊機制的改法）：回傳值那半退場，門框那半還要包裝
+    local function onlyReturnFixed()
+        local up = NB_BuildRecipeCode.WindowWall.OnCreate
+        NB_BuildRecipeCode.WindowWall.OnCreate = function(params)
+            local s = params.thumpable:getSquare()
+            up(params)
+            return { replaceObject = true, object = s.special[#s.special] }
+        end
+    end
+    reset({ upstream = true })
+    onlyReturnFixed()
+    sq, thump, run = build(WINDOW, nil, DOOR_SQUARE, 1)
+    run()
+    local noPatch = clientMatches(sq)
+    reset({ upstream = true })
+    onlyReturnFixed()
+    loadPatch()
+    fire("OnInitGlobalModData", true)
+    sq, thump, run = build(WINDOW, nil, DOOR_SQUARE, 1)
+    run()
+    check("上游只補 return：沒包裝仍掉門框，包了客戶端和伺服器一致", not noPatch and clientMatches(sq))
 
     -- 5. 上游出錯：錯誤照丟
     reset({ upstream = true })
@@ -348,8 +370,8 @@ if arg and arg[1] == "--mutants" then
         { "呼叫後才取格子", "local square = thumpable and thumpable:getSquare()", "local square = nil" },
         { "不轉交上游回傳值", "if result ~= nil or not square then return result end", "if not square then return result end" },
         { "多個新物件也回第一個", "if found then return nil end", "" },
-        { "窗用錯類別", 'wrap(original.WindowWall, "IsoWindow")', 'wrap(original.WindowWall, "IsoDoor")' },
-        { "門用錯類別", 'wrap(original.BigGate, "IsoDoor")', 'wrap(original.BigGate, "IsoWindow")' },
+        { "窗用錯類別", 'wrap(original.WindowWall, "IsoWindow"', 'wrap(original.WindowWall, "IsoDoor"' },
+        { "門用錯類別", 'wrap(original.BigGate, "IsoDoor"', 'wrap(original.BigGate, "IsoWindow"' },
         { "不包 BigGate", "        bigGate.OnCreate = wrapper.BigGate\n", "" },
         { "不擋重包", "    if MSP_NeatBuildingReplaceObject and windowWall.OnCreate == MSP_NeatBuildingReplaceObject.wrapper.WindowWall then return end\n", "" },
         { "載入時就換", "Events.OnInitGlobalModData.Add(install)", "install()" },
@@ -360,6 +382,8 @@ if arg and arg[1] == "--mutants" then
         { "不先送牆框", "            if index >= 0 and index < square:getObjects():size() - 1 then thumpable:transmitCompleteItemToClients() end\n", "" },
         { "牆框在最後也先送", "index < square:getObjects():size() - 1 then", "index < square:getObjects():size() then" },
         { "不看牆框在不在清單", "if index >= 0 and index <", "if index <" },
+        { "上游返回後又送牆框", "local result = original(params, ...)", "local result = original(params, ...); thumpable:transmitCompleteItemToClients()" },
+        { "大門也先送", 'wrap(original.BigGate, "IsoDoor", false)', 'wrap(original.BigGate, "IsoDoor", true)' },
     }
     rawPrint("== 突變")
     local survived = 0
