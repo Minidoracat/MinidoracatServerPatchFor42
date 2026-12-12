@@ -326,7 +326,7 @@ parts = {
     { mod = "96lancerEVO", item = "Base.96lancerEVOSideskirts3", template = "plastic" },
     { mod = "96lancerEVO", item = "Base.96lancerEVOSpoiler3", template = "plastic" },
     { mod = "86fordE150", item = "Base.E150Divider", template = "metalpanel", meta = "86fordE150MakeHood" },
-    { mod = "86fordE150", item = "Base.E150MysteryMachineRoofrack2", template = "roofrack", meta = "86fordE150MakeHood" },
+    { mod = "86fordE150mm", item = "Base.E150MysteryMachineRoofrack2", template = "roofrack", meta = "86fordE150MakeHood" },
     { mod = "92nissanGTR", item = "Base.R32Bumper0", template = "plastic" },
     { mod = "92nissanGTR", item = "Base.R32Bumper1", template = "plastic" },
     { mod = "92nissanGTR", item = "Base.R32Bumper2", template = "plastic" },

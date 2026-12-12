@@ -214,8 +214,10 @@ META_OVERRIDE = {
 }
 
 # 配方改看哪個 MOD 有沒有啟用（預設是零件所在的 MOD）：零件只裝得上的車要另開子 MOD 才會生成時，
-# 伺服器沒開子 MOD 就不出現這條配方。Silverado PW 的車輛腳本在 93chevySuburban，生成表只在子 MOD 93chevySilveradoPW。
+# 伺服器沒開子 MOD 就不出現這條配方。Silverado PW 的車輛腳本在 93chevySuburban，生成表只在子 MOD 93chevySilveradoPW；
+# Mystery Machine（範本 E150MysteryMachine 只有 86fordE150mm.txt 用）的生成表只在子 MOD 86fordE150mm。
 MOD_OVERRIDE = {
+    "Base.E150MysteryMachineRoofrack2": "86fordE150mm",
     "Base.93chevySuburbanBumperFront2": "93chevySilveradoPW",
     "Base.93chevySuburbanSpoiler2": "93chevySilveradoPW",
     "Base.93chevySuburbanVisor2": "93chevySilveradoPW",
