@@ -7,6 +7,7 @@ MSP_MachineryCommandGuard — Machinery 機器指令的伺服器端驗證（機�
 【缺陷】伺服器入口 shared/Machinery/Service.lua 的 Service.execute（:1449-1470，server/Machinery/ServerCommands.lua:12 呼叫）
 缺少伺服器端驗證：機器狀態（getState，:349-389）與距離檢查（isPlayerNear，:489-491）。細節不寫在公開檔。
 每一種 Machinery 機器都受影響，與本 repo 的 MSP_MachineryWorldGrinder 無關。
+另有部分地圖金屬帶鋸搬動後變成原版工作站，Machinery 不再辨識，已裝零件會遺失。
 
 【修法】伺服器在 GlobalModData（tag MSP_MachineryCommandGuard）記每台機器的狀態。執行 Machinery 指令、搬動與旋轉機器時
 以這份紀錄為準，物件與機器物品 modData 裡的狀態只當鏡像；另外擋掉和機器不在同一層的指令（回上游的距離錯誤
@@ -14,7 +15,8 @@ IGUI_Machinery_Error_TooFar）。換掉的函式：Machinery.Service.execute、I
 pickUpMoveable、placeMoveableInternal、placeMoveable、rotateMoveable，以及 ISBuildIsoEntity.setInfo；另註冊
 MapObjects.OnLoadWithSprite（Machinery 登記的圖塊，優先度 3）、LoadChunk、OnObjectAboutToBeRemoved、OnReceiveGlobalModData、
 EveryOneMinute。判斷規則與理由寫在本 repo 不公開的維護文件。
-每個玩家每種事件第 1、10、100…次各印一行；log 只印伺服器查到的機器 id 與座標，不印客戶端送的字串。
+有零件的地圖金屬帶鋸若搬動後會變成原版工作站，移除前先提示拆件。
+每個玩家每種事件第 1、10、100…次各印一行；搬動殘留另記類別和筆數，不印客戶端送的字串。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只在執行期換表上的函式。
 
@@ -75,6 +77,39 @@ local function blank(s)
         end
     end
     return true
+end
+
+-- 這四張圖塊放下時若沒有元件，原版會建 MetalBandsaw，Machinery 只認 MachineryMetalBandsaw。
+local worldSaw = { industry_02_264 = true, industry_02_265 = true, industry_02_266 = true, industry_02_267 = true }
+
+local function needsRemoval(o, machine, rec)
+    if machine.id ~= "metalBandsaw" or not rec or type(rec.parts) ~= "table" then return false end
+    if type(rec.parts.bandsawBlade) ~= "table" and type(rec.parts.lubricant) ~= "table" then return false end
+    local sprite = o:getSprite()
+    return sprite and worldSaw[sprite:getName()] and not o:hasComponents()
+end
+
+local function residualCounts(queue, head)
+    local empty, parts, stock, other = 0, 0, 0, 0
+    for i = head, #queue do
+        local r = queue[i]
+        if blank(r) then
+            empty = empty + 1
+        else
+            local hasParts = false
+            if type(r.parts) == "table" then
+                for _, part in pairs(r.parts) do
+                    if type(part) == "table" then hasParts = true; break end
+                end
+            end
+            local hasStock = (type(r.drumUnits) == "number" and r.drumUnits > 0)
+                or (type(r.propaneUnits) == "number" and r.propaneUnits > 0)
+            if hasParts then parts = parts + 1 end
+            if hasStock then stock = stock + 1 end
+            if not hasParts and not hasStock then other = other + 1 end
+        end
+    end
+    return " empty=" .. empty .. " parts=" .. parts .. " stock=" .. stock .. " other=" .. other
 end
 
 local function install()
@@ -262,13 +297,14 @@ local function install()
         if type(md.modData) == "table" then drop(md.modData) end
     end
 
-    -- 一次多格拿起、放下或旋轉期間的暫存（pre：拿起前記下的各格紀錄；queue／head：待放的紀錄；used：用掉紀錄、放成了的真物品）。
-    -- 呼叫結束（含出錯）就丟掉，不跨呼叫留任何東西
+    -- 搬動暫存：pre 是多格拿起前的紀錄，queue／head 是待放紀錄，used 是已放成的真物品。
+    -- turn／blocked 配對單格旋轉的拿起與放下；action、unmatched、last 只供殘留診斷。呼叫結束（含出錯）就丟掉。
     local scope = nil
     local function finish(s)
         -- 放下後物品還在（多格單一物品從地上拿來放時原版只從背包移除，ISMoveableSpriteProps.lua:1599、:2041）：
         -- 留空紀錄、拿掉物品上的鏡像，不能變成沒記過
-        for id, item in pairs(s.used or {}) do
+        if not s.used then return end
+        for id, item in pairs(s.used) do
             if item:getContainer() or item:getWorldItem() then
                 store.item[id] = {}
                 clearMirror(item)
@@ -284,7 +320,18 @@ local function install()
         scope = prev
         finish(s)
         if s.queue and s.queue[s.head] ~= nil then
-            print(PREFIX .. " command guard dropped " .. (#s.queue - s.head + 1) .. " machine records left over from one move")
+            local left = #s.queue - s.head + 1
+            local obj = s.unmatched or s.last
+            local sprite = obj and obj:getSprite()
+            local tile = sprite and sprite:getName()
+            local script = obj and obj:getEntityScript()
+            local name = script and script:getName()
+            print(PREFIX .. " command guard dropped " .. left .. " machine records left over from one move"
+                .. " action=" .. (s.rotate and "rotate" or s.action or "place")
+                .. " sprite=" .. (listed[tile] and tile or (tile and "other" or "none"))
+                .. " entity=" .. ((name == "MetalBandsaw" or found[name]) and name or (name and "other" or "none"))
+                .. " queued=" .. #s.queue .. " used=" .. (s.head - 1) .. " remaining=" .. left
+                .. residualCounts(s.queue, s.head))
         end
         if not ok then error(a, b or 0) end
         return a
@@ -302,6 +349,16 @@ local function install()
             key = machine and keyOf(object, machine)
             if key then
                 rec, tracked = resolve(object, machine, key, character, true), true
+                if needsRemoval(object, machine, rec) then
+                    if s and s.turn then s.blocked = true end
+                    -- 上游用 outcomeKey 顯示本機語言的紅字，不送聊天訊息。
+                    if instanceof(character, "IsoPlayer") then
+                        sendServerCommand(character, "Machinery", "result", {
+                            ok = true, outcomeKey = "IGUI_MSP_RemoveBandsawParts"
+                        })
+                    end
+                    return
+                end
             else
                 rec, tracked = false, machineTile(object)
             end
@@ -410,7 +467,10 @@ local function install()
             id = item:getID()
             local bundle, adopt = store.item[id], false
             if bundle == nil then bundle, adopt = legacy(item), true end
-            if bundle then s.queue, s.head, s.adopt, from = bundle, 1, adopt, item end
+            if bundle then
+                s.queue, s.head, s.adopt, from = bundle, 1, adopt, item
+                s.unmatched = nil
+            end
         end
         -- 原版放下時會觸發別的程式（加入物件的事件）：它們再搬東西時不能用到這一次的暫存
         local saved = scope
@@ -422,6 +482,7 @@ local function install()
             if obj then s.used[id] = from else s.queue, s.head = {}, 1 end
         end
         if obj then
+            s.last = obj
             local machine = R.getForEntity(obj)
             local key = machine and keyOf(obj, machine)
             if key then
@@ -441,6 +502,7 @@ local function install()
                     obj:transmitModData()
                 end
             else
+                if not s.unmatched and s.queue[s.head] ~= nil then s.unmatched = obj end
                 local mv = obj:getModData().movableData
                 if type(mv) == "table" and mv[KEY] ~= nil then
                     mv[KEY] = nil
@@ -456,13 +518,17 @@ local function install()
     -- 每次都開自己的暫存：原版放下時觸發的別的程式再放東西，不會用到外層的 queue
     O.placeMoveable = P.placeMoveable
     G.wrapper.placeMoveable = function(self, ...)
-        return run({ queue = {}, head = 1, used = {} }, O.placeMoveable, self, ...)
+        local turning = scope and scope.turn == self
+        -- 單格旋轉即使沒拿起也會接著放下（:2899-2900），不能讓原版拿走背包裡的另一台。
+        if turning and scope.blocked then return end
+        return run({ queue = {}, head = 1, used = {}, action = turning and "rotate" or "place" }, O.placeMoveable, self, ...)
     end
 
+    -- 單格旋轉：原版經背包放回，用目標方向的 self 辨認同次旋轉。
     -- 多格旋轉：原版拿起不建物品、照格序把暫時物品逐格放回（:2889-2896）；紀錄跟著走，不看暫時物品上的內容
     O.rotateMoveable = P.rotateMoveable
     G.wrapper.rotateMoveable = function(self, ...)
-        if not self.isMultiSprite then return O.rotateMoveable(self, ...) end
+        if not self.isMultiSprite then return run({ turn = self }, O.rotateMoveable, self, ...) end
         local list = {}
         return run({ rotate = true, collect = list, queue = list, head = 1 }, O.rotateMoveable, self, ...)
     end

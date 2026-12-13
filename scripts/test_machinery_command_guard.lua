@@ -153,6 +153,7 @@ local function newObject(sprite, script)
     local o = { md = {}, spr = sprite, script = script, transmits = 0 }
     function o:getSprite() return { getName = function() return o.spr end } end
     function o:getEntityScript() return self.script and { getName = function() return o.script end } or nil end
+    function o:hasComponents() return self.script ~= nil end
     function o:getModData() return self.md end
     function o:hasModData() return next(self.md) ~= nil end
     function o:getSquare() return self.sq end
@@ -205,8 +206,13 @@ local function newItem(fullType)
     function it:getWorldSprite() return self.type:match("^Moveables%.(.+)$") end
     return it
 end
--- 圖塊的 EntityScriptName：Machinery 的 entity 腳本（getAllGameEntities 拿掉的不算）
+local baseSaw = {}
+for tile in U.readFile(GAME .. "../scripts/generated/entities/blacksmith/workstations/entity_metalbandsaw.txt"):gmatch("row%s*=%s*([%w_]+)") do
+    baseSaw[tile] = true
+end
+-- 圖塊的 EntityScriptName：原版帶鋸與 Machinery 的 entity 腳本（getAllGameEntities 拿掉的不算）
 local function tileEntity(sprite)
+    if baseSaw[sprite] then return "MetalBandsaw" end
     for name in pairs(Machinery.Registry.entityToMachine) do
         if name ~= dropEntity then
             for _, tile in ipairs(tilesOf(name)) do if tile == sprite then return name end end
@@ -230,7 +236,7 @@ local function newPlayer(z)
     function inv:getItems() return jlist(self.list) end
     function inv:getFirstTagEvalRecurse() return TOOL end
     function inv:getFirstTypeEvalRecurse() return TOOL end
-    local p = { z = z or 0, inv = inv, isa = { IsoGameCharacter = true } }
+    local p = { z = z or 0, inv = inv, isa = { IsoGameCharacter = true, IsoPlayer = true } }
     function p:getZ() return self.z end
     function p:getVehicle() return nil end
     function p:DistToProper() return self.dist or 1 end
@@ -357,9 +363,18 @@ local function installProps()
         character:getInventory():Remove(item)
         return placed
     end
-    -- 多格旋轉（:2881-2896）：拿起舊方向（不建物品），照新方向格序把暫時物品逐格放回。orig 是原版用 _origSpriteName 建的舊方向 props
+    -- 原版旋轉（:2881-2902）：單格拿起後找背包中第一件同圖塊物品放下；多格按格序放回暫時物品。
     function P:rotateMoveable(character, square, orig)
-        assert(self.isMultiSprite, "假的 rotateMoveable 只做多格")
+        if not self.isMultiSprite then
+            orig:pickUpMoveable(character, square, true, true)
+            for _, it in ipairs(character.inv.list) do
+                if it:getWorldSprite() == orig.objects[1].spr then
+                    self.placed = self:placeMoveable(character, square, self.sprites, it)
+                    break
+                end
+            end
+            return
+        end
         local items = orig:pickUpMoveable(character, square, false, true)
         self.placed = {}
         for i, spr in ipairs(self.sprites) do
@@ -632,6 +647,85 @@ local function occurrences(src, text)
 end
 local function at(src, text) return src:find(text, 1, true) or math.huge end
 
+local function sawMoves()
+    local blade, oil = "Base.MachineryBandsawBlade", "Base.MachineryMachineOil"
+    local function turn(p, o, tile)
+        local target = ISMoveableSpriteProps.new({ sprites = { tile } })
+        target:rotateMoveable(p, o.sq, ISMoveableSpriteProps.new({ objects = { o } }))
+        return target.placed
+    end
+    check("5b. 原版帶鋸四個朝向", size(baseSaw) == 4)
+    for tile in pairs(baseSaw) do
+        for _, part in ipairs({ "bandsawBlade", "lubricant" }) do
+            reset()
+            local p = newPlayer()
+            local messages = {}
+            local env = setmetatable({
+                getPlayer = function() return p end,
+                getText = function(key) return key end,
+                HaloTextHelper = { addBadText = function(player, text)
+                    if player == p then messages[#messages + 1] = text end
+                end }
+            }, { __index = _G })
+            assert(load(U.readFile(LUA .. "client/Machinery/ClientCommands.lua"), "ClientCommands", "t", env))()
+            function sendServerCommand(player, module, command, args)
+                if player == p then fire("OnServerCommand", module, command, args) end
+            end
+            local label = "5b. " .. tile .. " " .. part
+            local o = loadObject(put(newObject(tile), 22, 21, 0))
+            local kind = part == "lubricant" and oil or blade
+            local spare = p.inv:AddItem("Moveables." .. tile)
+            local key = keyOf(o, "metalBandsaw")
+            assert(install(p, o, part, kind))
+            local before = copyTable(G.store.obj[key])
+            o.md.movableData = nil
+            ISMoveableSpriteProps.new({ objects = { o } }):pickUpMoveable(p, o.sq, true)
+            check(label .. " 拒絕拿起、補回鏡像", o:getObjectIndex() == 0 and same(stateOf(o), before)
+                and #p.inv.list == 1 and size(G.store.item) == 0)
+            local dest = tile == "industry_02_267" and "industry_02_264" or "industry_02_267"
+            local placed = turn(p, o, dest)
+            check(label .. " 拒絕旋轉、同款備機未被消耗", not placed and #o.sq.objs == 1 and o.sq.objs[1] == o
+                and p.inv.list[1] == spare and #p.inv.list == 1 and same(G.store.obj[key], before)
+                and printedMatching("left over") == 0)
+            check(label .. " 兩次都由上游顯示拆件提示", same(messages, { "IGUI_MSP_RemoveBandsawParts", "IGUI_MSP_RemoveBandsawParts" }))
+            sendServerCommand = nil
+            reset({ gmd = copyTable(gmd) })
+            o = loadObject(put(o, 22, 21, 0))
+            check(label .. " 重載後只拆回一份", same(G.store.obj[key], before) and removePart(p, o, part)
+                and not removePart(p, o, part) and countType(p, kind) == 1)
+            p.inv:Remove(spare)
+            placed = turn(p, o, dest)
+            check(label .. " 拆空可旋轉，仍是原版工作站", placed and placed[1].script == "MetalBandsaw"
+                and not Machinery.Registry.getForEntity(placed[1]) and #p.inv.list == 1
+                and printedMatching("action=rotate sprite=" .. dest .. " entity=MetalBandsaw queued=1 used=0 remaining=1 empty=1 parts=0 stock=0 other=0") == 1)
+            local moved = placeAt(p, pickOne(p, placed[1]), { tile }, 24, 21)[1]
+            check(label .. " 原版空機可搬動", moved.script == "MetalBandsaw" and printedMatching(LOG
+                .. "dropped 1 machine records left over from one move action=place sprite=" .. tile .. " entity=MetalBandsaw") == 1)
+        end
+    end
+
+    reset()
+    local p = newPlayer()
+    local mod = loadObject(put(newObject("machinery_metal_bandsaw_01_1", "MachineryMetalBandsaw"), 14, 11, 0))
+    assert(install(p, mod, "bandsawBlade", blade))
+    local moved = turn(p, mod, "machinery_metal_bandsaw_01_0")[1]
+    moved = placeAt(p, pickOne(p, moved), { "machinery_metal_bandsaw_01_2" }, 16, 11)[1]
+    check("5b. 自製帶鋸可帶件旋轉及搬動", removePart(p, moved, "bandsawBlade") and countType(p, blade) == 1
+        and printedMatching("left over") == 0)
+    local component = loadObject(put(newObject("industry_02_265", "MachineryMetalBandsaw"), 16, 12, 0))
+    assert(install(p, component, "lubricant", oil))
+    moved = placeAt(p, pickOne(p, component), { "industry_02_264" }, 16, 13)[1]
+    check("5b. 能移轉元件的帶鋸不擋", removePart(p, moved, "lubricant") and countType(p, oil) == 1)
+
+    local it = p.inv:AddItem("Moveables.test")
+    G.store.item[it.id] = { false, false, { parts = {} }, { parts = { a = {} }, drumUnits = 1 },
+        { propaneUnits = 3 }, { drumUnits = 0 }, { parts = { b = {} } }, { unrelated = "private" } }
+    placeAt(p, it, { GRINDER, "unknown_tile" }, 32, 32, 1, 0)
+    check("5c. 只分類未取用的紀錄；零件及正存量可重疊，不輸出私人內容", printed[#printed] == LOG
+        .. "dropped 7 machine records left over from one move action=place sprite=other entity=none"
+        .. " queued=8 used=1 remaining=7 empty=2 parts=2 stock=2 other=2")
+end
+
 local function suite()
     -- ===== 前提：上游與原版原樣 =====
     check("前提：isPlayerNear 仍不比樓層（上游修好時這段補丁要退場）",
@@ -676,6 +770,9 @@ local function suite()
         placeMoveableBody:find("gridItem = item;", 1, true) ~= nil
         and placeMoveableBody:find("_character:getInventory():Remove(item);", 1, true) ~= nil
         and floorBody:find('return item, "floor";', 1, true) ~= nil)
+    check("前提：原版單格旋轉先拿起再用同一個 self 放下",
+        at(rotateBody, "origProps:pickUpMoveable(_character, _square, true, true)") < at(rotateBody, "self:placeMoveable(_character, _square, _origSpriteName, true)")
+        and rotateBody:find("self:placeMoveable(_character, _square, _origSpriteName, true)", 1, true) ~= nil)
     check("前提：原版多格旋轉拿起不建物品、照新方向格序把暫時物品逐格放回",
         rotateBody:find("local items = origProps:pickUpMoveable(_character, _square, false, true);", 1, true) ~= nil
         and rotateBody:find("self:placeMoveableInternal(_character, gridMember.square, items[i], gridMember.sprite:getName())", 1, true) ~= nil)
@@ -784,6 +881,8 @@ local function suite()
     local first = removePart(p, moved)
     ok, err = removePart(p, moved)
     check("5. 零件只拆得出一份", first == true and ok == false and countType(p, WHEEL) == 1)
+
+    sawMoves()
 
     -- ===== 6. 沒紀錄的物品與物件：收養 =====
     reset()
@@ -1386,7 +1485,11 @@ if arg and arg[1] == "--mutants" then
         { "拿起不藏暫存", { "        scope = nil\n        local item = O.pickUpMoveableInternal", "        local item = O.pickUpMoveableInternal" } },
         { "多格拿起不預先記", { "                    pre[o] = { key = key, rec = resolve(o, machine, key, character, true) }\n", "" } },
         { "旋轉不收紀錄", { "                if s and s.collect then s.collect[#s.collect + 1] = rec end\n", "" } },
-        { "不包旋轉", { "        if not self.isMultiSprite then return O.rotateMoveable(self, ...) end", "        do return O.rotateMoveable(self, ...) end" } },
+        { "不包旋轉", { "        if not self.isMultiSprite then return run({ turn = self }, O.rotateMoveable, self, ...) end", "        do return O.rotateMoveable(self, ...) end" } },
+        { "帶鋸零件不保護", { "if needsRemoval(object, machine, rec) then", "if false then" } },
+        { "拒絕旋轉還放下", { "if turning and scope.blocked then return end", "" } },
+        { "診斷重算已取用的格", { "for i = head, #queue do", "for i = 1, #queue do" } },
+        { "存量零也算正", { "r.drumUnits > 0", "r.drumUnits >= 0" } },
         { "旋轉看暫時物品", { "        if item and not s.rotate then", "        if item then" } },
         { "單一物品只留一筆", { "store.item[found:getID()] = s.collect", "store.item[found:getID()] = { s.collect[1] }" } },
         { "單一物品不寫鏡像", { "                        write(found, r)\n", "" } },
@@ -1405,8 +1508,8 @@ if arg and arg[1] == "--mutants" then
         { "物品不讀 thumpable", { "            st = md.modData.movableData[KEY]\n", "" } },
         { "沒放成照用掉", { "            if obj then s.used[id] = from else s.queue, s.head = {}, 1 end\n", "            s.used[id] = from\n" } },
         { "沒放成不清 queue", { "            if obj then s.used[id] = from else s.queue, s.head = {}, 1 end\n", "            if obj then s.used[id] = from end\n" } },
-        { "丟錯前就算用掉", { "            if bundle then s.queue, s.head, s.adopt, from = bundle, 1, adopt, item end\n",
-            "            if bundle then s.queue, s.head, s.adopt, from = bundle, 1, adopt, item s.used[id] = item end\n" } },
+        { "丟錯前就算用掉", { "                s.queue, s.head, s.adopt, from = bundle, 1, adopt, item\n",
+            "                s.queue, s.head, s.adopt, from = bundle, 1, adopt, item\n                s.used[id] = item\n" } },
         { "放下不藏暫存", { "        local saved = scope\n        scope = nil\n", "        local saved = scope\n" } },
         { "不包做出來的機器", { "                if key then store.obj[key] = snapshot(o, machine) end\n                break", "                break" } },
         { "拿掉 pcall", { "local ok, a, b, c, d = pcall(O.execute, player, command, args)", "local ok, a, b, c, d = true, O.execute(player, command, args)" } },
