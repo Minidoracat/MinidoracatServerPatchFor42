@@ -957,6 +957,7 @@ end
 do
     local SRJ = MEDIA .. "/server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua"
     local NB = MEDIA .. "/server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
+    local JEEP = MEDIA .. "/server/Patches/tsarslib/MSP_JeepRoofLamps.lua"
     local function loadCompat(path, mods, client)
         local set = {}
         for _, id in ipairs(mods) do set[id] = true end
@@ -982,6 +983,8 @@ do
         { "SRJ 在 MP 客戶端", SRJ, { "SkillRecoveryJournal" }, true },
         { "Neat Building 缺席", NB, { "MinidoracatServerPatchFor42" }, false },
         { "Neat Building 在 MP 客戶端", NB, { "Neat_Building" }, true },
+        { "Jeep 缺席", JEEP, { "tsarslib" }, false },
+        { "tsarslib 缺席", JEEP, { "ATA_Jeep" }, false },
     }) do
         local out = loadCompat(case[2], case[3], case[4])
         check(#initModDataHandlers == 0 and #out == 0 and MSP_SrjLedgerJson == nil and MSP_NeatBuildingReplaceObject == nil,
@@ -1007,6 +1010,27 @@ do
         and type(result) == "table" and result.replaceObject == true and result.object == nbSquare.special[1],
         "OnInitGlobalModData 時換上包裝、印一行 installed、回傳格子上的新窗")
     NB_BuildRecipeCode, instanceof, MSP_NeatBuildingReplaceObject = nil, nil, nil
+
+    print("情境二十：Jeep 車頂燈只校正已有的目標光源")
+    local spawn
+    Events.OnSpawnVehicleEnd = { Add = function(fn) spawn = fn end }
+    function getScriptManager() return { getVehicle = function() return true end } end
+    local lines = loadCompat(JEEP, { "tsarslib", "ATA_Jeep" }, true)
+    local lamp = { distance = 0.1 }
+    function lamp:getLight() return self end
+    function lamp:createSpotLight(x, y, distance, intensity, dot, focusing)
+        assert(type(x) == "number" and type(y) == "number" and type(distance) == "number"
+            and type(intensity) == "number" and type(dot) == "number" and math.tointeger(focusing))
+        self.distance = distance
+    end
+    local car = { name = "Base.Other" }
+    function car:getScriptName() return self.name end
+    function car:getPartById(id) if id == "ATARoofLampRight" then return lamp end end
+    spawn(car)
+    check(lamp.distance == 0.1 and #lines == 0, "其他車同名燈不動")
+    car.name = "Base.ATAJeepArcher"
+    spawn(car)
+    check(lamp.distance > 1, "只有右燈也能照明")
 end
 
 print()
