@@ -1,5 +1,5 @@
 -- 離線測試：damnlib 裝甲同步指令驗證（MSP_DamnArmorCommandGuard）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   damnlib <不高於 42.22 的最大版本目錄>/media/lua/ 的 server/DAMN_Server.lua、server/Commands/DAMN_Armor.lua、DAMN_Data.lua，
+--   damnlib <不高於 42.23 的最大版本目錄>/media/lua/ 的 server/DAMN_Server.lua、server/Commands/DAMN_Armor.lua、DAMN_Data.lua，
 --   同一組案例跑上游原樣與加補丁兩次（差分）。
 -- 假引擎：OnClientCommand 由測試直接觸發（MP 伺服器 GameServer.java:2335）；車、零件、玩家、getVehicleById、getTimestampMs、
 -- instanceof、Vector2f 與 BaseVehicle.getClosestPointOnExtents（BaseVehicle.java:5005-5031，這裡用車身半寬 1 格的方框近似）換成假的。

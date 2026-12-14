@@ -1,5 +1,5 @@
 -- 離線測試：Alice's Weapon Sling 切換沒穿著的背帶外觀（MSP_AliceSlingToggle 客戶端＋MSP_AliceSlingToggleServer 伺服器）。
--- 載入「未修改的」上游（本機 Steam 訂閱副本）alicesWeaponSling <不高於 42.22 的最大版本目錄>/media/lua/client/AliceWeaponSling_TextureToggle.lua，
+-- 載入「未修改的」上游（本機 Steam 訂閱副本）alicesWeaponSling <不高於 42.23 的最大版本目錄>/media/lua/client/AliceWeaponSling_TextureToggle.lua，
 -- 用上游自己的選單與換物品流程算出 16 種來源型別的目標型別，和伺服器補丁的 target 逐一比對（差分）。
 -- 假引擎：右鍵選單（ISContextMenu addOption／getOptionFromName 的欄位，client/ISUI/ISContextMenu.lua:851-895；點選照 :66-70，
 -- notAvailable 不能點、onSelect 收 target、param1…）、背包與袋子（AddItem 遇到相同 ID 回傳既有的，ItemContainer.java:515-524；

@@ -7,8 +7,8 @@
 -- 假伺服器照引擎：用客戶端動作表上與 new 參數同名的欄位重建動作（NetTimedAction.java:36-52、:142-171），只跑 complete，
 -- 丟錯＝拒絕（:132-139）。AddItem 用名稱找物品 script、沒有模組時找 Base（ScriptManager.java:1418-1440），找不到回 nil；
 -- Remove 只收 InventoryItem（別的型別 Kahlua 找不到對應的 Java 方法而丟錯），並先從手上拿掉（ItemContainer.java:2084-2087）。
--- 前提：正式服（scripts/ki5trim/prodmods.txt，不含本 MOD）在 42.22 會執行的 Lua 裡，程式碼提到 TCISConvertAppliance 的只有
--- 上面的動作與選單，沒有檔案提到 TsarTransportAppliance、TsarActionRules（補丁用自帶的表）。
+-- 前提：正式服（scripts/ki5trim/prodmods.txt，不含本 MOD）在遊戲載入的版本會執行的 Lua 裡，程式碼提到 TCISConvertAppliance 的只有
+-- 上面的動作與選單；提到 TsarTransportAppliance、TsarActionRules 的只有 tsarslib 自己（沒有別的 MOD 改共用表）。
 -- log 換掉 C1 控制字元與 U+2028、U+2029 只在 Kahlua（字串以 Java 字元為單位）生效，這裡的標準 Lua 驗不到，由實機 E2E 驗。
 --   lua scripts/test_tsar_convert_appliance_guard.lua             行為與邊界
 --   lua scripts/test_tsar_convert_appliance_guard.lua --mutants   另對補丁植入錯誤，確認測試抓得到
@@ -366,14 +366,14 @@ local function premise()
         if f.id ~= "MinidoracatServerPatchFor42" then
             local code = U.luaCode(U.readFile(f.path))
             if code:find("TCISConvertAppliance", 1, true) then hits[#hits + 1] = f.id .. " " .. rel .. " " .. f.path end
-            if code:find("TsarTransportAppliance", 1, true) or code:find("TsarActionRules", 1, true) then shared[#shared + 1] = f.id .. " " .. rel end
+            if f.id ~= "tsarslib" and (code:find("TsarTransportAppliance", 1, true) or code:find("TsarActionRules", 1, true)) then shared[#shared + 1] = f.id .. " " .. rel end
         end
     end
     table.sort(hits)
-    check("正式服 42.22 提到 TCISConvertAppliance 的 Lua 只有 tsarslib 的動作與選單（" .. #hits .. " 個）", #hits == 2
+    check("正式服 " .. VER .. " 提到 TCISConvertAppliance 的 Lua 只有 tsarslib 的動作與選單（" .. #hits .. " 個）", #hits == 2
         and hits[1] == "tsarslib client/commontemplates/moveables/tcinvcontextmovable.lua " .. upstream(VER, MENU_REL)
         and hits[2] == "tsarslib shared/timedactions/tcisconvertappliance.lua " .. upstream(VER, ACTION_REL))
-    check("正式服 42.22 沒有 TsarTransportAppliance、TsarActionRules（補丁用自帶的表）", #shared == 0)
+    check("正式服 " .. VER .. " 只有 tsarslib 自己提到 TsarTransportAppliance、TsarActionRules" .. (#shared > 0 and "：" .. table.concat(shared, "、") or ""), #shared == 0)
 
     reset({ order = false })
     MENU_TABLE = menuTable()
@@ -455,9 +455,10 @@ local function suite()
         local fridge = place("main", moveable("appliances_refrigeration_01_0"))
         local action = serverParse(forge(players[0], fridge, "ATA2.TransportFridge"))
         move(fridge)
-        local before = snapshot()
+        local before, n = snapshot(), MSP_TsarConvertApplianceGuard.rejected.alice or 0
         local ok, err = serverComplete(action)
-        return not ok and not err and snapshot() == before
+        -- 42.23 上游自己也查還在不在原容器，要補丁自己擋下（記次數）才算
+        return not ok and not err and snapshot() == before and MSP_TsarConvertApplianceGuard.rejected.alice == n + 1
     end
     check("排入後物品移到書包：拒絕、不動物品", queued(function(it) players[0].inv:Remove(it) place("bag", it) end))
     check("排入後物品欄清空（物品還記著原容器）：拒絕、不動物品", queued(function() players[0].inv.items = {} end))

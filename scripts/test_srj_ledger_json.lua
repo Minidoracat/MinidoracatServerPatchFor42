@@ -1,5 +1,5 @@
 -- 離線測試：Skill Recovery Journal 帳本 JSON 包裝（MSP_SrjLedgerJson）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   Skill Recovery Journal <不高於 42.22 的最大版本目錄>/media/lua/shared/Skill Recovery Journal ModData.lua
+--   Skill Recovery Journal <不高於 42.23 的最大版本目錄>/media/lua/shared/Skill Recovery Journal ModData.lua
 -- 必須在遊戲的 Kahlua 跑：Kahlua 字串是 UTF-16 code unit（string.char 可大於 255），gsub 回呼規則也和標準 Lua 不同
 -- （StringLib.java:1429-1452、:1579-1587，42.22.2）；標準 Lua 下上游本來就正確，驗不到修補。
 -- 用標準 Lua 執行時，本檔自己呼叫 scripts/KahluaRun.java（需要 PATH 上的 JDK；遊戲附的 JRE 沒有編譯器）。

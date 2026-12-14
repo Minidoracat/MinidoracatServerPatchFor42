@@ -19,7 +19,6 @@ description=[/list]
 description=
 description=[h2]📋 MOD 資訊[/h2]
 description=[list]
-description=[*] [b]支援版本:[/b] Build 42.20.4+
 description=[*] [b]適用範圍:[/b] 僅限本服
 description=[*] [b]Workshop ID:[/b] 3794834559
 description=[*] [b]Mod ID:[/b] MinidoracatServerPatchFor42

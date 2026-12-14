@@ -43,7 +43,7 @@ SOURCES = [os.environ.get("PZ_WORKSHOP_DIR", ""), "D:/SteamLibrary/steamapps/wor
            "C:/Program Files (x86)/Steam/steamapps/workshop/content/108600"]
 GAMES = [os.environ.get("PZ_GAME_DIR", ""), "D:/SteamLibrary/steamapps/common/ProjectZomboid",
          "C:/Program Files (x86)/Steam/steamapps/common/ProjectZomboid"]
-PZ_VERSION = (42, 22)  # 載入「≤ 此版本的最高版本目錄＋common」；遊戲改版時一起改
+PZ_VERSION = (42, 23)  # 載入「≤ 此版本的最高版本目錄＋common」；遊戲改版時一起改
 
 # FileTask_LoadMesh.loadFBX 的步驟（42.21.0 FileTask_LoadMesh.java:81-90）＋可選的額外步驟
 PROBE_JAVA = r'''

@@ -410,6 +410,8 @@ local function boot(o)
         ["PSR/Utilities"] = function()
             local u = permissive()
             rawset(u, "PERSISTENT_OFF", { fridge = true })   -- restoreColdDevices 只重開這幾類
+            -- 6.11.1 起 updateNetwork 每網加總 PSR.Producers.outputAt（Utilities.lua:96）：載真檔，沒外掛註冊時回 0
+            rawset(u, "Producers", assert(load(readFile(ROOT .. "shared/PSR/Producers.lua"), "@" .. ROOT .. "shared/PSR/Producers.lua"))())
             return u
         end,
         ["PSR/PowerBank/PowerBankObject_Server"] = function()

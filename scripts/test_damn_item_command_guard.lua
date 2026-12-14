@@ -1,5 +1,5 @@
 -- 離線測試：damnlib 給物品指令來源檢查（MSP_DamnItemCommandGuard）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   damnlib <不高於 42.22 的最大版本目錄>/media/lua/ 的 shared/DAMN_Shared.lua、server/DAMN_Server.lua、
+--   damnlib <不高於 42.23 的最大版本目錄>/media/lua/ 的 shared/DAMN_Shared.lua、server/DAMN_Server.lua、
 --   server/Commands/DAMN_Items.lua、server/Crafting/DAMN_damnCraft.lua。
 -- 假引擎：OnClientCommand 由測試直接觸發（MP 伺服器 GameServer.java:2335）；單機的 sendLibCommand 照 sendClientCommand →
 -- SinglePlayerServer 在本機觸發 OnClientCommand（LuaManager.java:8872-8885、SinglePlayerServer.java:197）；

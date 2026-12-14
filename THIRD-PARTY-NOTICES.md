@@ -37,14 +37,6 @@ repo 不存放它的任何檔案內容。
 
 收錄的路徑（相對於 `MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/`）：`scripts/clothing/BUP_*.txt`、`scripts/items/BUP_*.txt`、`scripts/recipes/BUP_Recipes.txt`、`clothing/clothingItems/Bag_*Plus.xml`、`fileGuidTable.xml`、`lua/client/BagUpgradePlus_RarityOverrides.lua`、`lua/shared/HiddenCarryEquip.lua`、`lua/shared/Translate/EN/{ItemName,Recipes}.json`，以及 `sandbox-options.txt` 的 `BagUpgradePlus.UpgradedBagSpawnChance` 與 `Translate/EN/Sandbox.json` 的 `Sandbox_BagUpgradePlus*` 鍵。改動只有換行改成 LF、刪掉其他語言的翻譯、拿掉殭屍換背包的 `lua/server/BUP_ZombieOutfits.lua`（2026-10-25）；CH/CN 的物品、配方與沙盒譯文改用 [B42]繁體簡體模組翻譯（本服自有）的譯文。`registries.lua` 是本專案自有實作（受 MIT），只是用相同 ID 註冊上游的兩個登錄項。
 
-## 與上游互通所需的相容性實作（**在** MIT 範圍內）
-
-`MOD/.../42/media/lua/server/Patches/tsarslib/MSP_TuningConsumeGuard.lua` 是本專案自有實作，
-受 MIT 涵蓋。其中物品名稱正規化必須與上游 `ATAActionsTools.lua` 的 `ATA.consumeItems`
-查法逐位元一致（否則預檢會與消耗端判斷不同而失去意義），因此存在 3 行等價的
-慣用寫法（`gsub("__", ".")` 與 `Base.` 前綴補值），檔內註解已標明來源行號。
-此重疊屬互通目的的必要寫法，非實質程式碼複製。
-
 ## Project Zomboid 引擎與反編譯參照
 
 程式註解、commit message 與 `AGENTS.md` 引用 Project Zomboid 反編譯後的 Java

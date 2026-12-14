@@ -16,7 +16,6 @@
 
 [h2]📋 MOD 資訊[/h2]
 [list]
-[*] [b]支援版本:[/b] Build 42.20.4+
 [*] [b]適用範圍:[/b] 僅限本服
 [*] [b]Workshop ID:[/b] 3794834559
 [*] [b]Mod ID:[/b] MinidoracatServerPatchFor42

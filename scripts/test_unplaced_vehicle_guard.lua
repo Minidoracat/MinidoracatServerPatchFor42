@@ -1,7 +1,7 @@
 -- 離線測試：拖車卸車引擎拒絕放置的防護（MSP_UnplacedVehicleGuard）。載入「未修改的」上游（本機 Steam 訂閱副本）：
 --   rSemiTruck  common/media/lua/server/MSW_Common_Commands.lua（MSW 多槽拖車卸車，msw launchVehicle 指令）
---   tsarslib    common/media/lua/server/CommonTemplates/CommonCommands.lua（commonlib launchVehicle 指令）
---               42.17/media/lua/shared/TimedActions/ATAISLaunchVehicle.lua（拖吊車卸車動作的 complete）
+--   tsarslib    42.23/media/lua/server/CommonTemplates/CommonCommands.lua（蓋過 common/ 同名檔）（commonlib launchVehicle 指令）
+--               42.23/media/lua/shared/TimedActions/ATAISLaunchVehicle.lua（拖吊車卸車動作的 complete）
 -- 假引擎的 addVehicleDebug 照 LuaManager.java:10791-10828：室內格（不在停車區）照樣回傳車，但沒進世界、sqlId 停在 -1；
 -- 戶外格放進世界並配 sqlId（VehiclesDB2.java:317-320）。同一個情境各跑「上游原樣」與「補丁」比對倉儲與世界。
 --   lua scripts/test_unplaced_vehicle_guard.lua             行為與邊界
@@ -10,8 +10,8 @@
 
 local WS = "D:/SteamLibrary/steamapps/workshop/content/108600/"
 local MSW = WS .. "3409472393/mods/rSemiTruck/common/media/lua/server/MSW_Common_Commands.lua"
-local TSAR_CMD = WS .. "3402491515/mods/tsarslib/common/media/lua/server/CommonTemplates/CommonCommands.lua"
-local TSAR_ACT = WS .. "3402491515/mods/tsarslib/42.17/media/lua/shared/TimedActions/ATAISLaunchVehicle.lua"
+local TSAR_CMD = WS .. "3402491515/mods/tsarslib/42.23/media/lua/server/CommonTemplates/CommonCommands.lua"
+local TSAR_ACT = WS .. "3402491515/mods/tsarslib/42.23/media/lua/shared/TimedActions/ATAISLaunchVehicle.lua"
 local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/MSP_UnplacedVehicleGuard.lua"
 
 local function readFile(path)
@@ -44,7 +44,7 @@ end
 local function loadUpstream(path) assert(load(SOURCES[path], "@" .. path))() end
 
 -- ===== 假引擎 =====
-local printed, effects, activeMods, modDataStore, world, client
+local printed, effects, activeMods, modDataStore, world, client, sp
 function print(...)
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
@@ -198,10 +198,14 @@ local function resetEnv(modList)
     MSP_UnplacedVehicleGuard = nil
     ATAISLaunchVehicle = nil
     addVehicleDebug = engineAddVehicleDebug
+    sp = false
+    -- 42.23 complete 先問 TsarActionRules.canLaunchVehicle（42.23/…/shared/CommonTemplates/TsarActionRules.lua:141-153）：
+    -- 只看拖車有載車、玩家在拖車旁、落點在車尾，不看室內或放置結果，這裡一律放行
+    TsarActionRules = { isCheating = function() return false end, canLaunchVehicle = function() return true end }
 end
 
 function isClient() return client end
-function isServer() return not client end
+function isServer() return not client and not sp end
 function getActivatedMods() return { contains = function(_, id) return activeMods[id] == true end } end
 function getVehicleById(id) return world.byId[id] end
 function getSquare(x, y, z) return squareAt(x, y, z) end
@@ -252,8 +256,9 @@ local function mswRun(patch, target)
     }
 end
 
-local function tsarRun(patch, target, path)
+local function tsarRun(patch, target, path, singlePlayer)
     boot(patch, path)
+    sp = singlePlayer == true
     local trailer = tsarTrailer()
     local ret
     if path == TSAR_CMD then
@@ -270,6 +275,7 @@ local function tsarRun(patch, target, path)
         ret = ret,
         effects = table.concat(effects, "\n"),
         spawnError = printedMatching("ERROR: Failed to spawn vehicle! launchVehicle"),
+        refused = printedMatching("tsarslib: client command commonlib.launchVehicle refused"),
     }
 end
 local function refusedLines() return printedMatching("engine did not place Base.CarNormal at 100,100,0") end
@@ -298,13 +304,18 @@ local function suite()
     check("MSW 戶外：上游原樣正常卸下（槽位清空、一台車進世界）", not raw.slot and not raw.snapshot and raw.placed == 1)
     check("MSW 戶外：補丁與上游原樣的結果與副作用完全相同、補丁不印拒絕", same(raw, patched) and printedMatching("engine did not place") == 0)
 
-    -- 3. tsarslib 兩條卸車路徑
+    -- 3. tsarslib 兩條卸車路徑。42.23 的 commonlib 指令在 MP 伺服器直接拒收（CommonCommands.lua:1103-1112），
+    --    只剩單機會走到；動作的 complete 在兩邊都走到
+    raw = tsarRun(nil, INDOOR, TSAR_CMD)
+    check("tsarslib 指令 MP 伺服器：上游 42.23 拒收、什麼都不動", raw.refused == 1 and raw.modData and raw.item
+        and raw.battery and raw.placed == 0 and raw.spawnError == 0)
     for _, path in ipairs({ TSAR_CMD, TSAR_ACT }) do
-        local label = path == TSAR_CMD and "tsarslib 指令" or "tsarslib 動作"
-        raw = tsarRun(nil, INDOOR, path)
+        local label = path == TSAR_CMD and "tsarslib 指令（單機）" or "tsarslib 動作"
+        local single = path == TSAR_CMD
+        raw = tsarRun(nil, INDOOR, path, single)
         check(label .. " 上游原樣（室內）：拖吊零件 modData 與零件被清掉、世界上沒有車",
             not raw.modData and not raw.item and raw.placed == 0)
-        patched = tsarRun("after", INDOOR, path)
+        patched = tsarRun("after", INDOOR, path, single)
         check(label .. " 補丁（室內）：modData、拖吊零件、wrecker_Battery 都在，沒有生車",
             patched.modData and patched.item and patched.battery and patched.placed == 0)
         check(label .. " 補丁（室內）：上游印 Failed to spawn、補丁印一行座標",
@@ -312,8 +323,8 @@ local function suite()
         if path == TSAR_ACT then
             check(label .. " complete：上游原樣回 true、補丁回 nil（動作被拒）", raw.ret == true and patched.ret == nil)
         end
-        raw = tsarRun(nil, OUTDOOR, path)
-        patched = tsarRun("after", OUTDOOR, path)
+        raw = tsarRun(nil, OUTDOOR, path, single)
+        patched = tsarRun("after", OUTDOOR, path, single)
         check(label .. " 戶外：上游原樣正常卸下（modData 清空、一台車進世界）", not raw.modData and raw.placed == 1)
         check(label .. " 戶外：補丁與上游原樣完全相同", same(raw, patched) and printedMatching("engine did not place") == 0)
     end

@@ -1,5 +1,5 @@
 -- 離線測試：damnlib 焊槍電量不足補丁（MSP_DamnWeldingGunCharge）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   damnlib <不高於 42.22 的最大版本目錄>/media/lua/server/Crafting/DAMN_damnCraft.lua，並讀上游配方、物品腳本當前提。
+--   damnlib <不高於 42.23 的最大版本目錄>/media/lua/server/Crafting/DAMN_damnCraft.lua，並讀上游配方、物品腳本當前提。
 -- 假引擎：drainable 照 Java 實作，用 float 算——getMaxUses＝floor(1/useDelta)、setCurrentUsesFloat 先夾在 0～1 再
 -- Math.round（DrainableComboItem.java:66-69、83-87）；非 drainable 的 InventoryItem uses 預設 1（InventoryItem.java:165）。
 -- 上游原樣 vs 補丁逐次數（0～滿電）差分，不抄上游消耗量。

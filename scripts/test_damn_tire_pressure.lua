@@ -13,7 +13,7 @@ local U = dofile("scripts/lib_upstream_version.lua")
 local WS = "D:/SteamLibrary/steamapps/workshop/content/108600/"
 local VANILLA = "D:/SteamLibrary/steamapps/common/ProjectZomboid/media/lua/server/Vehicles/VehicleCommands.lua"
 local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/damnlib/MSP_DamnTirePressure.lua"
-local GAME_VERSION = 42 * 1000 + 22 -- 42.22.2：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
+local GAME_VERSION = 42 * 1000 + 23 -- 42.23.0：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
 
 -- 各上游的根目錄與預期載入的版本目錄
 local DAMNLIB = { root = WS .. "3171167894/mods/damnlib/", version = "42.20" }
@@ -285,7 +285,7 @@ end
 local function suite()
     -- 1. 前提：上游與原版的形狀
     for _, mod in ipairs({ DAMNLIB, table.unpack(CARS) }) do
-        check("前提：42.22 載入 " .. (mod.mod or "damnlib") .. " 的 " .. mod.version .. "/", versionDir(mod.root) == mod.version)
+        check("前提：42.23 載入 " .. (mod.mod or "damnlib") .. " 的 " .. mod.version .. "/", versionDir(mod.root) == mod.version)
     end
     reset({ patch = false })
     check("前提：上游補胎的目標胎壓（tireCTISPressure）等於補丁的 PRESSURE", DAMN.Armor.tireCTISPressure == 35)

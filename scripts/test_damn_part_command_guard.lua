@@ -1,5 +1,5 @@
 -- 離線測試：damnlib 零件指令驗證（MSP_DamnPartCommandGuard）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   damnlib <不高於 42.22 的最大版本目錄>/media/lua/ 的 shared/DAMN_Shared、DAMN_Helpers、DAMN_BackCompat、DAMN_Parts、
+--   damnlib <不高於 42.23 的最大版本目錄>/media/lua/ 的 shared/DAMN_Shared、DAMN_Helpers、DAMN_BackCompat、DAMN_Parts、
 --   client/DAMN_Client（客戶端送指令）、server/DAMN_Server（分派）、server/Commands/DAMN_Parts、DAMN_Data（處理器）、
 --   shared/Kludges/VanillaDoorAnimationSync（開關門送動畫），同一組案例跑上游原樣與加補丁兩次（差分）。
 -- 合法請求由上游客戶端程式自己產生：客戶端那側直接跑上游的 initPartFn（processDefaults、replaceLegacyItems）與開關門的 start／stop，

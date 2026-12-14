@@ -1,5 +1,5 @@
 -- 離線測試：Alice's Weapon Sling 在多人模式清舊版零件（MSP_AliceLegacyCleanup 客戶端＋MSP_AliceLegacyCleanupServer 伺服器）。
--- 載入「未修改的」上游（本機 Steam 訂閱副本）alicesWeaponSling <不高於 42.22 的最大版本目錄>/media/lua/shared/AliceWeaponSling_Cleanup.lua，
+-- 載入「未修改的」上游（本機 Steam 訂閱副本）alicesWeaponSling <不高於 42.23 的最大版本目錄>/media/lua/shared/AliceWeaponSling_Cleanup.lua，
 -- 差分：同一份背包（主背包、袋子、袋中袋的散件，主背包、袋子、手上裝著舊零件的武器，對照用的別的零件與 modData 舊鍵），
 -- 「上游原樣在單機」的結果＝「MP 客戶端送指令、伺服器處理後」的結果；MP 客戶端不動零件，只送指令。
 -- 伺服器卸零件後 modData 空了的武器：上游原樣的同步封包不帶 modData、客戶端沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、222-229，

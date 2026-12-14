@@ -1,5 +1,5 @@
 -- 離線測試：damnlib 修補防水布補丁（MSP_DamnRepairTarp）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   damnlib <不高於 42.22 的最大版本目錄>/media/lua/server/Crafting/DAMN_damnCraft.lua（DAMN.OnCreate.RepairTarp）
+--   damnlib <不高於 42.23 的最大版本目錄>/media/lua/server/Crafting/DAMN_damnCraft.lua（DAMN.OnCreate.RepairTarp）
 -- 假引擎：Perks 只有 Mechanics（PerkFactory.java:355）、getPerkLevel 對不存在的技能回 0（IsoGameCharacter.java:4793-4796）、
 -- ZombRand 記下參數並回下限；craftRecipeData 沒有 getPlayer（CraftRecipeData.java 沒有這個方法），引擎一定傳 character
 -- （ISHandcraftAction.lua:237）。每次修補都從 DAMN.OnCreate.RepairTarp 的現值呼叫，同引擎用名字找函式。
@@ -8,7 +8,7 @@
 
 local ROOT = "D:/SteamLibrary/steamapps/workshop/content/108600/3171167894/mods/damnlib/"
 local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/damnlib/MSP_DamnRepairTarp.lua"
-local GAME_VERSION = 42 * 1000 + 22 -- 42.22.2：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
+local GAME_VERSION = 42 * 1000 + 23 -- 42.23.0：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
 
 local function readFile(path)
     local fh = assert(io.open(path, "rb"))
@@ -240,8 +240,8 @@ local function suite()
 end
 
 rawPrint("== damnlib 修補防水布補丁（上游 " .. VERSION .. "）")
-check("版本目錄照遊戲選：42.20 與 42.22.2 並存選 42.22.2，高於 42.22 的不選",
-    pickVersion({ "42.20", "42.22.2", "42.23", "common", "mod.info" }) == "42.22.2"
+check("版本目錄照遊戲選：42.20 與 42.23 並存選 42.23，高於 42.23 的不選",
+    pickVersion({ "42.20", "42.23", "42.24", "common", "mod.info" }) == "42.23"
     and versionKey("42.1000") == 42999 and versionKey("common") == 0)
 suite()
 

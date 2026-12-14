@@ -1,7 +1,7 @@
 -- 離線測試：Neat Building 玻璃牆／大門送新物件（MSP_NeatBuildingReplaceObject）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   Neat_Building <不高於 42.22 的最大版本目錄>/media/lua/server/buildrecipecode/nb_buildrecipecode.lua
+--   Neat_Building <不高於 42.23 的最大版本目錄>/media/lua/server/buildrecipecode/nb_buildrecipecode.lua
 -- 假引擎：格子有 special objects（AddSpecialObject 加入、transmitRemoveItemFromSquare 移除），instanceof 看類別名；
--- 建造結尾照抄原版 ISBuildIsoEntity:create 收到 OnCreate 回傳值之後的判斷（server/BuildingObjects/ISBuildIsoEntity.lua:748-771，42.22.2），
+-- 建造結尾照抄原版 ISBuildIsoEntity:create 收到 OnCreate 回傳值之後的判斷（server/BuildingObjects/ISBuildIsoEntity.lua:755-779，42.23.0），
 -- 每次都用名字從全域找 OnCreate，同引擎（BaseCraftingLogic.callLuaObject）。
 --   lua scripts/test_neat_building_replace.lua             行為與邊界
 --   lua scripts/test_neat_building_replace.lua --mutants   另對補丁植入錯誤，確認測試抓得到
@@ -116,7 +116,7 @@ end
 IsoWindow = { new = function(_, _, sprite) return newObject("IsoWindow", sprite) end }
 IsoDoor = { new = function(_, _, sprite) return newObject("IsoDoor", sprite) end }
 
--- 原版 ISBuildIsoEntity:create 的結尾：thumpable 已經加到格子上（ISBuildIsoEntity.lua:742，可帶 replacedObjectIndex），
+-- 原版 ISBuildIsoEntity:create 的結尾：thumpable 已經加到格子上（ISBuildIsoEntity.lua:749，42.23.0，可帶 replacedObjectIndex），
 -- 呼叫 OnCreate，依回傳值決定送出哪個物件，送出的物件客戶端照 index 插入。
 -- existing：格子上原有、客戶端也有的物件名稱；at：牆框插入的 index（nil＝最後）
 local function build(onCreate, sprite, existing, at)

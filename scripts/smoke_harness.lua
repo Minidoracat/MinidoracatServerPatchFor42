@@ -962,7 +962,9 @@ do
         local set = {}
         for _, id in ipairs(mods) do set[id] = true end
         function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        local realIsServer = isServer
         function isClient() return client == true end
+        function isServer() return client ~= true end
         MSP_SrjLedgerJson, MSP_NeatBuildingReplaceObject = nil, nil
         for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
         local out, realPrint = {}, print
@@ -971,7 +973,7 @@ do
             dofile(path)
             for _, fn in ipairs(initModDataHandlers) do fn(true) end
         end)
-        print = realPrint
+        print, isServer = realPrint, realIsServer
         function isClient() return false end
         if not ok then error(err) end
         return out

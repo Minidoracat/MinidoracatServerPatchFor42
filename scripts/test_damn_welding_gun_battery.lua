@@ -1,5 +1,5 @@
 -- 離線測試：damnlib 焊槍拆電池補丁（MSP_DamnWeldingGunBattery）。載入「未修改的」上游（本機 Steam 訂閱副本）
---   damnlib <不高於 42.22 的最大版本目錄>/media/lua/server/Crafting/DAMN_damnCraft.lua，並讀上游與原版的配方、物品腳本當前提。
+--   damnlib <不高於 42.23 的最大版本目錄>/media/lua/server/Crafting/DAMN_damnCraft.lua，並讀上游與原版的配方、物品腳本當前提。
 -- 假引擎：drainable 照 Java 實作——getMaxUses＝floor(1/useDelta)（DrainableComboItem.java:66-69）、setCurrentUsesFloat 先夾在 0～1
 -- 再四捨五入（:83-88）、setCurrentUsesFrom 截斷（InventoryItem.java:2603-2606）；製作時照引擎用名字找 OnCreate，
 -- 找不到就不呼叫（CraftRecipeData.java:414-431、459-465）。
@@ -11,7 +11,7 @@ local VANILLA = "D:/SteamLibrary/steamapps/common/ProjectZomboid/media/scripts/g
 local MEDIA = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/damnlib/"
 local PATCH = MEDIA .. "MSP_DamnWeldingGunBattery.lua"
 local TARP_PATCH = MEDIA .. "MSP_DamnRepairTarp.lua"
-local GAME_VERSION = 42 * 1000 + 22 -- 42.22.2：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
+local GAME_VERSION = 42 * 1000 + 23 -- 42.23.0：載入不高於它的最大版本目錄（ZomboidFileSystem.java:463-479）
 local REMOVE = "DAMN.OnCreate.PlasticWeldingGunBatteryRemoval"
 
 local function readFile(path)

@@ -10,7 +10,7 @@
 -- scripts/check_optimize_graph.py 與 scripts/ki5trim/pzscripts.py 的 PZ_VERSION。
 
 local U = {}
-U.GAME_VERSION = 42 * 1000 + 22 -- 42.22.2
+U.GAME_VERSION = 42 * 1000 + 23 -- 42.23.0
 
 function U.readFile(path)
     local fh = assert(io.open(path, "rb"))
@@ -219,6 +219,6 @@ function U.prodLuaFiles(prodmods, ws)
 end
 
 assert(U.versionKey("42.13") == 42013 and U.versionKey("42") == 42000 and U.versionKey("x.y") == 0)
-assert(U.pickVersion({ "42.0", "42.13", "42.20", "42.23", "common", "media" }) == "42.20")
+assert(U.pickVersion({ "42.0", "42.13", "42.20", "42.23", "42.24", "common", "media" }) == "42.23")
 
 return U
