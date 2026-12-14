@@ -139,6 +139,7 @@ end
 -- 送耐久的其他寫法：每個檔「含 setPartCondition 但不是上面掃的呼叫」的行數，含 buffer、指令名的檔與行數（現況；變了就重核）
 local OTHER_WAYS = {
     setPartCondition = { ["67gt500 client/67gt500_armor.lua"] = 2, ["82porsche911 client/82porsche911_armor.lua"] = 2,
+        ["69fordMustang client/69fordmustang_armor.lua"] = 2,
         ["damnlib client/damn_armor_client.lua"] = 2, ["MinidoracatTeslaFor42 server/minidoracattesla/armor.lua"] = 2,
         ["MinidoracatTeslaFor42 server/minidoracattesla/commands.lua"] = 1 },
     partUpdateBuffer = { ["damnlib client/damn_armor_client.lua"] = 6 },
@@ -809,6 +810,20 @@ local function suite()
     table.sort(prodList)
     check("ARMOR 表剛好是正式服 MOD 登記的車種（" .. #prodList .. " 種）", table.concat(armorList, ",") == table.concat(prodList, ","))
     check("RFS_COND 等於上游 tireRFSCondition（" .. tostring(PREMISE.rfs) .. "）", g6.RFS_COND == PREMISE.rfs)
+
+    for _, suffix in ipairs({ "Boss302", "Boss429", "Mach1", "EV6", "TBC", "UBC" }) do
+        reset({ patch = true })
+        local script = "Base.69fordMustang" .. suffix
+        local car = newVehicle(1, script, { EngineDoor = 83 }, 100, 100)
+        local driver = newPlayer("driver", 100, 100)
+        driver.vehicle = car
+        save(driver, car)
+        car.parts.EngineDoor:setCondition(36)
+        update(driver, car, { EngineDoor = 84 })
+        check(script .. "：上車存 83，拒絕超額補到 84", saved(car, "EngineDoor") == 83 and cond(car, "EngineDoor") == 36)
+        update(driver, car, { EngineDoor = 83 })
+        check(script .. "：允許補回上車值", cond(car, "EngineDoor") == 83)
+    end
 
     r = both(function()
         local car = newVehicle(1, "Base.CarNormal", { GasTank = 30 }, 100, 100)

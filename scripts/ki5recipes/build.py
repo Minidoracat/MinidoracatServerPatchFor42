@@ -5,7 +5,7 @@
     python scripts/ki5recipes/build.py --check    # 不寫檔：跑資料守門 [a][c][d][e][f] 並逐位元比對 5 個目標檔
 
 自足腳本（不依賴 temp/）：依 42.22 載入規則從本機遊戲與 Steam Workshop 讀取現役腳本，
-篩選正式服依賴 damnlib 的車輛 MOD 中沒有任何 craftRecipe 產出且可拆裝的非原版零件（147 件），
+篩選正式服依賴 damnlib 的車輛 MOD（pzscripts.KI5_UNCOVERED 除外）中沒有任何 craftRecipe 產出且可拆裝的非原版零件（147 件），
 套用 90 plastic + 42 明確範本（排除 15 件），產出 132 件空殼配方、Lua 資料表與三語 Recipes.json。
 零件譯名讀 MinidoracatModLangFor42 的 CH／CN ItemName.json（路徑見 DEFAULT_MODLANG，可用 MODLANG_TRANSLATE_DIR 覆寫）；
 ModLang 改了零件譯名，--check 會報 [bytes]，重產即可。
@@ -783,10 +783,10 @@ def compute_all(game: Path, workshop: Path, prodmods_path: Path, modlang_dir: Pa
     for mid in prod_mods:
         if mid not in idx:
             continue
-        _, mdir = idx[mid]
+        wid, mdir = idx[mid]
         info = effective_mod_info(mdir)
         reqs = [r.lower() for r in parse_requires(info.get("require", ""))]
-        if "damnlib" in reqs:
+        if "damnlib" in reqs and wid not in pzs.KI5_UNCOVERED:
             damnlib_mod_ids.add(mid)
 
     fm, _, missing_mods = pzs.build_filemap(game, workshop, prod_mods, prod_wids)

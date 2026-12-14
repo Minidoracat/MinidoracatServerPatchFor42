@@ -598,8 +598,8 @@ for _, case in ipairs({ { "單機", false, { "damnlib", "MinidoracatServerPatchF
 end
 isServer = realIsServer
 
--- '67 GT500／'82 911 的 KI5:sendVehicleCommandWrapper（client/Patches/MSP_KI5ArmorCommandWrapper.lua）：上游真檔差分與突變在
--- scripts/test_ki5_armor_command_wrapper.lua；這裡守住安裝條件：不是伺服器、damnlib 與兩車之一在場，OnGameBoot 時才補。
+-- KI5:sendVehicleCommandWrapper（client/Patches/MSP_KI5ArmorCommandWrapper.lua）：上游真檔差分與突變在
+-- scripts/test_ki5_armor_command_wrapper.lua；這裡守住安裝條件：不是伺服器、damnlib 與適用車包在場，OnGameBoot 時才補。
 local KI5_WRAP = MEDIA .. "/client/Patches/MSP_KI5ArmorCommandWrapper.lua"
 local function loadKI5Wrap(mods, server, defined)
     local set, applied, out = {}, {}, {}
@@ -627,11 +627,15 @@ KI5:sendVehicleCommandWrapper(nil, engine, "setPartCondition", { condition = 80 
 check(#lines == 0 and #gameBootHandlers == 1 and #applied == 1 and applied[1].part == engine and applied[1].c == 80,
     "定義函式、轉給 DAMN.Armor:setPartCondition、不印 log")
 
-print("情境四之二十三：伺服器、兩車都缺席、已有定義＝KI5 補丁零行為")
+lines, applied = loadKI5Wrap({ "damnlib", "69fordMustang", "MinidoracatServerPatchFor42" }, false)
+KI5:sendVehicleCommandWrapper(nil, engine, "setPartCondition", { condition = 45 })
+check(#lines == 0 and #applied == 1 and applied[1].part == engine and applied[1].c == 45, "只有野馬車包也能轉送引擎耐久")
+
+print("情境四之二十三：伺服器、車包都缺席、已有定義＝KI5 補丁零行為")
 lines = loadKI5Wrap({ "damnlib", "67gt500", "MinidoracatServerPatchFor42" }, true)
 check(#gameBootHandlers == 0 and KI5.sendVehicleCommandWrapper == nil and #lines == 0, "伺服器：不註冊、不定義")
 lines = loadKI5Wrap({ "damnlib", "MinidoracatServerPatchFor42" }, false)
-check(#gameBootHandlers == 0 and KI5.sendVehicleCommandWrapper == nil and #lines == 0, "兩車都缺席：不註冊、不定義")
+check(#gameBootHandlers == 0 and KI5.sendVehicleCommandWrapper == nil and #lines == 0, "車包都缺席：不註冊、不定義")
 lines = loadKI5Wrap({ "damnlib", "82porsche911", "MinidoracatServerPatchFor42" }, false, noop)
 check(KI5.sendVehicleCommandWrapper == noop and #lines == 0, "已經有人定義：不蓋掉")
 

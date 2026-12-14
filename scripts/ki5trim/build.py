@@ -18,6 +18,7 @@ PreRotation 與 Lcl Translation，assimp 因此在它上方補兩個 `VehicleSke
 不用 +OPTIMIZE_GRAPH：它把 mesh 節點的 pivot 鏈摺成一個節點，PZ 對摺疊前後算出的 mesh 世界矩陣平移差 0.666（實測，363 組皆然）。
 
 輸入：遊戲本體（--game）、Steam Workshop 內容（--workshop）、正式服 MOD 清單（--prodmods，`M <id>`／`W <wid>` 行）。
+pzscripts.KI5_UNCOVERED 的車包會載入，但不是裁剪目標。
 群組規則（BaseVehicle$ModelInfo.getAnimationPlayer，BaseVehicle.java:11844-11867）：零件有 parent 且 parent 有 ModelInfo 時，
 用 parent 的 player，parent 再往上遞迴；哪個 ModelInfo 先出現取決於可見性，所以「非 static 模型 ↔ 祖先零件的所有非 static 模型」
 都連邊，取連通分量。分量內所有模型在新檔共用同一份骨架，骨頭索引一致。
@@ -314,7 +315,7 @@ def compute(game, workshop, prodmods):
     ki5 = {}
     for mid in mods:
         wid, mdir = idx[mid]
-        if any("KI5" in ps.read_modinfo(mi).get("author", "") for mi in mdir.glob("*/mod.info")):
+        if wid not in ps.KI5_UNCOVERED and any("KI5" in ps.read_modinfo(mi).get("author", "") for mi in mdir.glob("*/mod.info")):
             ki5[wid] = mid
     groups, extra, clips = build_groups(world)
 

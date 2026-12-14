@@ -61,6 +61,8 @@ for _, list in ipairs({
     "67gt500 67gt500e",
     -- 69charger client/69charger_armor.lua
     "69chargerRT 69charger500 69chargerDaytona 69charger440 69chargerDemon",
+    -- 69fordMustang client/69fordmustang_armor.lua
+    "69fordMustangBoss302 69fordMustangBoss429 69fordMustangMach1 69fordMustangEV6 69fordMustangTBC 69fordMustangUBC",
     -- 69mini client/69mini_armor.lua
     "69mini 69miniIJ 69miniMrB 69miniPS 69miniUnionJack",
     -- 70roadRunner client/70roadrunner_armor.lua

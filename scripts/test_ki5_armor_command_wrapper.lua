@@ -1,10 +1,10 @@
--- 離線測試：'67 GT500／'82 911 裝甲程式呼叫的 KI5:sendVehicleCommandWrapper（MSP_KI5ArmorCommandWrapper）。
+-- 離線測試：'67 GT500／'69 Mustang／'82 911 裝甲程式呼叫的 KI5:sendVehicleCommandWrapper（MSP_KI5ArmorCommandWrapper）。
 -- 載入「未修改的」上游（本機 Steam 訂閱副本，照 scripts/ki5trim/prodmods.txt 取正式服會執行的那份）：damnlib 的
 -- shared/DAMN_Shared、DAMN_Helpers、DAMN_Parts（建全域 KI5）、DAMN_Armor_Shared、client/DAMN_Armor_Client（setPartCondition 與送伺服器的 buffer），
--- 67gt500 與 82porsche911 的 client/*_armor.lua，同一組案例跑上游原樣與加補丁兩次（差分）。
+-- 各車包的 client/*_armor.lua，同一組案例跑上游原樣與加補丁兩次（差分）。
 -- 假引擎：車、零件、物品、玩家；ZombRand／ZombRandBetween 固定回下限加一。
--- 前提：正式服 MOD（不含本 MOD）呼叫這個函式的地方只有兩車的 armor 檔各 2 處、送的是 setPartCondition 與 condition，且沒有人定義它。
--- 上游改了就 FAIL，照 upstream.json 67gt500、82porsche911 的 recheck 重核（上游自己定義了就退場）。
+-- 前提：正式服 MOD（不含本 MOD）只有 EXPECTED_CALLS 列出的呼叫，送的是 setPartCondition 與 condition，且沒有人定義它。
+-- 上游改了就 FAIL，照 upstream.json 各車包的 recheck 重核（上游自己定義了就退場）。
 --   lua scripts/test_ki5_armor_command_wrapper.lua             行為與邊界
 --   lua scripts/test_ki5_armor_command_wrapper.lua --mutants   另對補丁植入錯誤，確認測試抓得到
 
@@ -14,8 +14,8 @@ local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPa
 local FN = "sendVehicleCommandWrapper"
 local DAMN_FILES = { "shared/damn_shared.lua", "shared/damn_helpers.lua", "shared/damn_parts.lua", "shared/damn_armor_shared.lua",
     "client/damn_armor_client.lua" }
-local ARMOR = { gt = "client/67gt500_armor.lua", prs = "client/82porsche911_armor.lua" }
-local EXPECTED_CALLS = { ["67gt500 client/67gt500_armor.lua"] = 2, ["82porsche911 client/82porsche911_armor.lua"] = 2 }
+local ARMOR = { gt = "client/67gt500_armor.lua", mst = "client/69fordmustang_armor.lua", prs = "client/82porsche911_armor.lua" }
+local EXPECTED_CALLS = { ["67gt500 " .. ARMOR.gt] = 2, ["69fordMustang " .. ARMOR.mst] = 2, ["82porsche911 " .. ARMOR.prs] = 2 }
 
 local pass, fail = 0, 0
 local rawPrint = print
@@ -54,7 +54,7 @@ local function premise()
     for k, n in pairs(EXPECTED_CALLS) do b[#b + 1] = k .. "=" .. n end
     table.sort(a)
     table.sort(b)
-    check("前提：正式服呼叫 KI5:" .. FN .. " 的只有兩車的 armor 檔各 2 處", table.concat(a, ", ") == table.concat(b, ", "))
+    check("前提：正式服呼叫 KI5:" .. FN .. " 的只有三車的 armor 檔各 2 處", table.concat(a, ", ") == table.concat(b, ", "))
     if table.concat(a, ", ") ~= table.concat(b, ", ") then rawPrint("        現在：" .. table.concat(a, ", ")) end
     check("前提：每處都是 (player, 零件, \"setPartCondition\", { condition = partCond 或 cond })，沒有人定義這個函式", #bad == 0)
     for _, l in ipairs(bad) do rawPrint("        " .. l) end
@@ -110,9 +110,9 @@ local DEFINED = function() end
 local function reset(opts)
     opts = opts or {}
     printed, boot = {}, {}
-    active = opts.mods or { damnlib = true, ["67gt500"] = true, ["82porsche911"] = true, MinidoracatServerPatchFor42 = true }
+    active = opts.mods or { damnlib = true, ["67gt500"] = true, ["69fordMustang"] = true, ["82porsche911"] = true, MinidoracatServerPatchFor42 = true }
     side = opts.side or "client"
-    DAMN, KI5, GT500, PRS82 = nil, nil, nil, nil
+    DAMN, KI5, GT500, MST69, PRS82 = nil, nil, nil, nil, nil
     for _, rel in ipairs(DAMN_FILES) do assert(load(SRC[rel], "@" .. FILES[rel].path))() end
     for _, rel in pairs(ARMOR) do assert(load(SRC[rel], "@" .. FILES[rel].path))() end
     if opts.ki5 == "none" then KI5 = nil elseif opts.ki5 == "defined" then KI5[FN] = DEFINED end
@@ -122,10 +122,10 @@ local function reset(opts)
     if opts.ki5 == "late" then KI5[FN] = KI5[FN] or DEFINED end
     for _, fn in ipairs(boot) do fn() end
 end
-local function both(fn)
+local function both(fn, mods)
     local out = {}
     for _, mode in ipairs({ "raw", "patched" }) do
-        reset({ patch = mode == "patched" })
+        reset({ patch = mode == "patched", mods = mods })
         out[mode] = fn()
     end
     return out
@@ -139,6 +139,14 @@ local function gtCar(front, hood)
         EngineDoor = { item = hood, cond = 40, save = 70 },
         Engine = { cond = 50, save = 80 },
         TrunkDoor = { item = "Base.67gt500TrunkDoor", cond = 70, save = 90 },
+    })
+end
+local function mustang()
+    return newVehicle({
+        DAMNBumperFront = { item = "Base.69fordMustangFrontBumperA", cond = 60 },
+        DAMNBumperRear = { item = "Base.69fordMustangRearBumperA", cond = 50 },
+        EngineDoor = {}, Engine = { cond = 50, save = 80 },
+        TrunkDoor = { item = "Base.69fordMustangTrunkDoor3", cond = 70, save = 90 },
     })
 end
 local function prsCar()
@@ -160,9 +168,13 @@ local function tick(fn, v)
 end
 
 local function suite()
-    -- 1. GT500 與 911：原樣每拍丟錯、後半段不跑；補丁照同檔其他分支補回引擎、扣保險桿，放進送伺服器的 buffer
-    for _, c in ipairs({ { "GT500", function() return GT500.activeArmor end, gtCar }, { "911", function() return PRS82.activeArmor end, prsCar } }) do
-        local r = both(function() return tick(c[2](), c[3]()) end)
+    -- 各車包單獨啟用，避免別的車包先補上函式而漏測。
+    for _, c in ipairs({
+        { "67gt500", function() return GT500.activeArmor end, gtCar },
+        { "69fordMustang", function() return MST69.activeArmor end, mustang },
+        { "82porsche911", function() return PRS82.activeArmor end, prsCar },
+    }) do
+        local r = both(function() return tick(c[2](), c[3]()) end, { damnlib = true, [c[1]] = true })
         check(c[1] .. "：上游原樣丟「呼叫 nil」、引擎沒補回、同一拍後半段沒跑", not r.raw.ok and r.raw.err:find(FN, 1, true) ~= nil
             and r.raw.engine == 50 and r.raw.trunk == 70)
         check(c[1] .. "：補丁補回引擎到存下的值、保險桿扣耐久、兩者放進送伺服器的 buffer、後半段照跑", r.patched.ok and r.patched.engine == 80
@@ -185,10 +197,10 @@ local function suite()
     -- 4. 退場與軟依賴
     reset({ patch = true, side = "server" })
     check("伺服器：不定義", KI5[FN] == nil)
-    reset({ patch = true, mods = { ["67gt500"] = true, ["82porsche911"] = true } })
-    check("damnlib 沒啟用：不定義", KI5[FN] == nil)
+    reset({ patch = true, mods = { ["67gt500"] = true, ["69fordMustang"] = true, ["82porsche911"] = true } })
+    check("damnlib 沒啟用：不註冊、不定義", #boot == 0 and KI5[FN] == nil)
     reset({ patch = true, mods = { damnlib = true } })
-    check("兩車都沒啟用：不定義", KI5[FN] == nil)
+    check("三車都沒啟用：不定義", KI5[FN] == nil)
     reset({ patch = true, mods = { damnlib = true, ["82porsche911"] = true } })
     check("只有 911 啟用：定義", type(KI5[FN]) == "function")
     reset({ patch = true, mods = { ["\\damnlib"] = true, ["\\67gt500"] = true } })
@@ -203,7 +215,7 @@ local function suite()
     check("DAMN.Armor.setPartCondition 不在：不定義、印一行 NOT installed", KI5[FN] == nil and #printed == 1
         and printed[1]:find("armor command wrapper NOT installed", 1, true) ~= nil)
     reset({ patch = true, mods = { damnlib = true } })
-    check("兩車都沒啟用：不註冊 OnGameBoot", #boot == 0)
+    check("三車都沒啟用：不註冊 OnGameBoot", #boot == 0)
     reset({ patch = true })
     local first = KI5[FN]
     for _, fn in ipairs(boot) do fn() end
@@ -211,7 +223,7 @@ local function suite()
 end
 
 rawPrint("== KI5 裝甲程式的 " .. FN .. "（67gt500 " .. FILES[ARMOR.gt].path:match("67gt500/([^/]+)/") .. "、82porsche911 "
-    .. FILES[ARMOR.prs].path:match("82porsche911/([^/]+)/") .. "）")
+    .. FILES[ARMOR.prs].path:match("82porsche911/([^/]+)/") .. "、69fordMustang " .. FILES[ARMOR.mst].path:match("69fordMustang/([^/]+)/") .. "）")
 premise()
 suite()
 
@@ -226,8 +238,9 @@ if arg and arg[1] == "--mutants" then
         { "載入時就定義", "Events.OnGameBoot.Add(function()", "pcall(function()" },
         { "不檢查 setPartCondition", 'and type(DAMN.Armor.setPartCondition) == "function"', "" },
         { "不檢查 damnlib", 'active("damnlib") and ', "" },
-        { "不檢查兩車啟用", '(active("67gt500") or active("82porsche911"))', "true" },
-        { "只認 67gt500", '(active("67gt500") or active("82porsche911"))', 'active("67gt500")' },
+        { "不檢查車包啟用", '(active("67gt500") or active("69fordMustang") or active("82porsche911"))', "true" },
+        { "漏掉野馬", ' or active("69fordMustang")', "" },
+        { "只認 67gt500", ' or active("69fordMustang") or active("82porsche911")', "" },
         { "伺服器也定義", "if isServer() then return end", "" },
     }
     rawPrint("== 突變")
