@@ -12,7 +12,7 @@
 --   lua scripts/test_alice_legacy_cleanup.lua --mutants   另對補丁植入錯誤，確認測試抓得到
 
 local U = dofile("scripts/lib_upstream_version.lua")
-local ROOT = "D:/SteamLibrary/steamapps/workshop/content/108600/3775549570/mods/alicesWeaponSling/"
+local ROOT = (os.getenv("PZ_WORKSHOP_DIR") or "D:/SteamLibrary/steamapps/workshop/content/108600") .. "/3775549570/mods/alicesWeaponSling/"
 local MEDIA = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/"
 local CLIENT = MEDIA .. "client/Patches/alicesWeaponSling/MSP_AliceLegacyCleanup.lua"
 local SERVER = MEDIA .. "server/Patches/alicesWeaponSling/MSP_AliceLegacyCleanupServer.lua"
@@ -282,23 +282,40 @@ local function suite()
         and occurrences(UPSRC, "AWS.cleanCharacter") == 3 and occurrences(UPSRC, "AWS.remove") == 5
         and occurrences(UPSRC, "function AWS.cleanCharacter(") == 1 and occurrences(UPSRC, "function AWS.remove(") == 1
         and occurrences(UPSRC, "cleanCharacter") == 3)
-    -- 其他檔只有 hotbar 的四個呼叫點經 removeLegacyWeaponPart 進來；新增的呼叫者可能在補丁換表之前先抓住上游函式
+    -- 新增的呼叫者可能在補丁換表之前先抓住上游函式。
     local files = U.listDirs("lua", { UPLUA, ROOT .. "common/media/lua/" })
     local callers, other = {}, {}
+    local menu, action, otherSender
     for dir, list in pairs(files) do
         for _, rel in ipairs(list) do
             if dir .. rel ~= UPFILE then
-                local src = U.readFile(dir .. rel)
+                local raw = U.readFile(dir .. rel)
+                -- 清理表可能用字串鍵存取，物品型別也是字串；這兩項要在移除字串前查。
+                if raw:find("cleanCharacter", 1, true) or raw:find("WeightReductionPart", 1, true) then other[#other + 1] = rel end
+                local src = U.luaCode(raw)
                 local n = occurrences(src, "removeLegacyWeaponPart(")
                 if n > 0 then callers[#callers + 1] = rel .. "=" .. n end
-                if src:find("cleanCharacter", 1, true) or src:find("WeightReductionPart", 1, true) then other[#other + 1] = rel end
+                if rel == "client/AliceWeaponSling_TextureToggle.lua" then menu = src:gsub("%s+", " ") end
+                if rel == "shared/TimedActions/ISClothingExtraAction_AliceWeaponSling.lua" then
+                    action = src:gsub("%s+", " ")
+                elseif src:find("send%w+Item%w*Container") then
+                    otherSender = rel
+                end
             end
         end
     end
     table.sort(callers)
-    check("前提：上游其他檔只有 hotbar 的四個 removeLegacyWeaponPart 呼叫點，沒有直接用清理表",
-        table.concat(callers, ";") == "client/AliceWeaponSling_ISHotbar.lua=2;shared/TimedActions/ISAttachItemHotbar_AliceWeaponSling.lua=2"
+    check("前提：上游其他檔只有 hotbar 的五個 removeLegacyWeaponPart 呼叫點，沒有直接用清理表",
+        table.concat(callers, ";") == "client/AliceWeaponSling_ISHotbar.lua=3;shared/TimedActions/ISAttachItemHotbar_AliceWeaponSling.lua=2"
         and #other == 0)
+    check("前提：外觀選單先轉移，再排換裝動作；清理與換裝以外不送物品異動",
+        not otherSender and menu and menu:find("ISInventoryPaneContextMenu.transferIfNeeded(playerObj, item) ISTimedActionQueue.add(ISClothingExtraAction:new(", 1, true))
+    check("前提：換裝動作驗外觀型別，未穿著的背帶由 complete 切換",
+        action and action:find("function ISClothingExtraAction:isValidExtra()", 1, true)
+        and action:find("if targetType and targetType == self.extra then return true", 1, true)
+        and action:match("function ISClothingExtraAction:complete%(%) if isTextureToggleAction%(self%) [^;]-not self.character:isEquippedClothing%(self.item%) then return completeUnwornTextureToggle%(self%)")
+        and occurrences(action, "completeUnwornTextureToggle") == 2
+        and occurrences(action, "sendRemoveItemFromContainer(") == 1 and occurrences(action, "sendAddItemToContainer(") == 1)
     local block = ITEMS:match("item AliceWeaponSlingWeightReductionPart%s*(%b{})")
     check("前提：舊零件是 Sling 槽的 weaponpart、沒有 OnDetach／CanDetach 回呼",
         block ~= nil and block:find("ItemType = base:weaponpart", 1, true) and block:find("PartType = Sling", 1, true)

@@ -101,7 +101,7 @@
       "wid": "3171167894",
       "mod_id": "damnlib",
       "name": "that DAMN Library",
-      "acked_time_updated": 1796756525,
+      "acked_time_updated": 1797295772,
       "patches": [
         "server/Patches/damnlib/MSP_DamnSpawnIndex.lua",
         "shared/Patches/MSP_ChunkSquareDispatch.lua",
@@ -127,7 +127,7 @@
       "wid": "3409472393",
       "mod_id": "rSemiTruck",
       "name": "rSemiTruck",
-      "acked_time_updated": 1790971578,
+      "acked_time_updated": 1797439965,
       "patches": [
         "server/Patches/rSemiTruck/MSP_SemiTruckSpawnIndex.lua",
         "shared/Patches/MSP_ChunkSquareDispatch.lua",
@@ -963,7 +963,7 @@
       "wid": "3577903007",
       "mod_id": "VanillaFoodsExpanded",
       "name": "Vanilla Foods Expanded",
-      "acked_time_updated": 1795604668,
+      "acked_time_updated": 1797302362,
       "patches": [
         "shared/Patches/VanillaFoodsExpanded/MSP_VfeLoadSlim.lua",
         "shared/Patches/MSP_ChunkSquareDispatch.lua"
@@ -1005,14 +1005,12 @@
       "wid": "3775549570",
       "mod_id": "alicesWeaponSling",
       "name": "Alice's Weapon Sling",
-      "acked_time_updated": 1796763753,
+      "acked_time_updated": 1797390127,
       "patches": [
-        "client/Patches/alicesWeaponSling/MSP_AliceSlingToggle.lua",
-        "server/Patches/alicesWeaponSling/MSP_AliceSlingToggleServer.lua",
         "client/Patches/alicesWeaponSling/MSP_AliceLegacyCleanup.lua",
         "server/Patches/alicesWeaponSling/MSP_AliceLegacyCleanupServer.lua"
       ],
-      "recheck": "上游沒有授權聲明，repo 不留內容快照（watch_files 留空），以本機 Steam 副本比對。MSP_AliceSlingToggle（客戶端）＋MSP_AliceSlingToggleServer（伺服器）：上游 client/AliceWeaponSling_TextureToggle.lua 在右鍵選單加 Hide／Show Sling Texture（ContextMenu_AliceWeaponSling_HideTexture／ShowTexture，onSelect＝swapSlingTexture(playerObj, item, showTexture)），沒穿著的背帶由客戶端 replaceUnwornItem 自己刪舊物品、生新物品，MP 伺服器不認，一般帳號會被踢出；補丁在 MP 客戶端換掉選項的動作（上游的放進 param3），點選當下沒穿著就送指令、穿著照上游，不在自己身上或在手上的選項設成不能點；伺服器驗證後用 copyClothingItem 換物品（先 AddItem 新的、成功才 Remove 舊的），型別對照（visibleToHidden／hiddenToVisible 的 16 種）照抄在伺服器補丁的 target。更新後跑 lua scripts/test_alice_sling_toggle.lua --mutants：前提 FAIL（選單文字鍵、swapSlingTexture 的穿著分支或 PREF_KEY 改了）或差分 FAIL（型別對照改了）就照上游改補丁再 --ack；上游改成在伺服器換物品就退場。MSP_AliceLegacyCleanup（客戶端）＋MSP_AliceLegacyCleanupServer（伺服器）：上游 shared/AliceWeaponSling_Cleanup.lua 在 OnCreatePlayer／OnGameStart 與之後第 1／10／30／60 tick 清舊零件 Base.AliceWeaponSlingWeightReductionPart（散件 sendRemoveItemFromContainer、裝在武器上的 detachWeaponPart＋syncHandWeaponFields），hotbar 掛上武器後（以及換下槽位舊武器後）也經 removeLegacyWeaponPart 清；MP 客戶端做這些只改本機，伺服器留著、重登又回來，連線完成後被呼叫則會依 AntiCheatPermission 處理。補丁在 MP 客戶端把 AWS.cleanCharacter 與 AWS.remove 換成只讀判斷（containsEvalRecurse），有舊零件且 onlineID ≠ -1 才送 aliceLegacyCleanup 指令；伺服器等角色的 square 欄位有值（getMovingObjectIndex() >= 0；getSquare 先回 current 不能用，IsoMovingObject.java 42.22.2 :553-555；袋子裡的刪除與同步封包要用角色的 square 標出容器，ContainerID.java :150-158），依 username 每 10 秒最多處理一次，期間的指令到期對同一個在線角色補做一次，pcall 呼叫上游原本的 cleanCharacter；呼叫期間暫換 AWS.remove：會動到舊零件或舊鍵的武器先在 modData 放 MSP_AliceLegacyCleaned 標記，上游這次與之後原版的 syncHandWeaponFields 都帶 modData（空 modData 的同步，客戶端會沿用上一包的 modData）；角色離線或死了就丟待辦。更新後跑 lua scripts/test_alice_legacy_cleanup.lua --mutants：前提 FAIL（常數、tick 排程、AWS.remove／cleanCharacter 的呼叫次數、別的檔多了 removeLegacyWeaponPart 呼叫點或直接用清理表、物品加了 Detach 回呼、同步順序）就讀上游改了什麼再改補丁、--ack；「伺服器：兩把都先放標記再讓上游清」FAIL 多半是上游改成不經 AWS.remove 表呼叫（例如存成 local）或改了舊鍵、零件槽位；差分 FAIL（單機上游的結果≠伺服器處理後的結果）表示上游清理範圍變了。遊戲改版要重查 syncHandWeaponFields 是不是仍只在伺服器送（LuaManager.java 42.22.2 :12334-12342）、detachWeaponPart 是不是仍不放回容器（HandWeapon.java :1814-1840）、SyncHandWeaponFieldsPacket.parse 沒帶 modData 時是不是仍沿用上一包的（:185-194、:222-229；改成清空就可以拿掉標記）、ContainerID.setInventoryContainer 與 getMovingObjectIndex 是不是仍讀角色的 square 欄位（ContainerID.java :150-158、IsoObject.java :4877-4879）。上游改成伺服器清（例如在 OnClientCommand 或伺服器事件裡呼叫 cleanCharacter）就退場。hotbar 補掛：上游 1.8（2026-12-08）起 shared/TimedActions/ISAttachItemHotbar_AliceWeaponSling.lua 在 commitAttach（:249-256）與補掛前（:160-163，hasPendingActionForItem 看 action.item、action.items 與 getID）自己確認物品仍在主背包、動作隊列沒有以它為對象的動作，不再本機拉回，原本補這件事的 MSP_AliceAttachRepair 已退場（git 歷史可找回）。重核時看這兩處檢查還在不在、repairAttachedItem 有沒有又呼叫 anchorItemToMainInventory；拿掉了，MP 會再出現丟到地上的槍還掛在身上（伺服器 log：PlayerAttachedItemPacket.processServer item can't be found），從 git 歷史找回補丁重核。",
+      "recheck": "上游沒有授權聲明，repo 不留內容快照（watch_files 留空），以本機 Steam 副本比對。跑 lua scripts/test_alice_legacy_cleanup.lua --mutants。MSP_AliceLegacyCleanup（客戶端）＋MSP_AliceLegacyCleanupServer（伺服器）：上游 shared/AliceWeaponSling_Cleanup.lua 在 OnCreatePlayer／OnGameStart 與之後第 1／10／30／60 tick 清舊零件 Base.AliceWeaponSlingWeightReductionPart；hotbar 的五個呼叫點也經 removeLegacyWeaponPart 查表進 AWS.remove（2.0 在手持物品記槽位時多一處）。MP 客戶端自己清只改本機，重登又回來。補丁把客戶端 AWS.cleanCharacter 與 AWS.remove 換成只讀判斷，有舊零件且已連線才送 aliceLegacyCleanup。伺服器等 getMovingObjectIndex() >= 0，依 username 每 10 秒最多清一次，期間合併的指令到期對同一個在線角色補做一次，離線或死了丟待辦。伺服器呼叫上游 cleanCharacter 期間暫換 AWS.remove：會動到舊零件或舊鍵的武器先在 modData 放 MSP_AliceLegacyCleaned，避免空 modData 沿用上一包的值。前提 FAIL 要核對常數、排程、是否仍經表呼叫、清理範圍、Detach 回呼與同步順序；差分 FAIL 比對單機與伺服器清理結果。遊戲更新時重查 syncHandWeaponFields 是否只在伺服器送（42.23.0 LuaManager.java:12246-12250）、detachWeaponPart 是否仍不放回容器（HandWeapon.java:1816-1839）、SyncHandWeaponFieldsPacket.parse 沒帶 modData 是否沿用上一包（:185-194、:222-229；改為清空可移除標記）。42.23.0 ContainerID.java:151-159,538-545 改讀 getSquare()，無值仍會拋錯，保留等角色入格的保守條件（IsoObject.java:4748-4750）。上游改成伺服器清就退場。已退場，若回退從 git 歷史找回重核：(1) MSP_AliceSlingToggle 兩端：2.0 起 client/AliceWeaponSling_TextureToggle.lua:100-101 先 transferIfNeeded 再排換裝，shared/TimedActions/ISClothingExtraAction_AliceWeaponSling.lua:612-616 在 complete 分派未穿著背帶給 completeUnwornTextureToggle（:438-466）。增刪物品前提 FAIL 或這兩處有變要重查，跑 alicesling-mp 確認一般帳號兩端同一條、未穿著不自動穿上、書包內的先移到主背包。(2) MSP_AliceAttachRepair：1.8 起上游自己防止補掛拉回已丟下的物品；重核 ISAttachItemHotbar_AliceWeaponSling.lua 的 commitAttach 是否仍先查主背包（2.0 :307，早於 :325 的 anchorItemToMainInventory），repairAttachedItem 是否仍查待辦動作和主背包（:201-209）、不再拉回物品。",
       "watch_files": [],
       "acked_title": "Alice's Weapon Sling"
     },

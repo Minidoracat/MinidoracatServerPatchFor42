@@ -1,7 +1,7 @@
 --[[
 MSP_AliceLegacyCleanup — Alice's Weapon Sling 在多人模式清舊版零件，改由伺服器刪（客戶端）
 
-【上游】Alice's Weapon Sling（Workshop 3775549570，mod id alicesWeaponSling，載入 `42/`，modversion 1.7）。upstream.json 有登記。
+【上游】Alice's Weapon Sling（Workshop 3775549570，mod id alicesWeaponSling，載入 `42/`）。核對版本見 upstream.json。
 
 【缺陷】shared/AliceWeaponSling_Cleanup.lua 清舊版物品 Base.AliceWeaponSlingWeightReductionPart（上游已不產生）都在客戶端做：
 背包樹裡的散件 Remove 後 sendRemoveItemFromContainer（:87-91）、裝在武器上的 detachWeaponPart（AWS.remove，:34-68）。
@@ -13,7 +13,8 @@ MSP_AliceLegacyCleanup — Alice's Weapon Sling 在多人模式清舊版零件�
 MinidoracatServerPatchFor42.aliceLegacyCleanup（沒有參數）請伺服器清。onlineID 還是 -1 時不送：OnCreatePlayer、OnGameStart
 當下還沒連上，sendClientCommand 只在本機觸發（LuaManager.java:8872-8884、IngameState.java:766-778）；上游第 1、10、30、60 tick
 的排程會再呼叫一次，那時才送得到。兩個欄位都要換：原版 hotbar 在 OnCreatePlayer 當下就 refresh，上游的 attachItem 掛上武器後
-就經 removeLegacyWeaponPart 在本機拆掉零件（client/AliceWeaponSling_ISHotbar.lua:320-329），之後就判斷不到。
+就經 removeLegacyWeaponPart 在本機拆掉零件，之後就判斷不到。2.0 的入口：client/AliceWeaponSling_ISHotbar.lua:329,349,392
+與 shared/TimedActions/ISAttachItemHotbar_AliceWeaponSling.lua:81,349。
 單機（isClient() 是 false）照上游原樣：沒有網路，本機刪就對了。
 
 【為什麼不改上游】同伺服器檔。

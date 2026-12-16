@@ -1,7 +1,7 @@
 --[[
 MSP_AliceLegacyCleanupServer — Alice's Weapon Sling 在多人模式清舊版零件，伺服器端刪
 
-【上游】Alice's Weapon Sling（Workshop 3775549570，mod id alicesWeaponSling，載入 `42/`，modversion 1.7）。upstream.json 有登記。
+【上游】Alice's Weapon Sling（Workshop 3775549570，mod id alicesWeaponSling，載入 `42/`）。核對版本見 upstream.json。
 
 【缺陷】shared/AliceWeaponSling_Cleanup.lua 在 OnCreatePlayer、OnGameStart 當下與之後第 1、10、30、60 tick（:138-167）清掉角色
 背包樹（含袋子）裡的舊版物品 Base.AliceWeaponSlingWeightReductionPart（上游已不產生，只剩更早的存檔可能有）。這兩個事件只在
@@ -9,19 +9,16 @@ MSP_AliceLegacyCleanupServer — Alice's Weapon Sling 在多人模式清舊版�
 - 散件：Remove 後 sendRemoveItemFromContainer（:87-91）。客戶端送出的刪除要 EditItem 權限，一般角色沒有，伺服器不刪；
   連線完成後（AntiCheat.java:129-130）還會依 AntiCheatPermission 記錄或踢人。登入當下那次掃描在連線完成前跑（E2E 觀察輪沒被踢），
   之後第 1、10、30、60 tick 的掃描在連線之後，那時本機還有散件才會走到權限檢查。
-- 裝在武器上的：detachWeaponPart 只改本機（HandWeapon.java:1814-1840，零件不放回任何容器），syncHandWeaponFields 只在伺服器送
-  （LuaManager.java:12334-12342），伺服器那份零件還在。
+- 裝在武器上的：detachWeaponPart 只改本機（42.23.0 HandWeapon.java:1816-1839，零件不放回任何容器），syncHandWeaponFields 只在伺服器送
+  （LuaManager.java:12246-12250），伺服器那份零件還在。
 兩種都是伺服器上的東西留著，客戶端看不到，重登又回來。
 
 【修法】客戶端補丁（client/Patches/alicesWeaponSling/MSP_AliceLegacyCleanup.lua）在 MP 不動零件，看到背包樹裡有舊零件才送本指令；
 這裡收到後對送的人呼叫上游原本的 AWS.cleanCharacter（伺服器載入時抓下來）：在伺服器上它的 Remove＋sendRemoveItemFromContainer 由
 伺服器送給主人（GameServer.java:2487-2489），卸零件後 syncHandWeaponFields 由伺服器送出零件清單與數值（SyncHandWeaponFieldsPacket.java），
 清的範圍與單機相同。指令沒有參數、只清送的人自己的背包。另外三件事：
-- 等角色的 square 欄位有值才做：袋子裡的東西，刪除與同步封包用角色的 square 標出容器（ContainerID.java:150-158），是 nil 就
-  NullPointerException、送不出去（E2E 實見：伺服器刪了，客戶端漏掉袋子裡那兩筆）。登入後第一筆指令可能比這早到。getSquare()
-  先回 current（IsoMovingObject.java:553-555），收到玩家位置就先設 current（NetworkPlayerAI.java:555），square 要等角色更新才設
-  （IsoGameCharacter.java:9236、IsoMovingObject.java:1019），不能拿來判斷；getMovingObjectIndex() 讀的就是 square 欄位
-  （IsoObject.java:4877-4879），是 -1 就等。
+- 等角色入格才清：42.22.2 登入過早曾使袋內同步漏送。42.23.0 改讀 getSquare()，無值仍拋錯（ContainerID.java:151-159,538-545），
+  保留較保守的 getMovingObjectIndex() 檢查，角色還不在格子的移動物件清單就等（IsoObject.java:4748-4750）。
 - 上游會動到舊零件或舊鍵的武器，先在 modData 放一個標記 MARKER 再讓上游清：modData 空了的武器，同步封包不帶 modData，客戶端每個
   連線重用同一個封包物件、沒帶就沿用上一包的（SyncHandWeaponFieldsPacket.java:185-194、222-229，PacketsCache.java:38-39），本機
   那把還有舊鍵（hasModData 為真）就會被換成上一把槍的 modData。放了標記，上游這次同步、之後原版的同步（例如上彈）都帶 modData，
