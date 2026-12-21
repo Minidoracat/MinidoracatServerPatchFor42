@@ -266,25 +266,10 @@ local function install()
         return name ~= nil and listed[name] == true
     end
 
-    -- 物品上帶的機器狀態（沒有紀錄時才用）
-    local function legacy(item)
-        local md = item:getModData()
-        if type(md[TAG]) == "table" then
-            local out = {}
-            for i, r in ipairs(md[TAG]) do out[i] = type(r) == "table" and copyTable(r) or false end
-            return out
-        end
-        local st = type(md.movableData) == "table" and md.movableData[KEY]
-        if type(st) ~= "table" and type(md.modData) == "table" and type(md.modData.movableData) == "table" then
-            st = md.modData.movableData[KEY]
-        end
-        return type(st) == "table" and { copyTable(st) } or nil
-    end
-
     -- 換成不含機器狀態的複本、不改原本的表：放下時原版把物品上的表直接放進物件（ISMoveableSpriteProps.lua:1346-1348、:2427-2436）
     local function clearMirror(item)
         local md = item:getModData()
-        md[TAG] = nil
+        md[TAG] = nil -- 舊版補丁寫在物品上的整串鏡像
         local function drop(t)
             local mv = t.movableData
             if type(mv) == "table" and mv[KEY] ~= nil then
@@ -302,7 +287,7 @@ local function install()
     local scope = nil
     local function finish(s)
         -- 放下後物品還在（多格單一物品從地上拿來放時原版只從背包移除，ISMoveableSpriteProps.lua:1599、:2041）：
-        -- 留空紀錄、拿掉物品上的鏡像，不能變成沒記過
+        -- 留空紀錄、拿掉物品上的鏡像；再放下時和沒記過一樣記成沒有狀態
         if not s.used then return end
         for id, item in pairs(s.used) do
             if item:getContainer() or item:getWorldItem() then
@@ -438,13 +423,12 @@ local function install()
             if found and not extra then
                 store.item[found:getID()] = s.collect
                 -- 原版拿起時把錨點的 modData 存到物品（:1290-1293）：先拿掉，再寫鏡像（movableData 是第一筆有狀態的紀錄，
-                -- 同客戶端 MoveableState 寫的；TAG 是整串），紀錄作廢時照它收下。
+                -- 同客戶端 MoveableState 寫的）。
                 -- 都沒有狀態時不寫：物品沒有 movableData 時原版放下會把物品 modData 的每個鍵抄到物件（:2427-2436）
                 clearMirror(found)
                 for _, r in ipairs(s.collect) do
                     if not blank(r) then
                         write(found, r)
-                        found:getModData()[TAG] = copyTable(s.collect)
                         break
                     end
                 end
@@ -455,20 +439,21 @@ local function install()
         return items
     end
 
-    -- 放下：真物品的紀錄（沒有紀錄時用物品上的鏡像）排進 queue，機器格照格序一格拿一筆；多格單一物品只有錨點拿到真物品，
-    -- 其他格是新建的空物品（:2033-2038），錨點不一定是機器圖塊（地圖上只有圖塊的車床 W／E 向，MoveableProps.lua:134-139）
+    -- 放下：真物品的紀錄排進 queue，機器格照格序一格拿一筆；沒有紀錄的物品和沒記過的物件一樣記成沒有狀態，不讀物品上的狀態。
+    -- 多格單一物品只有錨點拿到真物品，其他格是新建的空物品（:2033-2038），錨點不一定是機器圖塊
+    -- （地圖上只有圖塊的車床 W／E 向，MoveableProps.lua:134-139）
     O.placeMoveableInternal = P.placeMoveableInternal
     G.wrapper.placeMoveableInternal = function(self, character, square, item, ...)
         local s = scope
         local own = not (s and s.queue)
         if own then s = { queue = {}, head = 1, used = {} } end
         local id, from
+        -- 多格旋轉的暫時物品不看紀錄：亂數 ID 撞到別件物品的紀錄時會換掉旋轉的 queue
         if item and not s.rotate then
             id = item:getID()
-            local bundle, adopt = store.item[id], false
-            if bundle == nil then bundle, adopt = legacy(item), true end
+            local bundle = store.item[id]
             if bundle then
-                s.queue, s.head, s.adopt, from = bundle, 1, adopt, item
+                s.queue, s.head, from = bundle, 1, item
                 s.unmatched = nil
             end
         end
@@ -487,19 +472,13 @@ local function install()
             local key = machine and keyOf(obj, machine)
             if key then
                 local rec = s.queue[s.head]
-                if rec == nil then
-                    rec = false
-                else
-                    s.head = s.head + 1
-                    if s.adopt then
-                        rec = rec and normalize(rec, machine) or false
-                        if blank(rec) then rec = false else note(character, "adopt", "adopted unrecorded state at " .. key) end
-                    end
-                end
+                local unrecorded = rec == nil
+                if unrecorded then rec = false else s.head = s.head + 1 end
                 store.obj[key] = rec
                 if not matches(obj, machine, rec) then
                     write(obj, rec)
                     obj:transmitModData()
+                    if unrecorded then note(character, "unrecorded", "ignored unrecorded state at " .. key) end
                 end
             else
                 if not s.unmatched and s.queue[s.head] ~= nil then s.unmatched = obj end

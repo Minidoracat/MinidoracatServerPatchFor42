@@ -854,7 +854,7 @@ local function suite()
     ok, err = removePart(p, o)
     check("4. 同一層但太遠：交給上游回 TooFar，不收下、不同步、不記次數",
         ok == false and err == "IGUI_Machinery_Error_TooFar" and G.store.obj[keyOf(o, GRINDER_ID)] == nil
-        and o.transmits == 0 and G.counts["adopt|tester"] == nil)
+        and o.transmits == 0 and G.counts["unrecorded|tester"] == nil)
     p.dist = nil
 
     -- ===== 5. 單格搬運 =====
@@ -884,30 +884,33 @@ local function suite()
 
     sawMoves()
 
-    -- ===== 6. 沒紀錄的物品與物件：收養 =====
+    -- ===== 6. 沒紀錄的物品與物件：記成沒有狀態 =====
     reset()
     p = newPlayer(0)
     item = p.inv:AddItem("Moveables." .. GRINDER)
     item.md.movableData = { Machinery = wheelState(WHEEL_MAX) }
     moved = placeAt(p, item, { GRINDER }, 10, 10)[1]
-    check("6. 補丁前拿起的物品：放下照物品內容收下、記成紀錄",
-        same(stateOf(moved), wheelState(WHEEL_MAX)) and same(G.store.obj[keyOf(moved, GRINDER_ID)], wheelState(WHEEL_MAX)))
-    check("6. 收養印一行", printedMatching(LOG .. "adopted unrecorded state at 10,10,0," .. GRINDER_ID .. " for tester (1 total)") == 1)
-    check("6. 收養的零件拆得下來", removePart(p, moved) == true and countType(p, WHEEL) == 1)
+    check("6. 沒紀錄、帶狀態的物品（補丁前拿起或偽造）：放下記成沒有狀態、拿掉物件上的狀態並同步",
+        stateOf(moved) == nil and G.store.obj[keyOf(moved, GRINDER_ID)] == false and moved.transmits == 1)
+    check("6. 印一行 ignored", printedMatching(LOG .. "ignored unrecorded state at 10,10,0," .. GRINDER_ID .. " for tester (1 total)") == 1)
+    ok, err = removePart(p, moved)
+    check("6. 放下後拆不出零件", ok == false and err == "IGUI_Machinery_Error_NoPartInstalled" and countType(p, WHEEL) == 0)
     o = put(newObject(GRINDER), 11, 10, 0) -- 沒經過載入登記
     forge(o, wheelState(WHEEL_MAX))
     ok, err = removePart(p, o)
-    check("6. 沒紀錄的物件：第一次指令不照物件收下（記成沒有狀態）、印 ignored",
-        ok == false and err == "IGUI_Machinery_Error_NoPartInstalled" and countType(p, WHEEL) == 1
-        and printedMatching(LOG .. "ignored unrecorded state at 11,10,0," .. GRINDER_ID .. " for tester (1 total)") == 1)
+    check("6. 沒紀錄的物件：第一次指令不照物件收下（記成沒有狀態），和物品共用 ignored 的次數",
+        ok == false and err == "IGUI_Machinery_Error_NoPartInstalled" and countType(p, WHEEL) == 0
+        and G.store.obj[keyOf(o, GRINDER_ID)] == false and G.counts["unrecorded|tester"] == 2)
     item = p.inv:AddItem("Moveables." .. GRINDER)
     printed = {}
     moved = placeAt(p, item, { GRINDER }, 12, 10)[1]
-    check("6. 沒有狀態的物品收養不印 log", G.store.obj[keyOf(moved, GRINDER_ID)] == false and #printed == 0)
+    check("6. 沒有狀態的物品放下不印 log、不算次數", G.store.obj[keyOf(moved, GRINDER_ID)] == false and #printed == 0
+        and G.counts["unrecorded|tester"] == 2)
     item = p.inv:AddItem("Moveables." .. GRINDER)
     item.md.movableData = { Machinery = { machineId = GRINDER_ID, parts = {} } } -- 上游 getState(create) 建的空狀態
     moved = placeAt(p, item, { GRINDER }, 14, 10)[1]
-    check("6. 物品上是空狀態：收養記成 false（不是空表）、不印 log", G.store.obj[keyOf(moved, GRINDER_ID)] == false and #printed == 0)
+    check("6. 物品上是空狀態：記成 false（不是空表）、不印 log、不算次數", G.store.obj[keyOf(moved, GRINDER_ID)] == false
+        and #printed == 0 and G.counts["unrecorded|tester"] == 2)
 
     -- ===== 7. 多格單一物品（車床）=====
     reset()
@@ -928,8 +931,8 @@ local function suite()
         single.type == "Moveables." .. LATHE_W[1] and type(bundle) == "table" and #bundle == 3 and bundle[1] == false
         and bundle[2] == false and bundle[3] and bundle[3].parts[TOOLING] ~= nil and size(G.store.item) == 1
         and G.store.obj[keyOf(W[3], LATHE_ID)] == nil and G.store.obj[keyOf(W[2], LATHE_ID)] == nil)
-    check("7. 物品帶鏡像：movableData 是第一筆有狀態的紀錄、TAG 是整串",
-        stateOf(single) ~= nil and stateOf(single).parts[TOOLING] ~= nil and same(single.md[TAG], bundle))
+    check("7. 物品帶鏡像：movableData 是第一筆有狀態的紀錄、不寫整串",
+        stateOf(single) ~= nil and stateOf(single).parts[TOOLING] ~= nil and single.md[TAG] == nil)
     local N = placeAt(p, single, LATHE_N, 30, 30, 1, 0)
     check("7. N 向放下：三格都是機器，紀錄照格序給 _3、_4、_5，刀具在 _5、物品紀錄清空", toolings(N) == "3" and size(G.store.item) == 0)
     local W2 = placeAt(p, pickSingle(p, N), LATHE_W, 40, 40, 0, 1)
@@ -947,28 +950,30 @@ local function suite()
     local legacy = p.inv:AddItem("Moveables." .. LATHE_W[1])
     legacy.md.movableData = { Machinery = toolingState() }
     local LW = placeAt(p, legacy, LATHE_W, 90, 90, 0, 1)
-    check("7. 補丁前拿起的 W 向車床物品：放下後三格都是機器，刀具給錨點、印收養",
-        toolings(LW) == "1" and printedMatching(LOG .. "adopted unrecorded state at 90,90,0," .. LATHE_ID) == 1)
+    check("7. 沒紀錄、帶刀具的 W 向車床物品：放下後三格都是機器、都不帶刀具，錨點印 ignored",
+        toolings(LW) == "" and printedMatching(LOG .. "ignored unrecorded state at 90,90,0," .. LATHE_ID) == 1)
 
     -- ===== 7b. 從地上放下 =====
     local FN = lathe(LATHE_N, 100, 100, 1, 0)
     install(p, FN[1], TOOLING, TOOLING_TYPE)
     single = pickSingle(p, FN)
+    single.md[TAG] = { toolingState() } -- 舊版補丁寫的整串鏡像
     p.inv:Remove(single)
     getSquare(100, 101, 0):AddWorldInventoryItem(single)
     local F1 = placeAt(p, single, LATHE_N, 100, 102, 1, 0)
     check("7b. 從地上放下（原版只從背包移除）：刀具在錨點、地上那件留空紀錄",
         toolings(F1) == "1" and same(G.store.item[single.id], {}))
     local F2 = placeAt(p, single, LATHE_N, 100, 104, 1, 0)
-    check("7b. 同一件再放一次：不照物品上的鏡像收下、拆不出刀具", extract(p, F2) == "" and printedMatching(LOG .. "adopted") == 1)
+    check("7b. 同一件再放一次：不照物品上的鏡像收下、拆不出刀具", extract(p, F2) == "")
     check("7b. 地上那件的鏡像拿掉了", single.md[TAG] == nil and stateOf(single) == nil)
     local leg = newItem("Moveables." .. LATHE_N[1])
     leg.md.movableData = { Machinery = toolingState() }
+    leg.md[TAG] = { toolingState() }
     getSquare(140, 141, 0):AddWorldInventoryItem(leg)
     local L1 = placeAt(p, leg, LATHE_N, 140, 142, 1, 0)
     local L2 = placeAt(p, leg, LATHE_N, 140, 144, 1, 0)
-    check("7b. 地上的舊物品（沒有紀錄、帶鏡像）放下後還在：記成用過、拿掉鏡像，再放一次不帶刀具",
-        toolings(L1) == "1" and same(G.store.item[leg.id], {}) and stateOf(leg) == nil and extract(p, L2) == "")
+    check("7b. 地上的舊物品（沒有紀錄、帶鏡像）放下後還在：兩次都不帶刀具，物品照舊沒有紀錄",
+        toolings(L1) == "" and G.store.item[leg.id] == nil and extract(p, L2) == "")
 
     -- ===== 7c. 旋轉 =====
     reset()
@@ -989,6 +994,14 @@ local function suite()
     check("7c. 旋轉 E→S：_11 的刀具照格序到 _10", toolings(S) == "3")
     local fresh = p.inv:AddItem("Moveables." .. LATHE_W[1])
     check("7c. 旋轉後再放一台新車床：不帶任何刀具", extract(p, placeAt(p, fresh, LATHE_W, 130, 130, 0, 1)) == "")
+    local RW = lathe(LATHE_W, 150, 150, 0, 1)
+    install(p, RW[3], TOOLING, TOOLING_TYPE)
+    local base = nextId -- 三個暫時物品接著拿 base+1..base+3，先讓別件物品的紀錄佔住這些 ID
+    for i = 1, 3 do G.store.item[base + i] = { toolingState() } end
+    local okRot, RN = pcall(rotate, p, RW, LATHE_N, 1, 0)
+    check("7c. 暫時物品的 ID 撞到別件物品的紀錄：旋轉照格序、那些紀錄不動",
+        okRot and toolings(RN) == "3" and same(G.store.item[base + 1], { toolingState() })
+        and same(G.store.item[base + 2], { toolingState() }) and same(G.store.item[base + 3], { toolingState() }))
 
     -- ===== 7d. 拿起時背包多出別的物品 =====
     reset()
@@ -1294,19 +1307,17 @@ local function suite()
         placed.thump and item.md.movableData == nil and item.md.modData.movableData.Machinery ~= nil)
     G.store.item = {} -- 紀錄作廢，或裝補丁前拿起
     moved = placeAt(p, item, { GRINDER }, 14, 10)[1]
-    check("20. 沒有紀錄時照 modData.modData 收下、零件拆得下來",
-        same(stateOf(moved), wheelState(WHEEL_MAX)) and removePart(p, moved) == true and countType(p, WHEEL) == 1)
+    check("20. 沒有紀錄時不照 modData.modData 收下、拆不出零件",
+        stateOf(moved) == nil and removePart(p, moved) == false and countType(p, WHEEL) == 0)
 
-    -- ===== 21. 多格單一物品的整串鏡像 =====
+    -- ===== 21. 多格單一物品紀錄作廢 =====
     reset()
     p = newPlayer(0)
     local T2 = lathe(LATHE_W, 20, 20, 0, 1)
     install(p, T2[3], TOOLING, TOOLING_TYPE)
     single = pickSingle(p, T2)
-    check("21. 整串鏡像照格序（前兩格沒有狀態）",
-        single.md[TAG][1] == false and single.md[TAG][2] == false and single.md[TAG][3].parts[TOOLING] ~= nil)
     G.store.item = {}
-    check("21. 紀錄作廢後放下：照整串鏡像收下，刀具照格序在 _5", toolings(placeAt(p, single, LATHE_N, 30, 30, 1, 0)) == "3")
+    check("21. 紀錄作廢後放下：不照物品上的鏡像收下，三格都不帶刀具", toolings(placeAt(p, single, LATHE_N, 30, 30, 1, 0)) == "")
     T2 = lathe(LATHE_W, 40, 20, 0, 1)
     T2[1].thump = true -- 放下過的家具：原版拿成單一物品時把錨點的 modData 存到物品（:1290-1293）
     forge(T2[1], toolingState())
@@ -1375,7 +1386,8 @@ local function suite()
     reset()
     p = newPlayer(0)
     item = newItem("Moveables." .. LATHE_N[1])
-    item.md.modData = { movableData = { Machinery = toolingState() } } -- 補丁前從放下過的車床（IsoThumpable）拿起
+    item.md.modData = { movableData = { Machinery = toolingState() } } -- 從放下過的車床（IsoThumpable）拿起
+    G.store.item[item.id] = { toolingState() }
     getSquare(20, 21, 0):AddWorldInventoryItem(item)
     W = placeAt(p, item, LATHE_N, 20, 20, 1, 0)
     check("24. 從地上放下、物品還在：物品上的鏡像拿掉，物件上的刀具還在（原版把物品的表直接放進物件）",
@@ -1397,8 +1409,7 @@ local function suite()
     local saw = Machinery.Registry.getForEntity(moved)
     ok, err = removePart(p, moved, "blade")
     check("25. 放下後是機器、不收偽造的鋸片、拆不出來",
-        saw ~= nil and G.store.obj[keyOf(moved, saw.id)] == false and ok == false and countType(p, BLADE) == 0
-        and printedMatching(LOG .. "adopted") == 0)
+        saw ~= nil and G.store.obj[keyOf(moved, saw.id)] == false and ok == false and countType(p, BLADE) == 0)
     o = loadObject(put(newObject("furniture_seating_indoor_01_0"), 20, 10, 0))
     o.spr, o.thump = SAW, true
     forge(o, sawState)
@@ -1406,7 +1417,7 @@ local function suite()
     G.store.item = {} -- 紀錄作廢
     moved = placeAt(p, item, { SAW }, 22, 10)[1]
     check("25. 放下過的家具（IsoThumpable）換圖塊：紀錄作廢後放下也不收",
-        stateOf(moved) == nil and removePart(p, moved, "blade") == false and printedMatching(LOG .. "adopted") == 0)
+        stateOf(moved) == nil and removePart(p, moved, "blade") == false)
     item = pickOne(p, loadObject(put(newObject("furniture_seating_indoor_01_0"), 30, 10, 0)))
     check("25. 一般家具拿起不留紀錄", G.store.item[item.id] == nil)
     item = p.inv:AddItem("Moveables.furniture_seating_indoor_01_0")
@@ -1436,7 +1447,7 @@ local function suite()
     W = placeAt(p, pickSingle(p, tank), { TANK[1], TANK[2] }, 20, 10, 1, 0)
     check("27. 拿成單一物品再放下：兩格都是機器、記成沒有狀態，不收錨點上偽造的丙烷",
         size(G.store.item) == 0 and stateOf(W[1]) == nil and G.store.obj[keyOf(W[1], "propaneStorage")] == false
-        and G.store.obj[keyOf(W[2], "propaneStorage")] == false and printedMatching(LOG .. "adopted") == 0)
+        and G.store.obj[keyOf(W[2], "propaneStorage")] == false and printedMatching(LOG .. "ignored") == 0)
 
     -- ===== 負對照 =====
     reset()
@@ -1490,10 +1501,8 @@ if arg and arg[1] == "--mutants" then
         { "拒絕旋轉還放下", { "if turning and scope.blocked then return end", "" } },
         { "診斷重算已取用的格", { "for i = head, #queue do", "for i = 1, #queue do" } },
         { "存量零也算正", { "r.drumUnits > 0", "r.drumUnits >= 0" } },
-        { "旋轉看暫時物品", { "        if item and not s.rotate then", "        if item then" } },
         { "單一物品只留一筆", { "store.item[found:getID()] = s.collect", "store.item[found:getID()] = { s.collect[1] }" } },
         { "單一物品不寫鏡像", { "                        write(found, r)\n", "" } },
-        { "單一物品不寫整串", { "                        found:getModData()[TAG] = copyTable(s.collect)\n", "" } },
         { "新物品不比 ID", { "if not known[it:getID()] and instanceof(it, \"Moveable\")", "if instanceof(it, \"Moveable\")" } },
         { "新物品不比圖塊", { " and it:getWorldSprite() == anchor then", " then" } },
         { "分不出照綁", { "            if found and not extra then", "            if found then" } },
@@ -1503,20 +1512,21 @@ if arg and arg[1] == "--mutants" then
         { "放下不寫回", { "                if not matches(obj, machine, rec) then\n                    write(obj, rec)", "                if false then\n                    write(obj, rec)" } },
         { "非機器格不清", { "                    mv[KEY] = nil\n                    obj:transmitModData()\n", "" } },
         { "非機器格不送出", { "                    mv[KEY] = nil\n                    obj:transmitModData()\n", "                    mv[KEY] = nil\n" } },
-        { "不收舊物品", { "            if bundle == nil then bundle, adopt = legacy(item), true end\n", "" } },
-        { "物品不讀整串", { "        if type(md[TAG]) == \"table\" then\n            local out = {}", "        if false then\n            local out = {}" } },
-        { "物品不讀 thumpable", { "            st = md.modData.movableData[KEY]\n", "" } },
+        { "旋轉看暫時物品", { "if item and not s.rotate then", "if item then" } },
+        { "沒紀錄的物品照收", { "if unrecorded then rec = false else", "if unrecorded then rec = snapshot(obj, machine) else" } },
+        { "沒紀錄的物品不印", { "                    if unrecorded then note(character, \"unrecorded\", \"ignored unrecorded state at \" .. key) end\n", "" } },
+        { "有紀錄照印", { "if unrecorded then note(", "if true then note(" } },
+        { "沒有狀態也印", { "                    if unrecorded then note(character, \"unrecorded\", \"ignored unrecorded state at \" .. key) end\n                end\n", "                end\n                if unrecorded then note(character, \"unrecorded\", \"ignored unrecorded state at \" .. key) end\n" } },
+        { "不清舊鏡像", { "        md[TAG] = nil -- 舊版補丁寫在物品上的整串鏡像\n", "" } },
         { "沒放成照用掉", { "            if obj then s.used[id] = from else s.queue, s.head = {}, 1 end\n", "            s.used[id] = from\n" } },
         { "沒放成不清 queue", { "            if obj then s.used[id] = from else s.queue, s.head = {}, 1 end\n", "            if obj then s.used[id] = from end\n" } },
-        { "丟錯前就算用掉", { "                s.queue, s.head, s.adopt, from = bundle, 1, adopt, item\n",
-            "                s.queue, s.head, s.adopt, from = bundle, 1, adopt, item\n                s.used[id] = item\n" } },
+        { "丟錯前就算用掉", { "                s.queue, s.head, from = bundle, 1, item\n",
+            "                s.queue, s.head, from = bundle, 1, item\n                s.used[id] = item\n" } },
         { "放下不藏暫存", { "        local saved = scope\n        scope = nil\n", "        local saved = scope\n" } },
         { "不包做出來的機器", { "                if key then store.obj[key] = snapshot(o, machine) end\n                break", "                break" } },
         { "拿掉 pcall", { "local ok, a, b, c, d = pcall(O.execute, player, command, args)", "local ok, a, b, c, d = true, O.execute(player, command, args)" } },
         { "丟錯不帶堆疊", { "error(a, b or 0)", "error(a, 0)" } },
         { "優先度改 5", { "local LOAD_PRIORITY = 3", "local LOAD_PRIORITY = 5" } },
-        { "收養不印", { 'if blank(rec) then rec = false else note(character, "adopt"', 'if blank(rec) then rec = false elseif false then note(character, "adopt"' } },
-        { "收養空狀態照表記", { "if blank(rec) then rec = false else note(", "if blank(rec) then else note(" } },
         { "不拿掉移除的機器紀錄", { "keyOf(object, machine)\n        if key then store.obj[key] = nil end", "keyOf(object, machine)\n" } },
         { "拿起不認潛在機器格", { "rec, tracked = false, machineTile(object)", "rec, tracked = false, false" } },
         { "潛在機器格不清鏡像", { "                if not key then clearMirror(item) end\n", "" } },
