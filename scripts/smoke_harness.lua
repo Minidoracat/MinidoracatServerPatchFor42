@@ -497,12 +497,19 @@ local function salvageCar(script)
     function part:getModData() return self.modData end
     local car = { part = part, transmits = 0, class = "BaseVehicle" }
     function car:getScript() return { getFullName = function() return script end } end
+    function car:getSqlId() return 42 end
     function car:transmitPartModData() self.transmits = self.transmits + 1 end
     return car
 end
+local salvageLog
 local function salvageTake(car, who)
-    return ISTakeEngineParts.complete({ part = car.part, vehicle = car, item = {}, character = who })
+    salvageLog = {}
+    print = function(...) salvageLog[#salvageLog + 1] = table.concat({ ... }, " ") end
+    local result = ISTakeEngineParts.complete({ part = car.part, vehicle = car, item = {}, character = who })
+    print = realPrint
+    return result
 end
+local function salvageLogged(text) return #salvageLog == 1 and salvageLog[1]:find(text, 1, true) ~= nil end
 
 print("情境四之十六：專用服 damnlib 在場，拿過引擎零件的裝甲車只算高於下限的部分")
 MSP_DamnEngineSalvage = nil
@@ -515,20 +522,22 @@ check(#lines == 1 and lines[1]:find("engine salvage guard installed", 1, true) ~
     "OnInitGlobalModData 時包上 complete、印一行 installed")
 local armored, plain = salvageCar("Base.86oshkoshUSMC"), salvageCar("Base.CarNormal")
 local mech = { got = 0, getUsername = function() return "smoke" end }
+function mech:getInventory() return { getCountType = function() return self.got end } end
 check(salvageTake(armored, mech) == true and mech.got == 15 and armored.part.cond == 0 and armored.part.modData.saveCond == 0
-    and armored.part.modData["msp:engineHarvested"] == true and armored.transmits == 1, "第一次照原版全給，拿完清基準、記標記、送出")
+    and armored.part.modData["msp:engineHarvested"] == true and armored.transmits == 1
+    and salvageLogged("engine parts taken: Base.86oshkoshUSMC vehicle=42 engine=60 parts=15 by smoke"),
+    "第一次照原版全給，拿完清基準、記標記、送出、印一行紀錄")
 armored.part.cond = 19
-local salvageLog = {}
-print = function(...) salvageLog[#salvageLog + 1] = table.concat({ ... }, " ") end
-local second = salvageTake(armored, mech)
-print = realPrint
-check(second == false and mech.got == 15 and armored.part.cond == 19 and #salvageLog == 1
-    and salvageLog[1]:find("engine salvage refused Base.86oshkoshUSMC Engine 19 (floor 19) by smoke (1 total)", 1, true) ~= nil,
+check(salvageTake(armored, mech) == false and mech.got == 15 and armored.part.cond == 19
+    and salvageLogged("engine salvage refused Base.86oshkoshUSMC Engine 19 (floor 19) by smoke (1 total)"),
     "補回下限後再拿：拒絕、沒有零件、耐久不變、印一行")
 armored.part.cond = 60
-check(salvageTake(armored, mech) == true and mech.got == 25 and armored.part.cond == 0, "修到 60 再拿：只算高於下限的 41（10 個）")
+check(salvageTake(armored, mech) == true and mech.got == 25 and armored.part.cond == 0
+    and salvageLogged("vehicle=42 engine=60 parts=10 by smoke"), "修到 60 再拿：只算高於下限的 41（10 個），紀錄寫實際拿到的數量")
 check(salvageTake(plain, mech) == true and mech.got == 40 and plain.part.modData.saveCond == 60
-    and plain.part.modData["msp:engineHarvested"] == nil and plain.transmits == 0, "非裝甲車：照原版、零件資料不動")
+    and plain.part.modData["msp:engineHarvested"] == nil and plain.transmits == 0
+    and salvageLogged("engine parts taken: Base.CarNormal vehicle=42 engine=60 parts=15 by smoke"),
+    "非裝甲車：照原版、零件資料不動、印一行紀錄")
 
 print("情境四之十七：單機與 damnlib 缺席＝拿引擎零件補丁零行為")
 for _, case in ipairs({ { "單機", false, { "damnlib", "MinidoracatServerPatchFor42" } }, { "damnlib 缺席", true, { "MinidoracatServerPatchFor42" } } }) do

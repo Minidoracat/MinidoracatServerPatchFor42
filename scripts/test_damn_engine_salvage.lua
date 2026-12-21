@@ -82,6 +82,7 @@ function ISBaseTimedAction.new(cls, character) return setmetatable({ character =
 local function newVehicle(id, script, conds, x, y)
     local v = { parts = {}, order = {}, class = "BaseVehicle", sent = {}, clientMd = {}, modTransmits = 0 }
     function v:getId() return id end
+    function v:getSqlId() return 7000 + id end -- 存檔編號，和連線用的 getId() 不同
     function v:getMechanicalID() return "m" .. id end
     function v:getScript()
         return { getFullName = function() return script end, getEngineRepairLevel = function() return 4 end }
@@ -133,7 +134,13 @@ local function newPlayer(name, x, y, level)
     function p:getPerkLevel() return self.level end
     function p:getInventory()
         local owner = self
-        return { AddItems = function(_, _, n) owner.parts = owner.parts + n return { n = n } end }
+        return {
+            AddItems = function(_, _, n) owner.parts = owner.parts + n return { n = n } end,
+            getCountType = function(_, item)
+                assert(item == "Base.EngineParts", "數了別的物品：" .. tostring(item))
+                return owner.parts
+            end,
+        }
     end
     function p:sendObjectChange() self.changes = self.changes + 1 end
     function p:addMechanicsItem(key) self.mech[key] = true end
@@ -503,7 +510,65 @@ local function suite()
     check("耐久 0 的引擎：交給原版、不記標記、基準不動", t.r == true and t.got == 0 and v.parts.Engine.modData[MARK] == nil
         and v.parts.Engine.modData.saveCond == 40 and v.modTransmits == 0)
 
-    -- 10. log 節流：每個玩家第 1、10、100…次
+    -- 10. 拿成紀錄：不分車種每次一行（車種、存檔編號、拿之前的耐久、實際拿到幾個、玩家）；沒拿成不記
+    local TAKEN = "[MinidoracatServerPatchFor42][damnlib] engine parts taken: "
+    for _, script in ipairs({ CAR, P19A }) do
+        reset({ patch = true })
+        v = newVehicle(3, script, { Engine = 60 }, 100, 100)
+        p = newPlayer("alice", 100, 103)
+        p.parts = 7 -- 身上原本就有的不算
+        take(p, v)
+        check("紀錄：" .. script .. " 拿成時一行，數量是這次拿到的 15 個",
+            printed[#printed] == TAKEN .. script .. " vehicle=7003 engine=60 parts=15 by alice" and printedMatching(TAKEN) == 1)
+        take(p, v)
+        check("紀錄：" .. script .. " 引擎已是 0 時不記", printedMatching(TAKEN) == 1)
+    end
+    -- 內層回 false 或丟錯：結果原樣往外傳、不記（一般車、裝甲車、讀不到裝甲守衛三條路徑）
+    for _, case in ipairs({ { CAR }, { P19A }, { P19A, "noGuard" } }) do
+        for _, mode in ipairs({ "refuse", "error" }) do
+            reset({ patch = true })
+            if case[2] then MSP_DamnArmorCommandGuard = nil end
+            v = newVehicle(3, case[1], { Engine = 60 }, 100, 100)
+            innerMode = mode
+            local ran, res = realPcall(take, newPlayer("alice", 100, 103), v)
+            local passed = ran and res.r == false
+            if mode == "error" then passed = not ran and tostring(res):find("inner boom", 1, true) ~= nil end
+            check("紀錄：" .. case[1] .. (case[2] and "（讀不到守衛）" or "") .. " 內層" .. (mode == "refuse" and "回 false" or "丟錯")
+                .. "時原樣往外傳、不記", passed and innerCalls == 1 and v.parts.Engine:getCondition() == 60 and printedMatching(TAKEN) == 0)
+        end
+    end
+    -- 引擎耐久低、抽到的除數大時原版給 0 個，引擎照樣歸 0：照記 parts=0
+    local realRand = ZombRand
+    ZombRand = function(_, b) return math.ceil(b) - 1 end
+    for _, script in ipairs({ CAR, P19A }) do
+        reset({ patch = true })
+        v = newVehicle(3, script, { Engine = 11 }, 100, 100)
+        take(newPlayer("alice", 100, 103), v)
+        check("紀錄：" .. script .. " 拿到 0 個也記", printedMatching(TAKEN .. script .. " vehicle=7003 engine=11 parts=0 by alice") == 1)
+    end
+    ZombRand = realRand
+    reset({ patch = true })
+    v = newVehicle(3, P19A, { Engine = 60 }, 100, 100)
+    v.parts.Engine.modData[MARK] = true
+    p = newPlayer("alice", 100, 103)
+    take(p, v)
+    check("紀錄：拿過、修好後再拿，記扣之前的耐久 60 與實際拿到的 10 個",
+        printedMatching(TAKEN .. P19A .. " vehicle=7003 engine=60 parts=10 by alice") == 1)
+    v.parts.Engine:setCondition(19)
+    take(p, v)
+    check("紀錄：被本補丁拒絕時只有拒絕那行", printedMatching(TAKEN) == 1 and printedMatching("engine salvage refused") == 1)
+    reset({ patch = true })
+    v = newVehicle(3, P19A, { Engine = 60 }, 100, 100)
+    innerMode = "errorAfter"
+    realPcall(take, newPlayer("alice", 100, 103), v)
+    check("紀錄：拿完才丟錯照記", printedMatching(TAKEN .. P19A .. " vehicle=7003 engine=60 parts=15 by alice") == 1)
+    reset({ patch = true })
+    MSP_DamnArmorCommandGuard = nil
+    v = newVehicle(3, P19A, { Engine = 60 }, 100, 100)
+    take(newPlayer("alice", 100, 103), v)
+    check("紀錄：讀不到裝甲守衛時照記", printedMatching(TAKEN .. P19A .. " vehicle=7003 engine=60 parts=15 by alice") == 1)
+
+    -- 11. log 節流：每個玩家第 1、10、100…次
     reset({ patch = true })
     v = newVehicle(1, P19A, { Engine = 19 }, 100, 100)
     v.parts.Engine.modData[MARK] = true
@@ -536,14 +601,25 @@ if arg and arg[1] == "--mutants" then
         { "不送零件資料", "            v:transmitPartModData(part)\n", "" },
         { "不丟舊基準", "            if r then r.parts[id] = nil end\n", "" },
         { "丟掉整台車的舊基準", "if r then r.parts[id] = nil end", "if r then guard.recent[v] = nil end" },
-        { "非裝甲車也處理", "        if not guard.ARMOR[script] then return inner(self) end\n", "" },
+        { "非裝甲車也處理", "if not ready or not guard.ARMOR[script] then", "if not ready then" },
         { "錯誤吞掉", "        if not ok then error(result, trace or 0) end\n", "" },
         { "錯誤堆疊換成 0", "error(result, trace or 0)", "error(result, 0)" },
         { "丟錯時不清", "elseif after == 0 and", "elseif ok and after == 0 and" },
         { "不擋重包", "    if prev ~= nil and current == prev.wrapper then return end\n", "" },
-        { "讀不到守衛就丟錯", 'if type(guard) ~= "table" or type(guard.ARMOR) ~= "table" or type(guard.FLOOR) ~= "table" then',
-            "if guard == nil then" },
-        { "inactive 每次都印", "            if not warned then", "            if true then" },
+        { "守衛沒有 FLOOR 表也照跑", ' and type(guard.FLOOR) == "table"', "" },
+        { "inactive 每次都印", "if not ready and not warned then", "if not ready then" },
+        { "紀錄用連線編號", "v:getSqlId()", "v:getId()" },
+        { "紀錄把原本就有的也算進去", ":getCountType(PARTS) - had)", ":getCountType(PARTS))" },
+        { "一般車永遠回成功", "            return result\n        end\n        local id, md", "            return true\n        end\n        local id, md" },
+        { "一般車吞掉內層錯誤", "            local result = inner(self)\n", "            local _, result = pcall(inner, self)\n" },
+        { "拿到 0 個就不記", "    local function logTaken(self, v, script, cond, had)\n",
+            "    local function logTaken(self, v, script, cond, had)\n        if self.character:getInventory():getCountType(PARTS) == had then return end\n" },
+        { "一般車不記", "if cond > 0 and part:getCondition() == 0 then logTaken(self, v, script, cond, had) end", "" },
+        { "一般車沒拿成也記", "if cond > 0 and part:getCondition() == 0 then logTaken", "if cond > 0 then logTaken" },
+        { "一般車引擎 0 也記", "if cond > 0 and part:getCondition() == 0 then logTaken", "if part:getCondition() == 0 then logTaken" },
+        { "裝甲車不記", "            logTaken(self, v, script, cond, had)\n        end\n        if not ok", "        end\n        if not ok" },
+        { "裝甲車記扣過的耐久", "            logTaken(self, v, script, cond, had)\n        end\n        if not ok",
+            "            logTaken(self, v, script, cut or cond, had)\n        end\n        if not ok" },
         { "不是引擎也處理", ' or part:getId() ~= "Engine"', "" },
         { "不檢查零件型別", 'not instanceof(part, "VehiclePart") or ', "" },
         { "不檢查車的型別", ' or not instanceof(v, "BaseVehicle")', "" },
