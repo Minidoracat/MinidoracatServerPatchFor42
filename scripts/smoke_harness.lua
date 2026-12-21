@@ -1014,6 +1014,59 @@ do
     check(lamp.distance > 1, "只有右燈也能照明")
 end
 
+-- Mirage Wardrobe 脫下探針（server/Patches/MirageWardrobe42/MSP_UnequipMissingItemProbe.lua）：伺服器接受脫下請求後經
+-- serverStart 記下找不到物品的請求。原版與上游真檔差分、節流與突變在 scripts/test_unequip_missing_item_probe.lua；
+-- 這裡守住安裝條件、installed log、找不到物品時記一行且不動動作。
+do
+    local PROBE = MEDIA .. "/server/Patches/MirageWardrobe42/MSP_UnequipMissingItemProbe.lua"
+    local realPrint, savedModData, savedInstanceof = print, ModData, instanceof
+    function instanceof(o, class) return type(o) == "table" and o.class == class end
+    local function loadProbe(mods, server)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        function isServer() return server end
+        MSP_UnequipMissingItemProbe = nil
+        ModData = { get = function() return nil end }
+        ISBaseTimedAction = {}
+        ISUnequipAction = setmetatable({}, { __index = ISBaseTimedAction })
+        ISUnequipAction.__index = ISUnequipAction
+        function ISUnequipAction:new(character, item, maxTimeInit, reason)
+            return setmetatable({ character = character, item = item, maxTimeInit = maxTimeInit, reason = reason }, self)
+        end
+        local out = {}
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(dofile, PROBE)
+        print = realPrint
+        function isServer() return true end
+        if not ok then error(err) end
+        return out
+    end
+    local worn = { size = function() return 0 end }
+    local player = { class = "IsoPlayer", getUsername = function() return "smoke" end, getID = function() return 7 end,
+        getPrimaryHandItem = function() return nil end, getSecondaryHandItem = function() return nil end,
+        isAsleep = function() return false end, getWornItems = function() return worn end, getInventory = function() return {} end }
+
+    print("情境二十一：Mirage Wardrobe 在場（伺服器），找不到物品的脫下請求記一行、動作不變")
+    local out = loadProbe({ "MirageWardrobe42", "MinidoracatServerPatchFor42" }, true)
+    local action = ISUnequipAction:new(player, nil, 50, nil)
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    local ok = pcall(action.serverStart, action)
+    print = realPrint
+    check(ok and #out == 2 and out[1]:find("unequip probe installed", 1, true) ~= nil
+        and out[2]:find("unequip item missing: player=smoke n=1 maxTime=50 reason=nil outcome=:118", 1, true) ~= nil
+        and action.item == nil and action.maxTimeInit == 50 and rawget(action, "serverStart") == nil,
+        "印一行 installed、記一行缺件、動作欄位不變")
+
+    print("情境二十二：Mirage Wardrobe 缺席、或不是伺服器＝探針零行為")
+    for _, case in ipairs({ { "上游缺席", { "MinidoracatServerPatchFor42" }, true }, { "單機／客戶端", { "MirageWardrobe42" }, false } }) do
+        out = loadProbe(case[2], case[3])
+        check(rawget(ISUnequipAction, "serverStart") == nil and MSP_UnequipMissingItemProbe == nil and #out == 0,
+            case[1] .. "：不加 serverStart、不設全域表、不印 log")
+    end
+    ModData, instanceof = savedModData, savedInstanceof
+end
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
