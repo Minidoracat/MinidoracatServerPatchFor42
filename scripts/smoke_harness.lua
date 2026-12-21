@@ -477,6 +477,72 @@ for _, case in ipairs({ { "單機", false, { "damnlib", "MinidoracatServerPatchF
 end
 isServer = realIsServer
 
+-- 裝甲車拿取引擎零件（server/Patches/damnlib/MSP_DamnEngineSalvage.lua）：原版與 damnlib 真檔差分、突變在
+-- scripts/test_damn_engine_salvage.lua；這裡守住安裝條件與「拿過一次後只算高於下限的部分、不足就拒絕」。
+local SALVAGE = "/server/Patches/damnlib/MSP_DamnEngineSalvage.lua"
+local function takeClass()
+    local cls = {}
+    function cls.complete(self) -- 原版的形狀：依耐久給零件、引擎歸 0、回 true
+        self.character.got = self.character.got + math.floor(self.part:getCondition() / 4)
+        self.part:setCondition(0)
+        return true
+    end
+    return cls
+end
+local function salvageCar(script)
+    local part = { cond = 60, modData = { saveCond = 60 }, class = "VehiclePart" }
+    function part:getId() return "Engine" end
+    function part:getCondition() return self.cond end
+    function part:setCondition(c) self.cond = c end
+    function part:getModData() return self.modData end
+    local car = { part = part, transmits = 0, class = "BaseVehicle" }
+    function car:getScript() return { getFullName = function() return script end } end
+    function car:transmitPartModData() self.transmits = self.transmits + 1 end
+    return car
+end
+local function salvageTake(car, who)
+    return ISTakeEngineParts.complete({ part = car.part, vehicle = car, item = {}, character = who })
+end
+
+print("情境四之十六：專用服 damnlib 在場，拿過引擎零件的裝甲車只算高於下限的部分")
+MSP_DamnEngineSalvage = nil
+MSP_DamnArmorCommandGuard = { ARMOR = { ["Base.86oshkoshUSMC"] = true }, FLOOR = { ["Base.86oshkoshUSMC"] = { Engine = 19 } }, recent = {} }
+ISTakeEngineParts = takeClass()
+local takeOriginal = ISTakeEngineParts.complete
+lines = loadDamn(SALVAGE, { "damnlib", "MinidoracatServerPatchFor42" }, {})
+check(#lines == 1 and lines[1]:find("engine salvage guard installed", 1, true) ~= nil
+    and ISTakeEngineParts.complete == MSP_DamnEngineSalvage.wrapper and MSP_DamnEngineSalvage.inner == takeOriginal,
+    "OnInitGlobalModData 時包上 complete、印一行 installed")
+local armored, plain = salvageCar("Base.86oshkoshUSMC"), salvageCar("Base.CarNormal")
+local mech = { got = 0, getUsername = function() return "smoke" end }
+check(salvageTake(armored, mech) == true and mech.got == 15 and armored.part.cond == 0 and armored.part.modData.saveCond == 0
+    and armored.part.modData["msp:engineHarvested"] == true and armored.transmits == 1, "第一次照原版全給，拿完清基準、記標記、送出")
+armored.part.cond = 19
+local salvageLog = {}
+print = function(...) salvageLog[#salvageLog + 1] = table.concat({ ... }, " ") end
+local second = salvageTake(armored, mech)
+print = realPrint
+check(second == false and mech.got == 15 and armored.part.cond == 19 and #salvageLog == 1
+    and salvageLog[1]:find("engine salvage refused Base.86oshkoshUSMC Engine 19 (floor 19) by smoke (1 total)", 1, true) ~= nil,
+    "補回下限後再拿：拒絕、沒有零件、耐久不變、印一行")
+armored.part.cond = 60
+check(salvageTake(armored, mech) == true and mech.got == 25 and armored.part.cond == 0, "修到 60 再拿：只算高於下限的 41（10 個）")
+check(salvageTake(plain, mech) == true and mech.got == 40 and plain.part.modData.saveCond == 60
+    and plain.part.modData["msp:engineHarvested"] == nil and plain.transmits == 0, "非裝甲車：照原版、零件資料不動")
+
+print("情境四之十七：單機與 damnlib 缺席＝拿引擎零件補丁零行為")
+for _, case in ipairs({ { "單機", false, { "damnlib", "MinidoracatServerPatchFor42" } }, { "damnlib 缺席", true, { "MinidoracatServerPatchFor42" } } }) do
+    isServer = function() return case[2] end
+    MSP_DamnEngineSalvage = nil
+    ISTakeEngineParts = takeClass()
+    local fn = ISTakeEngineParts.complete
+    lines = loadDamn(SALVAGE, case[3], {})
+    check(#initModDataHandlers == 0 and MSP_DamnEngineSalvage == nil and #lines == 0 and ISTakeEngineParts.complete == fn,
+        case[1] .. "：不註冊、不設全域表、不印 log、不換函式")
+end
+isServer = realIsServer
+MSP_DamnArmorCommandGuard, ISTakeEngineParts = nil, nil
+
 local function loadSling(file, mods, client)
     local set = {}
     for _, id in ipairs(mods) do set[id] = true end
