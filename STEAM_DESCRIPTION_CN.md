@@ -1,36 +1,30 @@
-[h1]🩹 Minidoracat Server Patch[/h1]
-[h3]By Minidoracat[/h3]
+[b]这是本服专用的补丁，其他玩家和服务器请不要安装。[/b]
+只给 TW PVE Minidoracat Build 42 Server #1 用，本服玩家也不必手动订阅。
 
-[hr][/hr]
+必装：没有｜只供本服使用｜本服玩家进服时，游戏会自动下载
+⚠️ [b]已经误装的人请先备份存档，不要直接移除或换成其他 MOD。[/b]靠本补丁保留的旧背包和里面的东西可能消失；有装 Machinery 的，停用一阵子再装回，手上还没放下的机器放下后可能变空。
 
-[h2]✨ 这是什么[/h2]
-[TW] PVE Minidoracat Build 42 Server #1 专用的定制补丁层。针对本服的 MOD 组合做的调整都放在这里，内容按本服需求随时增减。
-
-[h2]⛔ 本服专用，其他服务器请勿使用[/h2]
-[b]这是 [TW] PVE Minidoracat Build 42 Server #1 的专用补丁，不是给一般玩家或其他服务器用的 MOD。[/b]本服玩家不必手动订阅，进服时游戏会自动下载。
+[h2]✨ 这个补丁做什么[/h2]
 [list]
-[*] 内容只按本服的 MOD 组合与存档调整，随时可能增减，不另行通知，也不保证兼容。
-[*] 它会改动其他 MOD 的行为，并始终启用已从创意工坊下架的“[B42.20] Bag Upgrade Plus”的物品与配方；装在其他服务器或单人存档上，可能出现物品、配方或存档异常。
-[*] [b]自行安装于本服以外的环境，造成的任何问题（含存档损坏或物品丢失）概不负责，也不提供支持。[/b]
+[*] 按本服的 MOD 组合，改动其他 MOD 的行为。
+[*] 保留已从创意工坊下架的「Bag Upgrade Plus」物品。旧版的背包升降级配方已移除。
+[*] 内容按本服需求随时增减，不另行通知，也不保证兼容。
 [/list]
 
-[h2]📋 MOD 信息[/h2]
-[list]
-[*] [b]适用范围:[/b] 仅限本服
-[*] [b]Workshop ID:[/b] 3794834559
-[*] [b]Mod ID:[/b] MinidoracatServerPatchFor42
-[/list]
+[h2]🚀 怎么开始[/h2]
+[olist]
+[*] [b]本服玩家：[/b]不用做什么，进服时游戏会自动下载。
+[*] [b]其他服主：[/b]只想修复原版错误，请用 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858]Minidoracat Fixes[/url]。
+[/olist]
 
-[h2]💬 意见反馈与交流[/h2]
-[list]
-[*] [b]QQ交流群：[/b]1131095572（MOD问题反馈、更新通知）
-[*] [url=https://discord.gg/Gur2V67]Discord 社区[/url]
-[/list]
+[h2]❓ 常被问的[/h2]
+[b]我在本服玩，要订阅吗？[/b]不用，进服时游戏会自动下载。
+[b]可以装在我的服务器或单人存档吗？[/b]请不要。内容只配合本服的 MOD 组合与存档，装在别处，物品、配方或存档可能出现异常。
+[b]已经自己装了，出问题怎么办？[/b]自行安装于本服以外造成的任何问题（含存档损坏或物品丢失）概不负责，也不提供支持。
 
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列合集[/url]｜[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]作者的服务器 MOD 合集[/url]（台湾主机、纯 PVE）
+💬 QQ交流群：1131095572（MOD问题反馈、更新通知）｜[url=https://discord.gg/Gur2V67]Discord[/url]｜[url=https://github.com/Minidoracat/MinidoracatServerPatchFor42]源代码（GitHub）[/url]
+☕ 觉得有帮助，请在这页点个 👍 赞。MOD 永远免费，也可以[url=https://ko-fi.com/minidoracat]请我喝杯咖啡[/url]。
 
-[h2]☕ 支持作者[/h2]
-觉得有帮助的话，请在这页点个 👍 赞、到 GitHub 给个 ⭐ 星星，让更多玩家找得到它。
-MOD 永远免费，源代码公开在 GitHub。喜欢的话可以请我喝杯咖啡，赞助会用在服务器与 MOD 开发上。
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatServerPatchFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+Workshop ID: 3794834559
+Mod ID: MinidoracatServerPatchFor42

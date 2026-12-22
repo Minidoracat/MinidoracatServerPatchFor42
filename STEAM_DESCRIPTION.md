@@ -1,35 +1,30 @@
-[h1]🩹 Minidoracat Server Patch[/h1]
-[h3]By Minidoracat[/h3]
+[b]這是本服專用的補丁，其他玩家和伺服器請不要安裝。[/b]
+只給 TW PVE Minidoracat Build 42 Server #1 用，本服玩家也不必手動訂閱。
 
-[hr][/hr]
+必裝：沒有｜只供本服使用｜本服玩家進服時，遊戲會自動下載
+⚠️ [b]已經誤裝的人請先備份存檔，不要直接移除或換成其他 MOD。[/b]靠本補丁保留的舊背包和裡面的東西可能消失；有裝 Machinery 的，停用一陣子再裝回，手上還沒放下的機器放下後可能變空。
 
-[h2]✨ 這是什麼[/h2]
-[TW] PVE Minidoracat Build 42 Server #1 專用的客製補丁層。針對本服的 MOD 組合做的調整都放在這裡，內容依本服需求隨時增減。
-
-[h2]⛔ 本服專用，其他伺服器請勿使用[/h2]
-[b]這是 [TW] PVE Minidoracat Build 42 Server #1 的專用補丁，不是給一般玩家或其他伺服器用的 MOD。[/b]本服玩家不必手動訂閱，進服時遊戲會自動下載。
+[h2]✨ 這個補丁做什麼[/h2]
 [list]
-[*] 內容只依本服的 MOD 組合與存檔調整，隨時可能增減，不另行通知，也不保證相容。
-[*] 它會改動其他 MOD 的行為，並永遠啟用已從工作坊下架的「[B42.20] Bag Upgrade Plus」的物品與配方；裝在其他伺服器或單人存檔上，可能出現物品、配方或存檔異常。
-[*] [b]自行安裝於本服以外的環境，造成的任何問題（含存檔損壞或物品遺失）恕不負責，也不提供支援。[/b]
+[*] 依本服的 MOD 組合，改動其他 MOD 的行為。
+[*] 保留已從工作坊下架的「Bag Upgrade Plus」物品。舊版的背包升降級配方已移除。
+[*] 內容依本服需求隨時增減，不另行通知，也不保證相容。
 [/list]
 
-[h2]📋 MOD 資訊[/h2]
-[list]
-[*] [b]適用範圍:[/b] 僅限本服
-[*] [b]Workshop ID:[/b] 3794834559
-[*] [b]Mod ID:[/b] MinidoracatServerPatchFor42
-[/list]
+[h2]🚀 怎麼開始[/h2]
+[olist]
+[*] [b]本服玩家：[/b]不用做什麼，進服時遊戲會自動下載。
+[*] [b]其他服主：[/b]只想修正原版錯誤，請用 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858]Minidoracat Fixes[/url]。
+[/olist]
 
-[h2]💬 意見回饋與交流[/h2]
-[list]
-[*] [url=https://discord.gg/Gur2V67]Discord 社群[/url]
-[/list]
+[h2]❓ 常被問的[/h2]
+[b]我在本服玩，要訂閱嗎？[/b]不用，進服時遊戲會自動下載。
+[b]可以裝在我的伺服器或單人存檔嗎？[/b]請不要。內容只配合本服的 MOD 組合與存檔，裝在別處，物品、配方或存檔可能出現異常。
+[b]已經自己裝了，出問題怎麼辦？[/b]自行安裝於本服以外造成的任何問題（含存檔損壞或物品遺失）恕不負責，也不提供支援。
 
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列收藏[/url]｜[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]作者的伺服器 MOD 合集[/url]（台灣主機、純 PVE）
+💬 [url=https://discord.gg/Gur2V67]Discord[/url]｜[url=https://github.com/Minidoracat/MinidoracatServerPatchFor42]原始碼（GitHub）[/url]
+☕ 覺得有幫助，請在這頁按個 👍 讚。MOD 永遠免費，也可以[url=https://ko-fi.com/minidoracat]請我喝杯咖啡[/url]。
 
-[h2]☕ 支持作者[/h2]
-覺得有幫助的話，請在這頁按個 👍 讚、到 GitHub 給個 ⭐ 星星，讓更多玩家找得到它。
-MOD 永遠免費，原始碼公開在 GitHub。喜歡的話可以請我喝杯咖啡，贊助會用在伺服器與 MOD 開發上。
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatServerPatchFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+Workshop ID: 3794834559
+Mod ID: MinidoracatServerPatchFor42
