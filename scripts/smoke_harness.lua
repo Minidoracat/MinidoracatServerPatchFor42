@@ -1142,6 +1142,82 @@ do
     ModData, instanceof = savedModData, savedInstanceof
 end
 
+-- W900 裝甲補回驗證（server/Patches/rSemiTruck/MSP_SemiTruckArmorGuard.lua）：上游真檔與裝甲表差分、突變在
+-- scripts/test_semitruck_armor_guard.lua；這裡守住安裝條件與「防護件在才補回、引擎與別的車不補」。
+do
+    local realPrint, realIsServer = print, isServer
+    local function newSync()
+        rSemiTruck = { ArmorSync = { applyVehiclePartCondition = function(_, part, n) part.cond = n return true end } }
+        return rSemiTruck.ArmorSync.applyVehiclePartCondition
+    end
+    local function loadGuard(mods, server)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        function isServer() return server end
+        MSP_SemiTruckArmorGuard = nil
+        for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+        for i = #clientCommandHandlers, 1, -1 do clientCommandHandlers[i] = nil end
+        local out = {}
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(MEDIA .. "/server/Patches/rSemiTruck/MSP_SemiTruckArmorGuard.lua")
+            for _, fn in ipairs(initModDataHandlers) do fn(true) end
+        end)
+        print = realPrint
+        if not ok then error(err) end
+        return out
+    end
+    local function truck(armored)
+        local car = { order = {} }
+        for _, id in ipairs({ "Engine", "DoorFrontLeft", "ArmorDoorL" }) do
+            local part = { cond = id == "ArmorDoorL" and 100 or 20, modData = {} }
+            function part:getId() return id end
+            function part:getCondition() return self.cond end
+            function part:getInventoryItem() return {} end
+            function part:getModData() return self.modData end
+            function part:getTable()
+                if not armored or id == "ArmorDoorL" then return nil end
+                return { logic = "RotatorsLib", condition = "100", needs = { part = "ArmorDoorL", condition = "1" }, lua = { repair = "x" } }
+            end
+            car[id] = part
+            car.order[#car.order + 1] = part
+        end
+        function car:getPartById(id) return self[id] end
+        function car:getPartCount() return #self.order end
+        function car:getPartByIndex(i) return self.order[i + 1] end
+        function car:getSqlId() return 42 end
+        function car:getScript() return { getFullName = function() return "Base.SmokeTruck" end } end
+        return car
+    end
+
+    print("情境二十三：rSemiTruck 在場（伺服器），裝甲補回先核對車種與防護件")
+    local inner = newSync()
+    local out = loadGuard({ "rSemiTruck", "MinidoracatServerPatchFor42" }, true)
+    local apply = rSemiTruck.ArmorSync.applyVehiclePartCondition
+    check(#out == 1 and out[1]:find("armor guard installed", 1, true) ~= nil and MSP_SemiTruckArmorGuard.inner == inner
+        and apply == MSP_SemiTruckArmorGuard.wrapper and #clientCommandHandlers == 1, "OnInitGlobalModData 時包上、印一行 installed")
+    local car, other = truck(true), truck(false)
+    check(apply(car, car.DoorFrontLeft, 100) == true and car.DoorFrontLeft.cond == 100 and car.ArmorDoorL.cond == 92,
+        "防護件在：車門 20 → 100、門裝甲扣 8")
+    check(apply(car, car.Engine, 100) == false and car.Engine.cond == 20, "引擎：不補回")
+    check(apply(other, other.DoorFrontLeft, 100) == false and other.DoorFrontLeft.cond == 20, "沒有裝甲表的車：不補回")
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    clientCommandHandlers[1]("W900", "applyArmorRepair", { getUsername = function() return "smoke" end }, {})
+    print = realPrint
+    check(#out == 2 and out[2]:find("armor repair not applied: Base.SmokeTruck vehicle=42 DoorFrontLeft 20 -> 100 (no armor on this part) by smoke (1 total)", 1, true) ~= nil,
+        "沒套用的請求印一行")
+
+    print("情境二十四：rSemiTruck 缺席、或不是伺服器＝裝甲驗證零行為")
+    for _, case in ipairs({ { "上游缺席", { "MinidoracatServerPatchFor42" }, true }, { "單機／客戶端", { "rSemiTruck" }, false } }) do
+        inner = newSync()
+        out = loadGuard(case[2], case[3])
+        check(#initModDataHandlers == 0 and #clientCommandHandlers == 0 and MSP_SemiTruckArmorGuard == nil and #out == 0
+            and rSemiTruck.ArmorSync.applyVehiclePartCondition == inner, case[1] .. "：不註冊、不設全域表、不印 log、不換函式")
+    end
+    rSemiTruck, isServer = nil, realIsServer
+end
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
