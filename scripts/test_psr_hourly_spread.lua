@@ -5,7 +5,7 @@
 --   lua scripts/test_psr_hourly_spread.lua --mutants   另對補丁植入錯誤，確認測試抓得到
 -- 分幀情境：updateNetwork 換成 spy（記錄成員座標與參數、模擬備援發電機的每小時判定、推進假時鐘、累加 scanStat），
 -- 不比對電量：「電量與上游相同」是由成員、參數、次數相同推得（上游結算時會再讀當下天氣，晚幾秒結算可能不同）。
--- 預掃描情境（P1-P20、回歸 R1-R9）：bank 類別帶上游原樣的 shouldDrain、逐格呼叫全域 getSquare 的假 updateDrain（含手動結構清單的
+-- 預掃描情境（P1-P20、回歸 R1-R10）：bank 類別帶上游原樣的 shouldDrain、逐格呼叫全域 getSquare 的假 updateDrain（含手動結構清單的
 -- 倒序就地刪與刪後 saveData）與假 controlDevice／controlDeviceGroup／updateGenerator／removePowerCoverage（供電是 bank 共用的世界狀態），updateNetwork 用上游原樣，
 -- 逐 bank 比對電量、電網帳單、drain、lastLiveDrain、裝置清單、掃描次數，以及 updateGenerator／saveData 當下讀到的值；
 -- 並模擬 Kahlua 的 coroutine／pcall 差異。
@@ -183,8 +183,8 @@ do
     for _, t in ipairs({ "local list = pb and pb.PSR_manualStructures", "for i = #list, 1, -1 do", "table.remove(list, i)" }) do
         need(prune, t, "(14) pruneDeadStructures 倒序就地刪 PSR_manualStructures")
     end
-    need(OBJECT_SRC, "function PowerBank:controlDevice(x, y, z, dtype, on)", "(14) 開關裝置仍是類別方法 controlDevice")
-    need(OBJECT_SRC, "function PowerBank:controlDeviceGroup(dtype, on, coords)", "(14) 成組開關仍是類別方法 controlDeviceGroup")
+    need(OBJECT_SRC, "function PowerBank:controlDevice(x, y, z, dtype, on, fromTerminal)", "(14) 開關裝置仍是類別方法 controlDevice")
+    need(OBJECT_SRC, "function PowerBank:controlDeviceGroup(dtype, on, coords, fromTerminal)", "(14) 成組開關仍是類別方法 controlDeviceGroup")
     need(OBJECT_SRC, "function PowerBank:updateGenerator(", "(14) 供電範圍仍由類別方法 updateGenerator 更新")
     need(OBJECT_SRC, "function PowerBank:removePowerCoverage(", "(14) 收回供電範圍仍是類別方法 removePowerCoverage")
     need(body(SERVER_SRC, "function PBSystem:OnObjectAboutToBeRemoved("), "luaObject:removePowerCoverage()",
@@ -291,7 +291,7 @@ local calls, settled, cost, failAt, rewind, gen, genArg, mirror, worldHours, lea
 local PBS, PB, M
 -- 真類別模式（o.real）：bank 有上游的 shouldDrain 與假的 updateDrain（逐格呼叫全域 getSquare、每 8 格 1 ms）
 local realMode, devs, downSet, isos, area, scanCount, cellNo, cellsByTick, rewindCell, drainFail, pcallScan, origGetSquare
-local cellBase, unpowered, gone, supply, genOn, genLog, saveLog, cellHook
+local cellBase, unpowered, gone, supply, genOn, genLog, saveLog, cellHook, terminal
 -- bank 的掃描範圍：預設以 (x*100, y*100) 為角、每列 20 格；cellBase 可讓兩個 bank 掃同一塊
 local function cellXY(pb, i)
     local b = cellBase[pb.x .. "," .. pb.y .. "," .. pb.z]
@@ -393,7 +393,7 @@ local function boot(o)
     end
     realMode = o.real
     devs, downSet, isos, area, scanCount, cellsByTick, rewindCell, drainFail, pcallScan = {}, {}, {}, {}, {}, {}, {}, {}, {}
-    cellBase, unpowered, gone, supply, genOn, genLog, saveLog, cellHook = {}, {}, {}, {}, {}, {}, {}, {}
+    cellBase, unpowered, gone, supply, genOn, genLog, saveLog, cellHook, terminal = {}, {}, {}, {}, {}, {}, {}, {}, {}
     cellNo, poison, threadBroken, resumeBoom = 0, nil, false, false
     local building = {}
     getSquare = function(x, y, z)
@@ -453,9 +453,13 @@ local function boot(o)
                     local d = getSquare(x, y, z) and devs[x .. "," .. y .. "," .. z]
                     if d then d.active = on end
                 end
-                function P:controlDevice(x, y, z, _, on) setDev(x, y, z, on) end
+                function P:controlDevice(x, y, z, _, on, fromTerminal)
+                    terminal[#terminal + 1] = tostring(fromTerminal)
+                    setDev(x, y, z, on)
+                end
                 -- 照上游 controlDeviceGroup：有座標就逐格開關，沒有就自己掃一次（getDrainBuilding）挑同類的
-                function P:controlDeviceGroup(dtype, on, coords)
+                function P:controlDeviceGroup(dtype, on, coords, fromTerminal)
+                    terminal[#terminal + 1] = tostring(fromTerminal)
                     if not coords then
                         local _, dl = self:getDrainBuilding(self:getSquare())
                         coords = {}
@@ -1437,6 +1441,67 @@ local function prescanSuite()
             and M.prescanOff() == nil and count("no longer bills") == 0)
     end
 
+    -- R10. 6.12.2 起 loadIsoObject 在 bank 那格載回時把 bank 的電量寫進電池。離開一輪（電池停在舊值），下一輪整點後才載回、
+    --      立刻照電池重新清點（countBatteries；沒有增減電池）；補丁是在還沒輪到它結算時載回。
+    --      loadIsoObject、updateBatteries、calculateBatteryStats 都用上游原樣
+    local function awayRun(patched)
+        boot({ real = true, patch = not patched and "none" or nil })
+        math.pow = math.pow or function(a, b) return a ^ b end   -- Kahlua 有，Lua 5.4 沒有
+        for _, header in ipairs({ "function PowerBank:updateBatteries(container, modCharge)", "function PowerBank:calculateBatteryStats(container)" }) do
+            assert(load("local PowerBank = ...\n" .. body(OBJECT_SRC, header), "@" .. OBJECT_PATH))(PB)
+        end
+        function PB:stateToIsoObject() self:updateGenerator() end   -- 照上游：loadGenerator 重新供電
+        local uses = {}
+        local function stocked(pb)
+            local k, md = key(pb), { PSR_maxCapacity = 1000 }
+            uses[k] = 0.5
+            local item = { getModData = function() return md end, getCondition = function() return 100 end,
+                getCurrentUsesFloat = function() return uses[k] end, setCurrentUsesFloat = function(_, v) uses[k] = v end }
+            local items = { size = function() return 1 end, get = function() return item end }
+            local cont = { getItems = function() return items end, isItemAllowed = function() return true end, setDrawDirty = function() end }
+            local iso = isos[k]
+            iso.getContainer = function() return cont end
+            iso.getX, iso.getY, iso.getZ = function() return pb.x end, function() return pb.y end, function() return pb.z end
+            return pb, iso
+        end
+        stocked(bank(10, 10, 0, 1200))   -- 排在前面的大建築：A 要等好幾個 tick 才輪到
+        local A, iso = stocked(bank(20, 20, 0, 64))
+        local k, out = key(A), {}
+        local function snap() out[#out + 1] = state(true) .. string.format("\nbattery=%.6g", uses[k]) end
+        local function round() fire("EveryHours"); if patched then drain() end end
+        round()
+        setDown(A, true)
+        round()
+        local stale = math.abs(A.charge / A.maxcapacity - uses[k]) > 0.001
+        fire("EveryHours")
+        if patched then ticks(1) end
+        local waits = settled[k] == (patched and 2 or 3)
+        local ratio = A.charge / A.maxcapacity
+        setDown(A, false)
+        inst():loadIsoObject(iso)
+        local synced = math.abs(uses[k] - ratio) < 1e-9   -- 不只比兩邊相同：載回當下電池就是 bank 的電量
+        A:calculateBatteryStats(iso:getContainer())
+        if patched then drain() end
+        snap()
+        round()
+        snap()
+        return table.concat(out, "\n"), stale and waits and synced and #fireErrors == 0
+    end
+    local base10, ok10 = awayRun(false)
+    local got10, okP10 = awayRun(true)
+    check("R10 離開後在輪到結算前載回、立刻重新清點電池：離開期間的電量沒丟，這一輪與下一輪的電量和電池都同上游",
+        ok10 and okP10 and got10 == base10 and clean())
+
+    -- P13b. 常駐包裝原樣轉傳參數：6.12.1 起玩家從電腦開關時最後多帶 fromTerminal=true（沒電時才關得掉燈），coords 可以是 nil
+    boot({ real = true })
+    local T = bank(10, 10, 0, 64)
+    T:controlDevice(1000, 1000, 0, "lamp", false, true)
+    T:controlDeviceGroup("lamp", false, nil, true)
+    T:controlDeviceGroup("lamp", false, {}, true)
+    T:controlDevice(1000, 1000, 0, "lamp", false)
+    check("包裝 controlDevice／controlDeviceGroup 原樣轉傳 fromTerminal（coords 是 nil 也一樣；沒帶就沒有）",
+        table.concat(terminal, " ") == "true true true nil")
+
     -- P13. 類別缺 updateDrain／shouldDrain／getIsoObject 或要包的任一個（controlDevice、controlDeviceGroup、updateGenerator、
     --      removePowerCoverage）：分幀照裝、預掃描停用
     boot({})
@@ -1931,6 +1996,8 @@ if arg and arg[1] == "--mutants" then
             to = "        job.d, job.l, job.v, job.ready = m.drain, m.deviceList, m.lastLiveDrain, true\n        p.dropped = p.dropped + 1\n        print(PREFIX .. \" prescan failed" },
         { name = "片後不放回 d0／l0／v0", from = "    m.drain, m.deviceList, m.lastLiveDrain = d0, l0, v0\n", to = "" },
         { name = "bumping 不加世代號", from = "        epoch = epoch + 1\n        return fn(...)", to = "        return fn(...)" },
+        { name = "bumping 只轉傳 6.12.0 的參數", from = "    return function(...)\n        epoch = epoch + 1\n        return fn(...)",
+            to = "    return function(self, a, b, c, d, e)\n        epoch = epoch + 1\n        return fn(self, a, b, c, d, e)" },
         { name = "不包 controlDevice", from = "for _, k in ipairs(bump) do cls[k] = bumping(cls[k]) end",
             to = "for _, k in ipairs(bump) do if k ~= \"controlDevice\" then cls[k] = bumping(cls[k]) end end" },
         { name = "不包 controlDeviceGroup", from = "for _, k in ipairs(bump) do cls[k] = bumping(cls[k]) end",
