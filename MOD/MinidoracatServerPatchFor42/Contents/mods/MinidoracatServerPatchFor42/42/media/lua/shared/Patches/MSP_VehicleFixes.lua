@@ -15,6 +15,7 @@ damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara
 4. 兩座的 63 Buggy 沿用四座金龜車的車內行李廂，要坐第 3、4 個座位才打得開。
 5. 兩條配方的產物寫成別的零件：C/K 後側窗、Shasta 露營車側翼。
 6. 10 條修理的 Require 或材料漏了模組、寫錯模組：查不到就沒有「修理」選項，或整排都不能按。
+7. 載車拖車的電池格是內部用的，同 MOD 另外四種拖車都設 `category = nodisplay` 不列出來，只有這台漏寫。
 
 【修法】
 shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同 MSP_KI5PartRecipes.lua）兩端各改一次記憶體裡的腳本，不改存檔；
@@ -25,6 +26,8 @@ shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同
 - 5 用 `OutputMapper:setDefaultOutputEntree` 只換產物（OutputMapper.java:53-56），材料與學法不動。
 - 6 逐格換掉錯的名字，條數、順序、技能、用量、倍率都不動：多人用「第幾條、第幾個材料」傳
   （ISFixVehiclePartAction.lua:67-75）。`Fixing:Load` 會追加，不能用。
+- 7 補上 `category = nodisplay`（維修視窗跳過它，ISVehicleMechanics.lua:53；每台車載入時重讀，VehicleParts.java:304）。
+  藏起來以後玩家裝不回去，所以電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆。
 
 【為什麼不改上游】
 KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不搬運。原作者修好前由本 MOD 補。
@@ -219,6 +222,21 @@ for _, name in ipairs({ "Fix USMIL Seat", "Fix USMIL Seat 1" }) do
     apply("damnlib", name, repair, "Base." .. name, "damnCraft.Seat0;damnCraft.Seat1front;damnCraft.Seat1rear;damnCraft.Seat2",
         "USMIL.Seat0;USMIL.Seat1front;USMIL.Seat1rear;USMIL.Seat2")
 end
+
+-- ===== 7. 載車拖車的電池格 =====
+apply("rSemiTruck", "Battery", function()
+    local v = find("SemiTrailerCartrailer", "Battery")
+    if not v then return "part not found" end
+    merge(v, "Battery", " category = nodisplay,")
+    if isClient() then return end
+    Events.OnSpawnVehicleEnd.Add(function(vehicle)
+        if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end
+        local part = vehicle:getPartById("Battery")
+        if part:getInventoryItem() then return end
+        Vehicles.Create.Battery(vehicle, part)
+        vehicle:transmitPartItem(part)
+    end)
+end)
 
 for _, mod in ipairs(order) do
     if count[mod] > 0 then print(PREFIX .. " installed " .. mod .. ": " .. count[mod]) end

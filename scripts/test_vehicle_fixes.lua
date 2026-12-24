@@ -44,7 +44,7 @@ local REPAIRS = {
     { "ATA_Samara", "Base.Fix HoodATASamara Welding", SAMARA, W, "Base.BlowTorch" }, { "ATA_Samara", "Base.Fix HoodATASamara", SAMARA, S, "Base.Screws" },
     { "damnlib", "Base.Fix USMIL Seat", SEATS, { "Base.DuctTape" } }, { "damnlib", "Base.Fix USMIL Seat 1", SEATS, { "Base.Needle" }, "Base.Thread" },
 }
-local COUNT = { lockMartM577 = 4, ["86fordE150"] = 8, ["89defender"] = 1, ["82oshkoshM911"] = 1, rSemiTruck = 6, ["90pierceArrow"] = 1,
+local COUNT = { lockMartM577 = 4, ["86fordE150"] = 8, ["89defender"] = 1, ["82oshkoshM911"] = 1, rSemiTruck = 7, ["90pierceArrow"] = 1,
     ["63beetle"] = 2, Lawnmower = 2, damnlib = 3, KI5campers = 1, ATA_Mustang = 2, ATA_Samara = 2 }
 local MODS = {}
 for id in pairs(COUNT) do MODS[#MODS + 1] = id end
@@ -52,7 +52,7 @@ table.sort(MODS)
 
 local DATA
 do
-    local cars = "lockMartM577,Trailer89defender,TrailerM129van,SemiTrailerCartrailer,90pierceArrowQuint,63beetleHP,63beetleBuggy,63beetle,RidingMower_Trailer"
+    local cars = "lockMartM577,Trailer89defender,TrailerM129van,SemiTrailerCartrailer,SemiTrailerVan,90pierceArrowQuint,63beetleHP,63beetleBuggy,63beetle,RidingMower_Trailer"
     for _, s in ipairs(E150) do cars = cars .. ",86fordE150" .. s end
     local pipe = assert(io.popen("python scripts/partscan/export_lua.py scripts/ki5trim/prodmods.txt " .. cars .. " " .. RECIPES[1][2] .. "," .. RECIPES[2][2]))
     local text = pipe:read("a")
@@ -174,13 +174,25 @@ function getScriptManager()
         end,
     }
 end
+-- 電池格：OnSpawnVehicleEnd 的回呼、一台載入中的車
+function isClient() return world.client == true end
+Events = { OnSpawnVehicleEnd = { Add = function(fn) world.handlers[#world.handlers + 1] = fn end } }
+Vehicles = { Create = { Battery = function(car, part) assert(car.part == part and not part.item); part.item = "new"; car.log = car.log .. "create " end } }
+local function spawned(script, item)
+    local car = { log = "", part = { item = item, getInventoryItem = function(p) return p.item end } }
+    function car.getScriptName() return script end
+    function car.getPartById(_, id) assert(id == "Battery"); return car.part end
+    function car.transmitPartItem(_, part) assert(part == car.part and part.item); car.log = car.log .. "transmit" end
+    for _, fn in ipairs(world.handlers) do fn(car) end
+    return car
+end
 function getActivatedMods() return { contains = function(_, id) return world.mods[id] == true end } end
 
 -- edit(world)：模擬上游改了什麼
 local function build(edit)
     local d = { vehicles = copy(DATA.vehicles), recipes = DATA.recipes, fixings = copy(DATA.fixings) }
     -- items 上萬筆，不逐次複製；要拿掉某個物品就設成 false
-    world = { vehicles = {}, recipes = {}, fixings = {}, items = setmetatable({}, { __index = DATA.items }), mods = {}, aliases = {}, sabotage = {}, probes = 0 }
+    world = { vehicles = {}, recipes = {}, fixings = {}, items = setmetatable({}, { __index = DATA.items }), mods = {}, aliases = {}, sabotage = {}, probes = 0, handlers = {} }
     for _, id in ipairs(MODS) do world.mods[id] = true end
     for name, v in pairs(d.vehicles) do world.vehicles[name] = setmetatable({ name = name, d = v }, Vehicle) end
     for name, lines in pairs(d.recipes) do
@@ -259,6 +271,10 @@ local function wanted(without)
     if not without("63beetle", "Buggy") then
         local at = "vehicle/63beetleBuggy/parts/BTL63InnerTrunk/container/test = DAMN.ContainerAccess."
         minus[at .. "TrunkSecondRow"], plus[at .. "TrunkInner"] = true, true
+    end
+    if not without("rSemiTruck", "Battery") then
+        local at = "vehicle/SemiTrailerCartrailer/parts/Battery/category = "
+        minus[at .. "engine"], plus[at .. "nodisplay"] = true, true
     end
     for _, x in ipairs(RECIPES) do
         if not without(x[1], x[2]) then
@@ -363,6 +379,8 @@ local function suite(source)
     check("premise: mower trailer tires cannot be fitted", not tireFits("TireFrontLeft") and not tireFits("TireFrontRight"))
     check("premise: Buggy has 2 seats and uses the second-row trunk test, the beetle has 4",
         world.vehicles["63beetleBuggy"].d.seats == 2 and world.vehicles["63beetle"].d.seats == 4)
+    check("premise: the car trailer lists its battery, the van trailer hides the same slot",
+        world.vehicles.SemiTrailerCartrailer.d.parts.Battery.category ~= "nodisplay" and world.vehicles.SemiTrailerVan.d.parts.Battery.category == "nodisplay")
     for _, x in ipairs(RECIPES) do check("premise: " .. x[2] .. " makes the wrong part", world.recipes["Base." .. x[2]].outs[1].makes == x[3] and world.items[x[4]]) end
     for _, x in ipairs(REPAIRS) do
         for _, item in ipairs(x[3]) do
@@ -371,7 +389,7 @@ local function suite(source)
         end
     end
 
-    -- 1. 全部還是錯：只變該補的 33 項
+    -- 1. 全部還是錯：只變該補的 34 項
     local before = dump()
     run(source)
     local plus, minus = diff(before, dump())
@@ -394,12 +412,21 @@ local function suite(source)
     end
     check("all broken: 10 repairs, 16 material options, all usable", options == 16 and usableAll, options)
     check("one probe for all parts", world.probes == 1, world.probes)
+    local TRAILER = "Base.SemiTrailerCartrailer"
+    check("battery: an empty slot on a loaded car trailer is refilled and sent to clients", spawned(TRAILER).log == "create transmit")
+    check("battery: a battery already there is left alone", spawned(TRAILER, "old").part.item == "old" and spawned(TRAILER, "old").log == "")
+    check("battery: other vehicles are left alone", spawned("Base.SemiTruck").log == "")
 
     -- 2. 重跑（debug 單檔重載）：結果不變
     local once = dump()
     run(source)
     plus, minus = diff(once, dump())
-    check("rerun: nothing changes", next(plus) == nil and next(minus) == nil)
+    check("rerun: nothing changes", next(plus) == nil and next(minus) == nil and spawned(TRAILER).log == "create transmit")
+    build(function(w) w.client = true end)
+    before = dump()
+    run(source)
+    plus = diff(before, dump())
+    check("multiplayer client: same data, but only the server refills batteries", same(plus, wp) and #world.handlers == 0)
 
     -- 3. 啟用清單寫成 \id（正式服 Mods= 的寫法）
     build(function(w) for _, id in ipairs(MODS) do w.mods[id], w.mods["\\" .. id] = nil, true end end)
@@ -425,7 +452,7 @@ local function suite(source)
     for k in pairs(_G) do if not globals[k] then leaked = true end end
     plus, minus = diff(before, dump())
     check("no upstream at all: nothing changes, no log, no probe, no global",
-        next(plus) == nil and next(minus) == nil and #printed == 0 and world.probes == 0 and not leaked)
+        next(plus) == nil and next(minus) == nil and #printed == 0 and world.probes == 0 and #world.handlers == 0 and not leaked)
 
     -- 5. 上游修了或改了其中一項：那一項不動、印一行原因，其他照補
     local function skip(name, mod, what, reason, left, edit, more)
@@ -457,6 +484,9 @@ local function suite(source)
         w.vehicles.SomebodyElse = setmetatable({ name = "SomebodyElse", d = copy(DATA.vehicles.Trailer89defender) }, Vehicle)
         w.vehicles.Trailer89defender, w.aliases["Base.Trailer89defender"] = nil, "SomebodyElse"
     end)
+
+    skip("battery: part gone", "rSemiTruck", "Battery", "part not found", "Battery", function(w) w.vehicles.SemiTrailerCartrailer.d.parts.Battery = nil end,
+        function() return #world.handlers == 0 end)
 
     local slick = { "63beetle", "DAMNSpareTire", "63beetleHP/DAMNSpareTire" }
     skip("items: fixed upstream", slick[1], slick[2], "accepts [Base.63vwStockTire1, Base.63beetleTireSlick3, damnCraft.SmallTire1] now", slick[3],
@@ -594,6 +624,11 @@ if arg[1] == "--mutants" then
         { "repair: keep the shared material", "if global then f:setGlobalItem(newGlobal) end", "" },
         { "repair: install when nothing changed", 'if not changed then return "fixed upstream" end', "" },
         { "repair: only the first item", "        i = i + 1\n", "" },
+        { "battery: not hidden", 'merge(v, "Battery", " category = nodisplay,")', "" },
+        { "battery: clients refill too", "    if isClient() then return end\n    Events", "    Events" },
+        { "battery: refill every vehicle", 'if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end', "" },
+        { "battery: replace existing ones", "if part:getInventoryItem() then return end", "" },
+        { "battery: not sent to clients", "vehicle:transmitPartItem(part)", "" },
         { "skip one E150", '"slide", "so" }', '"slide" }' },
         { "wrong side", '"HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearRight"',
             '"HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearLeft"' },
