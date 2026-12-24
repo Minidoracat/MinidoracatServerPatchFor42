@@ -148,7 +148,8 @@ TEMPLATE_ORDER = (
 
 # 9 個上游參照配方（build 時動態從上游腳本讀取，不手抄）
 REF_RECIPES = {
-    "vinylroof": "Base.M101A2.MakeTarp",
+    # 和 86chevyCUCV 的 M101A2.MakeTarp 逐行相同；那條的名字是上游打錯的，改名就找不到，所以不引用它
+    "vinylroof": "Base.KI5trailersUtilityMakeTarp",
     "softtop": "Base.63Type2VanMakeBedCover",
     "window": "Base.87toyotaMR2MakeSunRoof",
     "metalbumper": "Base.49powerWagonMakeFrontBumper",

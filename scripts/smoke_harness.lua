@@ -747,6 +747,41 @@ check(parts.loads == #PARTS_DATA.parts and parts.inits == 1, "每條 Load 一次
 check(#parts.lines == 1 and parts.lines[1]:find("installed " .. #PARTS_DATA.parts .. " part recipes", 1, true) ~= nil,
     "只印一行 installed")
 
+-- M101A2 軍用小拖車（shared/Patches/86chevyCUCV/MSP_M101A2Trailer.lua）：載入時補 2 條配方的 MetaRecipe 與篷布拆裝位置。
+-- 上游真檔逐欄差分與突變在 scripts/test_m101a2_trailer.lua；這裡守住安裝條件、各 Load 一次與 log。
+local M101A2 = MEDIA .. "/shared/Patches/86chevyCUCV/MSP_M101A2Trailer.lua"
+local function loadM101A2(mods)
+    local set, out = {}, { loads = {}, lines = {} }
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    local function script(name)
+        local s = {}
+        function s:Load(_, body) out.loads[#out.loads + 1] = name; self.meta = body:match("MetaRecipe = ([%w]+)") end
+        function s:getMetaRecipe() return self.meta end
+        function s:getPartById() return {} end
+        function s:getAreaById(id) return id == "TireFrontLeft" and {} or nil end
+        return s
+    end
+    function getScriptManager()
+        return { getCraftRecipe = function(_, full) return script(full) end, getVehicle = function(_, full) return script(full) end }
+    end
+    local realPrint = print
+    print = function(...) out.lines[#out.lines + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(dofile, M101A2)
+    print = realPrint
+    if not ok then error(err) end
+    return out
+end
+
+print("情境六之二：86chevyCUCV 在場，補 M101A2 小拖車的 2 條配方與篷布位置")
+local m101 = loadM101A2({ "86chevyCUCV", "MinidoracatServerPatchFor42" })
+check(table.concat(m101.loads, " ") == "Base.M101A2.MakeTarp Base.M101A2.MakeTrunkLid Base.TrailerM101A2cargo", "三項各 Load 一次")
+check(#m101.lines == 3 and select(2, table.concat(m101.lines, "\n"):gsub("%[M101A2Trailer%] installed ", "")) == 3, "各印一行 installed")
+
+print("情境六之三：86chevyCUCV 缺席＝小拖車補丁零行為")
+m101 = loadM101A2({ "damnlib", "92amgeneralM998", "MinidoracatServerPatchFor42" })
+check(#m101.loads == 0 and #m101.lines == 0, "不 Load、不印 log")
+
 -- Machinery 地圖砂輪機（shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua）：包 Machinery.Registry.getEntityScriptName。
 -- 上游真檔差分與突變在 scripts/test_machinery_world_grinder.lua；這裡守住安裝條件與 installed log。
 local GRINDER = MEDIA .. "/shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua"

@@ -10,7 +10,8 @@
 三層資訊：
   1. 時間戳（Steam ISteamRemoteStorage/GetPublishedFileDetails，公開 API）——永遠有，是開 issue 的唯一觸發
   2. 全 MOD 檔案清單差異（與 upstream/<wid>.files.json 的 hash 清單比）——有來源目錄才有
-  3. watch_files 的 unified diff（與 upstream/<wid>/<relpath> 的快照比）——有來源目錄才有
+  3. watch_files 的 unified diff（與 upstream/<wid>/<relpath> 的快照比）——有來源目錄才有。
+     watch_hashes 列的檔只用第 2 層的 hash 比、變了就點名，不留內容（On Lockdown 的上游用這個）
 比對只是附加資訊；抓不到來源也照樣回報「有更新」。
 upstream.json 某筆標 "delisted": true（上游已下架、內容由本 MOD 收錄）時反過來：抓不到不回報，Steam 又查得到就回報 relisted。
 """
@@ -101,6 +102,11 @@ def compare(u, src_dir: Path):
         if len(lines) > DIFF_MAX_LINES:
             lines = lines[:DIFF_MAX_LINES] + [f"… 截斷（共 {len(lines)} 行）"]
         watch_diffs[rel] = "\n".join(lines)
+    for rel in u.get("watch_hashes", []):
+        if rel not in new:
+            watch_diffs[rel] = "（上游已移除此檔）"
+        elif new[rel] != old.get(rel):
+            watch_diffs[rel] = "（內容有變；上游 On Lockdown 不留快照，請讀本機 Steam 副本，照 recheck 重核）"
     return {"status": "ok", "added": added, "removed": removed, "modified": modified, "watch_diffs": watch_diffs}
 
 
@@ -125,6 +131,9 @@ def ack(u, src_dir, now, title):
             shutil.copyfile(src, dst)
         else:
             print(f"  {wid}: watch_files 找不到 {rel}")
+    for rel in u.get("watch_hashes", []):
+        if not (cur_root / rel).is_file():
+            print(f"  {wid}: watch_hashes 找不到 {rel}")
     print(f"  {wid}: 時間戳 {fmt(now)}、{len(hash_tree(cur_root))} 檔 hash、{len(u.get('watch_files', []))} 個快照")
 
 
