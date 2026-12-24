@@ -113,7 +113,8 @@ class World:
 def build():
     mods, wids = lists()
     fm, idx, missing = P.build_filemap(GAME, WS, mods, wids)
-    w = World(); w.fm, w.idx, w.missing, w.mods, w.wids = fm, idx, missing, mods, wids
+    if missing: sys.exit(f"Workshop 缺少 MOD：{missing}")
+    w = World(); w.fm, w.idx, w.mods, w.wids = fm, idx, mods, wids
     order = P.script_load_list(fm); w.order = order
     for rel in order:
         path, mid, wid = fm.files[rel]

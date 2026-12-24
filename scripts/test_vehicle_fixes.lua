@@ -275,6 +275,7 @@ local function wanted(without)
     if not without("rSemiTruck", "Battery") then
         local at = "vehicle/SemiTrailerCartrailer/parts/Battery/category = "
         minus[at .. "engine"], plus[at .. "nodisplay"] = true, true
+        minus["vehicle/SemiTrailerCartrailer/parts/Battery/tables/uninstall/test = Vehicles.UninstallTest.Battery"] = true
     end
     for _, x in ipairs(RECIPES) do
         if not without(x[1], x[2]) then
@@ -421,7 +422,7 @@ local function suite(source)
     local once = dump()
     run(source)
     plus, minus = diff(once, dump())
-    check("rerun: nothing changes", next(plus) == nil and next(minus) == nil and spawned(TRAILER).log == "create transmit")
+    check("rerun: nothing changes, the battery handler is not added twice", next(plus) == nil and next(minus) == nil and #world.handlers == 1)
     build(function(w) w.client = true end)
     before = dump()
     run(source)
@@ -487,6 +488,10 @@ local function suite(source)
 
     skip("battery: part gone", "rSemiTruck", "Battery", "part not found", "Battery", function(w) w.vehicles.SemiTrailerCartrailer.d.parts.Battery = nil end,
         function() return #world.handlers == 0 end)
+    skip("battery: another item upstream", "rSemiTruck", "Battery", "accepts [Base.CarBattery1] now", "Battery",
+        function() part("SemiTrailerCartrailer", "Battery").itemType = { "Base.CarBattery1" } end, function() return #world.handlers == 0 end)
+    skip("battery: cannot be taken out upstream", "rSemiTruck", "Battery", "uninstall test is nil now", "Battery",
+        function() part("SemiTrailerCartrailer", "Battery").tables.uninstall.test = nil end, function() return #world.handlers == 0 end)
 
     local slick = { "63beetle", "DAMNSpareTire", "63beetleHP/DAMNSpareTire" }
     skip("items: fixed upstream", slick[1], slick[2], "accepts [Base.63vwStockTire1, Base.63beetleTireSlick3, damnCraft.SmallTire1] now", slick[3],
@@ -624,7 +629,10 @@ if arg[1] == "--mutants" then
         { "repair: keep the shared material", "if global then f:setGlobalItem(newGlobal) end", "" },
         { "repair: install when nothing changed", 'if not changed then return "fixed upstream" end', "" },
         { "repair: only the first item", "        i = i + 1\n", "" },
-        { "battery: not hidden", 'merge(v, "Battery", " category = nodisplay,")', "" },
+        { "battery: not hidden", " category = nodisplay, table uninstall", " table uninstall" },
+        { "battery: can still be taken out", "nodisplay, table uninstall { test = , }", "nodisplay," },
+        { "battery: item not checked", 'if now ~= "[Base.CarBattery2]"', "if false" },
+        { "battery: uninstall test not checked", 'if test ~= "Vehicles.UninstallTest.Battery"', "if false" },
         { "battery: clients refill too", "    if isClient() then return end\n    Events", "    Events" },
         { "battery: refill every vehicle", 'if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end', "" },
         { "battery: replace existing ones", "if part:getInventoryItem() then return end", "" },

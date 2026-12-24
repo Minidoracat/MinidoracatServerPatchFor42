@@ -18,7 +18,7 @@ damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara
 7. 載車拖車的電池格是內部用的，同 MOD 另外四種拖車都設 `category = nodisplay` 不列出來，只有這台漏寫。
 
 【修法】
-shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同 MSP_KI5PartRecipes.lua）兩端各改一次記憶體裡的腳本，不改存檔；
+shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同 MSP_KI5PartRecipes.lua）兩端各改一次記憶體裡的腳本，不改存檔（7 補回的電池例外）；
 已生成的車共用同一份腳本，馬上生效。目前的值等於已知的錯誤值才改，不符就跳過並印一行原因。
 - 1～4 用 `VehicleScript:Load` 併進只寫了要補的欄位的一小段：table、container 是併入，itemType 是整份替換
   （VehicleScript.java:909-1010、:1071-1147）。維修選單先看拆裝表的 area，沒有才用零件自己的
@@ -26,8 +26,9 @@ shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同
 - 5 用 `OutputMapper:setDefaultOutputEntree` 只換產物（OutputMapper.java:53-56），材料與學法不動。
 - 6 逐格換掉錯的名字，條數、順序、技能、用量、倍率都不動：多人用「第幾條、第幾個材料」傳
   （ISFixVehiclePartAction.lua:67-75）。`Fixing:Load` 會追加，不能用。
-- 7 補上 `category = nodisplay`（維修視窗跳過它，ISVehicleMechanics.lua:53；每台車載入時重讀，VehicleParts.java:304）。
-  藏起來以後玩家裝不回去，所以電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆。
+- 7 補上 `category = nodisplay`（維修視窗的清單跳過它，ISVehicleMechanics.lua:53；每台車載入時重讀，VehicleParts.java:304），
+  並清掉拆卸表的 `test`：右鍵點視窗裡的車圖還是選得到它（:953-1029），沒有 test 就不能拆（BaseVehicle.java:8458-8467）。
+  電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆；這顆會跟著車存檔，停用本 MOD 也留著。
 
 【為什麼不改上游】
 KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不搬運。原作者修好前由本 MOD 補。
@@ -36,7 +37,8 @@ KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不�
 每一項各自看上游有沒有啟用；沒啟用就什麼都不做、不印 log。
 
 【上游更新時要重核】lua scripts/test_vehicle_fixes.lua --mutants；某一項變 skip 就刪掉那一項，全部 skip 就刪掉本檔。
-Buggy 行李廂的 test Lua 讀不到，只能看座位數，上游改了什麼要自己看（template_BTL63_trunk.txt、63beetleBuggy.txt）。
+Buggy 行李廂的 test Lua 讀不到，只能看座位數，上游改了什麼要自己看（template_BTL63_trunk.txt、63beetleBuggy.txt）；
+載車拖車電池的 category 也讀不到，上游自己藏了就刪掉第 7 段（trailer_cartrailer.txt）。
 ]]
 
 local PREFIX = "[MinidoracatServerPatchFor42][VehicleFixes]"
@@ -227,7 +229,11 @@ end
 apply("rSemiTruck", "Battery", function()
     local v = find("SemiTrailerCartrailer", "Battery")
     if not v then return "part not found" end
-    merge(v, "Battery", " category = nodisplay,")
+    local now, test = tostring(probe:getItemType()), probe:getTable("uninstall").test
+    if now ~= "[Base.CarBattery2]" then return "accepts " .. now .. " now" end
+    if test ~= "Vehicles.UninstallTest.Battery" then return "uninstall test is " .. tostring(test) .. " now" end
+    merge(v, "Battery", " category = nodisplay, table uninstall { test = , }")
+    if probe:getTable("uninstall").test then return "load did not take" end
     if isClient() then return end
     Events.OnSpawnVehicleEnd.Add(function(vehicle)
         if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end

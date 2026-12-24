@@ -1,7 +1,7 @@
 import collections
 from world import *
 w = build()
-print("mods", len(w.mods), "missing", w.missing, "scripts", len(w.order))
+print("mods", len(w.mods), "scripts", len(w.order))
 print("vehicles", len(w.vehicles), "vanilla-origin", sum(v.src[1] == "pz-vanilla" for v in w.vehicles.values()))
 print("items", len(w.items), "craftRecipe", len(w.recipes), "recipe", len(w.old_recipes), "evolved", len(w.evolved), "entity", len(w.entities), "fixing", len(w.fixings))
 st = collections.Counter(); bad = []
