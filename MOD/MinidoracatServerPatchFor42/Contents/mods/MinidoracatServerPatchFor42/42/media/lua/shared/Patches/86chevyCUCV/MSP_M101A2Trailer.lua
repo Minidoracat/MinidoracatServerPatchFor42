@@ -10,6 +10,7 @@ MSP_M101A2Trailer — KI5 M101A2 軍用小拖車：2 條配方讀完雜誌還是
    MetaRecipe 與譯名（IsoGameCharacter.java:11733-11741），三個都對不上，永遠學不會。
 2. 篷布零件 M101A2Tarp 的 area 是 TireRearLeft（template_M101A2_bed_extras.txt），這台拖車沒有這個位置。維修選單照樣給按，
    但走過去那一步因位置不存在直接取消（BaseVehicle.java:8404-8411、PathFindBehavior2.java:546-552），裝、拆都沒反應也沒訊息。
+   只有剛用尋路走過一段的第一下會成功：引擎把失敗重試一次，目標變成腳下（同檔 :791-794）。
 
 【修法】
 shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同 MSP_KI5PartRecipes.lua）兩端各改一次，不改存檔：
