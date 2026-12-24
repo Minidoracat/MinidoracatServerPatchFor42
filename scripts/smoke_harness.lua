@@ -758,6 +758,7 @@ local function loadM101A2(mods)
         local s = {}
         function s:Load(_, body) out.loads[#out.loads + 1] = name; self.meta = body:match("MetaRecipe = ([%w]+)") end
         function s:getMetaRecipe() return self.meta end
+        function s:getScriptObjectFullType() return name end
         function s:getPartById() return {} end
         function s:getAreaById(id) return id == "TireFrontLeft" and {} or nil end
         return s

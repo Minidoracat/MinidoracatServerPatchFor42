@@ -134,7 +134,7 @@ def ack(u, src_dir, now, title):
     for rel in u.get("watch_hashes", []):
         if not (cur_root / rel).is_file():
             print(f"  {wid}: watch_hashes 找不到 {rel}")
-    print(f"  {wid}: 時間戳 {fmt(now)}、{len(hash_tree(cur_root))} 檔 hash、{len(u.get('watch_files', []))} 個快照")
+    print(f"  {wid}: 時間戳 {fmt(now)}、{len(hash_tree(cur_root))} 檔 hash、{len(u.get('watch_files', []))} 個快照、{len(u.get('watch_hashes', []))} 個只比 hash")
 
 
 def main():

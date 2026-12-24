@@ -106,7 +106,7 @@ jobs:
                     for (const rel of cmp[k]) parts.push(`- \`${sym}\` \`${rel}\``);
                   parts.push('', '## 3. 關鍵檔 diff');
                   const diffs = Object.entries(cmp.watch_diffs || {});
-                  if (!diffs.length) parts.push('watch_files 都沒變。');
+                  if (!diffs.length) parts.push('watch_files、watch_hashes 都沒變。');
                   for (const [rel, d] of diffs) parts.push(`<details><summary><code>${rel}</code></summary>`, '', '```diff', d, '```', '</details>', '');
                 }
                 parts.push('', `完整報告：${runUrl}（artifact \`upstream-report\`）`, '',

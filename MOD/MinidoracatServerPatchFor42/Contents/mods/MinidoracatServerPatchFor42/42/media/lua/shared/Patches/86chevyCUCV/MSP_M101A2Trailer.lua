@@ -25,7 +25,8 @@ KI5 宣告 On Lockdown，不得修改或重包。原作者修好前由本 MOD �
 
 【軟依賴】
 沒啟用 86chevyCUCV：什麼都不做、不印 log。啟用時三項各自檢查，上游還是錯的才補，每項印一行 installed 或 skip。
-上游若是改零件自己的 area、沒加 TireRearLeft 位置，這裡看不出來（Lua 讀不到腳本零件的 area），仍會補成 TireFrontLeft，照樣裝得上。
+上游若是改零件自己的 area 或在 install／uninstall 表裡加 area、沒加 TireRearLeft 位置，這裡看不出來（Lua 讀不到腳本零件），
+仍會補成 TireFrontLeft，照樣裝得上。
 
 【上游更新時要重核】lua scripts/test_m101a2_trailer.lua --mutants；三項都變 skip 就刪掉本檔。
 ]]
@@ -39,8 +40,10 @@ local sm = getScriptManager()
 
 -- 沒補時回傳原因。Java 方法丟的例外不會中斷 Lua（MethodCaller.java:34-49），所以用結果判定
 local function teach(name, learnt)
-    local recipe = sm:getCraftRecipe("Base." .. name)
-    if not recipe then return "no recipe with this name (renamed upstream)" end
+    local full = "Base." .. name
+    local recipe = sm:getCraftRecipe(full)
+    -- 帶點的名字查不到時，引擎會改找 Base.MakeTarp（ScriptBucket.java:252-254、ScriptManager.java:1345-1381）；別人的配方不能動
+    if not recipe or recipe:getScriptObjectFullType() ~= full then return "no recipe with this name (renamed upstream)" end
     if recipe:getMetaRecipe() then return "already learnt as " .. recipe:getMetaRecipe() end
     recipe:Load(name, "craftRecipe " .. name .. " { MetaRecipe = " .. learnt .. ", }")
     if recipe:getMetaRecipe() ~= learnt then return "load did not take" end

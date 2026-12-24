@@ -79,6 +79,7 @@ function Recipe:Load(name, body)
     self:fill(name, parse(body).children[1])
 end
 function Recipe:getMetaRecipe() return self.values.metarecipe end
+function Recipe:getScriptObjectFullType() return "Base." .. self.name end
 
 local function loadTable(block, existing)
     local t = existing or {}
@@ -130,10 +131,11 @@ local function build(opts)
     end
 end
 
+-- 只切第一個點（ScriptManager.java:1340-1343）；切完還有點又查不到，就再切一次（ScriptBucket.java:252-254）
 local function item(name) return (name:gsub("^[^.]*%.", "", 1)) end
 function getScriptManager()
     return {
-        getCraftRecipe = function(_, name) return world.recipes[item(name)] end,
+        getCraftRecipe = function(_, name) return world.recipes[item(name)] or world.recipes[item(item(name))] end,
         getVehicle = function(_, name) return world.vehicles[item(name)] end,
     }
 end
@@ -173,7 +175,7 @@ local TAUGHT = {}
 for name in assert(RAW.items:match("item%s+86chevyCUCVMagazine%s*%b{}"):match("LearnedRecipes%s*=%s*([^,]+)")):gmatch("[^;%s]+") do TAUGHT[name] = true end
 local function known(recipeName, learnt)
     local r = world.recipes[recipeName] or world.recipes[(recipeName:gsub("%.", ""))]
-    return learnt[r.name] == true or learnt[r:getMetaRecipe() or 0] == true
+    return (r.values.needtobelearn or ""):lower() ~= "true" or learnt[r.name] == true or learnt[r:getMetaRecipe() or 0] == true
 end
 -- 裝或拆時走去的位置（ISVehiclePartMenu.lua:174、:209），拖車沒有這個位置就回 false
 local function reach(work, partId)
@@ -254,6 +256,15 @@ local function suite(source)
         and lines({ "no recipe with this name", "no recipe with this name", true }))
     check("recipes renamed upstream: still known after reading", known(TARP, TAUGHT) and known(LID, TAUGHT))
 
+    -- 4b. 上游改名後，引擎會退回去找到別人的短名配方：不能動它
+    build({ recipes = edit(RECIPES_RENAMED, "module%s+Base%s*{", "%0 craftRecipe MakeTarp { NeedToBeLearn = True, } craftRecipe MakeTrunkLid { Time = 5, }") })
+    assert(getScriptManager():getCraftRecipe("Base." .. TARP).name == "MakeTarp", "假引擎沒有退回短名")
+    before = dump()
+    run(source)
+    plus, minus = added(before, dump())
+    check("recipes renamed upstream, unrelated short-named recipes exist: those are untouched", plus == AREAS and minus == 0
+        and lines({ "no recipe with this name", "no recipe with this name", true }))
+
     -- 5. 上游自己補了 MetaRecipe：不蓋掉
     build({ recipes = edit(RAW.recipes, "NeedToBeLearn = True,", "NeedToBeLearn = True,\nMetaRecipe = SomethingElse,") })
     before = dump()
@@ -327,10 +338,12 @@ suite(SOURCE)
 
 if arg[1] == "--mutants" then
     local MUTANTS = {
+        { "recipe looked up without Base.", "sm:getCraftRecipe(full)", "sm:getCraftRecipe(name)" },
+        { "no identity check", " or recipe:getScriptObjectFullType() ~= full", "" },
         { "ignore activation", 'if not (mods:contains("86chevyCUCV") or mods:contains("\\\\86chevyCUCV")) then return end', "" },
         { "ignore \\id form", ' or mods:contains("\\\\86chevyCUCV")', "" },
         { "overwrite upstream MetaRecipe", 'if recipe:getMetaRecipe() then return "already learnt as " .. recipe:getMetaRecipe() end', "" },
-        { "no missing-recipe check", 'if not recipe then return "no recipe with this name (renamed upstream)" end', "" },
+        { "no missing-recipe check", "not recipe or ", "" },
         { "Load under another name", "recipe:Load(name,", 'recipe:Load("MakeTarp",' },
         { "no result check", 'if recipe:getMetaRecipe() ~= learnt then return "load did not take" end', "" },
         { "resend inputs", '" { MetaRecipe = "', '" { inputs { item 1 [Base.Tarp], } MetaRecipe = "' },
@@ -351,6 +364,7 @@ if arg[1] == "--mutants" then
         local a, b = SOURCE:find(mu[2], 1, true)
         assert(a and not SOURCE:find(mu[2], b + 1, true), "mutant text not found exactly once: " .. mu[1])
         local src = SOURCE:sub(1, a - 1) .. mu[3] .. SOURCE:sub(b + 1)
+        assert(load(src), "mutant does not compile: " .. mu[1])
         local f0, p0 = fail, pass
         quiet = true
         local ok = pcall(suite, src)
