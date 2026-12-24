@@ -1,0 +1,624 @@
+-- 離線測試：MSP_VehicleFixes（shared 載入時替 12 個車輛 MOD 補拆裝位置、收哪些物品、安裝前置、行李廂、2 條配方產物、10 條修理）。
+-- 底稿是「未修改的」上游（本機 Steam 訂閱副本），由 scripts/partscan/export_lua.py 照遊戲的合併順序疊好範本後輸出；
+-- 這裡建假 ScriptManager／VehicleScript／VehiclePart／CraftRecipe／Fixing，逐欄比對補丁前後：只能變該補的那幾個值。
+-- 假引擎照 VehicleScript.LoadPart（:909-1010，itemType 整份替換、container 併入）、LoadTable（:1128-1147）、
+-- VehiclePart 的 getter（:127-142，getTable 回副本）、ScriptManager.getItem 的退回查找（ScriptBucketCollection.java:72-88）。
+--   lua scripts/test_vehicle_fixes.lua             行為與邊界
+--   lua scripts/test_vehicle_fixes.lua --mutants   另對補丁植入錯誤，確認測試抓得到
+
+local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/shared/Patches/MSP_VehicleFixes.lua"
+local P = "[MinidoracatServerPatchFor42][VehicleFixes] "
+local E150 = { "", "dnd", "ksp", "long", "mccoy", "med", "slide", "so" }
+
+-- ===== 該補的（和補丁分開寫一份）=====
+-- 位置：上游 mod、車、零件、補成的位置
+local AREAS = {
+    { "lockMartM577", "lockMartM577", "Muffler", "TireRearRight" }, { "lockMartM577", "lockMartM577", "HeadlightRearLeft", "TireRearLeft" },
+    { "lockMartM577", "lockMartM577", "HeadlightRearRight", "TireRearRight" }, { "89defender", "Trailer89defender", "DAMNMudflaps", "TireFrontRight" },
+    { "82oshkoshM911", "TrailerM129van", "Windshield", "TireFrontLeft" }, { "rSemiTruck", "SemiTrailerCartrailer", "HeadlightRearLeft", "TireRearLeft" },
+    { "rSemiTruck", "SemiTrailerCartrailer", "HeadlightRearRight", "TireRearRight" },
+}
+for _, s in ipairs(E150) do AREAS[#AREAS + 1] = { "86fordE150", "86fordE150" .. s, "E150Divider", "SeatFrontRight" } end
+-- 收的物品：mod、車、零件、第幾個、原本、補成
+local ITEMS = {
+    { "lockMartM577", "lockMartM577", "Windshield", 1, "lockMartM577Windshield2", "Base.lockMartM577Windshield2" },
+    { "90pierceArrow", "90pierceArrowQuint", "Radio", 1, "Radio.HamRadio2", "Base.HamRadio2" },
+    { "63beetle", "63beetleHP", "DAMNSpareTire", 2, "63beetleTireSlick3", "Base.63beetleTireSlick3" },
+}
+local TIRES = { { "TireFrontLeft", "BrakeFrontLeft", "SuspensionFrontLeft" }, { "TireFrontRight", "BrakeFrontRight", "SuspensionFrontRight" } }
+local RECIPES = {
+    { "damnlib", "3rdGenChevyCKseriesMakeBackSideWindow", "Base.3rdGenChevyCKseriesRearSideWindow2", "Base.3rdGenChevyCKseriesBackSideWindow2" },
+    { "KI5campers", "61shastaCamperMakeWings", "Base.61shastaCamperToolboxLid2", "Base.61shastaCamperWings" },
+}
+-- 修理：mod、全名、修得了的物品、材料（照順序）、共用材料
+local W, S = { "Base.SheetMetal", "Base.SmallSheetMetal" }, { "Base.SheetMetal" }
+local HOODS = { "ATA2.ATAMustangHood2Item3", "ATA2.ATAMustangHood3Item3", "ATA2.ATAMustangHood4Item3" }
+local SAMARA = { "ATA2.ATASamaraHood2Item3", "ATA2.ATASamaraHood3Item3" }
+local SEATS = { "USMIL.Seat0", "USMIL.Seat1front", "USMIL.Seat1rear", "USMIL.Seat2" }
+local REPAIRS = {
+    { "rSemiTruck", "Rotators.Fix ArmorBullbar Welding", { "Base.SemiTruckBullbar_Item2" }, W, "Base.BlowTorch" },
+    { "rSemiTruck", "Rotators.Fix ArmorFront Welding", { "Base.SemiTruckArmorFront_Item2" }, W, "Base.BlowTorch" },
+    { "rSemiTruck", "Rotators.Fix ArmorRear Welding", { "Base.SemiTruckArmorRear_Item2" }, W, "Base.BlowTorch" },
+    { "rSemiTruck", "Rotators.Fix ArmorDoor Welding", { "Base.SemiTruckArmorDoor_Item2" }, W, "Base.BlowTorch" },
+    { "ATA_Mustang", "Base.Fix HoodATAMustang Welding", HOODS, W, "Base.BlowTorch" }, { "ATA_Mustang", "Base.Fix HoodATAMustang", HOODS, S, "Base.Screws" },
+    { "ATA_Samara", "Base.Fix HoodATASamara Welding", SAMARA, W, "Base.BlowTorch" }, { "ATA_Samara", "Base.Fix HoodATASamara", SAMARA, S, "Base.Screws" },
+    { "damnlib", "Base.Fix USMIL Seat", SEATS, { "Base.DuctTape" } }, { "damnlib", "Base.Fix USMIL Seat 1", SEATS, { "Base.Needle" }, "Base.Thread" },
+}
+local COUNT = { lockMartM577 = 4, ["86fordE150"] = 8, ["89defender"] = 1, ["82oshkoshM911"] = 1, rSemiTruck = 6, ["90pierceArrow"] = 1,
+    ["63beetle"] = 2, Lawnmower = 2, damnlib = 3, KI5campers = 1, ATA_Mustang = 2, ATA_Samara = 2 }
+local MODS = {}
+for id in pairs(COUNT) do MODS[#MODS + 1] = id end
+table.sort(MODS)
+
+local DATA
+do
+    local cars = "lockMartM577,Trailer89defender,TrailerM129van,SemiTrailerCartrailer,90pierceArrowQuint,63beetleHP,63beetleBuggy,63beetle,RidingMower_Trailer"
+    for _, s in ipairs(E150) do cars = cars .. ",86fordE150" .. s end
+    local pipe = assert(io.popen("python scripts/partscan/export_lua.py scripts/ki5trim/prodmods.txt " .. cars .. " " .. RECIPES[1][2] .. "," .. RECIPES[2][2]))
+    local text = pipe:read("a")
+    assert(pipe:close(), "export_lua.py 失敗")
+    DATA = assert(load(text))()
+end
+
+-- ===== 假引擎 =====
+local world
+local function copy(t)
+    if type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do out[k] = copy(v) end
+    return out
+end
+
+-- Java 清單：0 起算，tostring 是 [a, b]
+local function jlist(t)
+    return setmetatable({ t = t }, { __tostring = function(l) return "[" .. table.concat(l.t, ", ") .. "]" end, __index = {
+        size = function(l) return #l.t end,
+        get = function(l, i) return assert(l.t[i + 1], "IndexOutOfBounds") end,
+        set = function(l, i, x) assert(l.t[i + 1], "IndexOutOfBounds"); l.t[i + 1] = x end,
+        isEmpty = function(l) return #l.t == 0 end,
+    } })
+end
+
+local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+-- ScriptParser.readBlock（:11-46）
+local function readBlock(s, start, block)
+    local i = start
+    while i <= #s do
+        local c = s:sub(i, i)
+        if c == "{" then
+            local words = {}
+            for w in s:sub(start, i - 1):gmatch("%S+") do words[#words + 1] = w end
+            local child = { type = words[1], id = words[2], values = {}, children = {} }
+            block.children[#block.children + 1] = child
+            i = readBlock(s, i + 1, child)
+            start = i
+        elseif c == "}" then
+            return i + 1
+        elseif c == "," then
+            local k, v = s:sub(start, i - 1):match("^(.-)=(.*)$")
+            block.values[#block.values + 1] = { trim(k), trim(v) }
+            start = i + 1
+        end
+        i = i + 1
+    end
+    return i
+end
+local function loadTable(block, t)
+    for _, kv in ipairs(block.values) do t[kv[1]] = kv[2] ~= "" and kv[2] or nil end
+    for _, c in ipairs(block.children) do t[c.type] = loadTable(c, type(t[c.type]) == "table" and t[c.type] or {}) end
+    return t
+end
+
+local Vehicle = {}
+Vehicle.__index = Vehicle
+function Vehicle:getName() return self.name end
+function Vehicle:getFullName() return "Base." .. self.name end
+function Vehicle:getPartById(id) return self.d.parts[id] end
+function Vehicle:getAreaById(id) return self.d.areas[id] end
+function Vehicle:getPassengerCount() return self.d.seats end
+function Vehicle:Load(name, body)
+    if world.sabotage[name] == "error" then error("engine API changed") end
+    if world.sabotage[name] == "ignored" then return end
+    local root = { values = {}, children = {} }
+    readBlock(body, 1, root)
+    local v = root.children[1]
+    assert(v.type == "vehicle" and v.id == self.name and name == self.name, "載到別的車")
+    for _, b in ipairs(v.children) do
+        assert(b.type == "part", "只該動零件")
+        local part = self.d.parts[b.id]
+        if not part then part = { tables = {} }; self.d.parts[b.id] = part end
+        for _, kv in ipairs(b.values) do
+            if kv[1] == "itemType" then
+                part.itemType = {}
+                for x in kv[2]:gmatch("[^;]+") do part.itemType[#part.itemType + 1] = x end
+            else part[kv[1]] = kv[2] end
+        end
+        for _, c in ipairs(b.children) do
+            if c.type == "table" then part.tables[c.id] = loadTable(c, part.tables[c.id] or {})
+            elseif c.type == "container" then part.container = loadTable(c, part.container or {})
+            else error("沒處理的區塊 " .. c.type) end
+        end
+    end
+end
+
+local Probe = {}
+Probe.__index = Probe
+function Probe:setScriptPart(part) self.part = part end
+function Probe:getArea() return self.part.area end
+function Probe:getItemType() return jlist(self.part.itemType or {}) end
+function Probe:getTable(name) return self.part.tables[name] and copy(self.part.tables[name]) end
+function Probe:isContainer() return self.part.container ~= nil end
+VehiclePart = { new = function(owner) assert(owner == nil); world.probes = world.probes + 1; return setmetatable({}, Probe) end }
+
+local Fixer = {}
+Fixer.__index = Fixer
+function Fixer:getFixerName() return self.name end
+function Fixer:getFixerSkills() return self.skills end
+function Fixer:getNumberOfUse() return self.uses end
+Fixing = { Fixer = { new = function(name, skills, uses) return setmetatable({ name = name, skills = skills, uses = uses }, Fixer) end } }
+
+local function short(full) return full:match("^[^.]+%.(.+)$") or full end
+function getScriptManager()
+    return {
+        getVehicle = function(_, full)
+            if world.noScripts then return nil end
+            if full == "Base.CarNormal" then return {} end
+            return world.vehicles[world.aliases[full] or short(full)]
+        end,
+        -- 指定的模組沒有，會退回去找同名的
+        getItem = function(_, full)
+            local found = world.items[full] and full or world.items["Base." .. short(full)] and "Base." .. short(full)
+            return found and { getFullName = function() return found end }
+        end,
+        getCraftRecipe = function(_, full) return world.recipes[full] or world.recipes[world.aliases[full]] end,
+        getFixing = function(_, full)
+            for _, f in ipairs(world.fixings) do if f.name == full or f.name == world.aliases[full] then return f end end
+        end,
+    }
+end
+function getActivatedMods() return { contains = function(_, id) return world.mods[id] == true end } end
+
+-- edit(world)：模擬上游改了什麼
+local function build(edit)
+    local d = { vehicles = copy(DATA.vehicles), recipes = DATA.recipes, fixings = copy(DATA.fixings) }
+    -- items 上萬筆，不逐次複製；要拿掉某個物品就設成 false
+    world = { vehicles = {}, recipes = {}, fixings = {}, items = setmetatable({}, { __index = DATA.items }), mods = {}, aliases = {}, sabotage = {}, probes = 0 }
+    for _, id in ipairs(MODS) do world.mods[id] = true end
+    for name, v in pairs(d.vehicles) do world.vehicles[name] = setmetatable({ name = name, d = v }, Vehicle) end
+    for name, lines in pairs(d.recipes) do
+        local outs, full = {}, "Base." .. name
+        for i, line in ipairs(lines) do
+            local o = { line = line, makes = line:match("(%S+)$"), resolved = {} }
+            function o.getOriginalLine() return o.line end
+            function o.getPossibleResultItems() return jlist(o.resolved) end
+            function o.getOutputMapper() return { setDefaultOutputEntree = function(_, x) o.makes = x end } end
+            outs[i] = o
+        end
+        world.recipes[full] = { full = full, outs = outs, getScriptObjectFullType = function(r) return r.full end, getOutputs = function() return jlist(outs) end }
+    end
+    for i, f in ipairs(d.fixings) do
+        for _, x in ipairs(f.fixers) do setmetatable(x, Fixer) end
+        if f.global then setmetatable(f.global, Fixer) end
+        world.fixings[i] = f
+        function f.getScriptObjectFullType() return f.name end
+        function f.getRequiredItem() return jlist(f.require) end
+        function f.getFixers() return jlist(f.fixers) end
+        function f.getGlobalItem() return f.global end
+        function f.setGlobalItem(_, x) f.global = x end
+    end
+    if edit then edit(world) end
+end
+local function fixing(name)
+    for i, f in ipairs(world.fixings) do if f.name == name then return f, i end end
+end
+
+-- 攤平成「路徑 = 值」，修理表帶第幾條（順序也比）
+local function dump()
+    local out = {}
+    local function walk(path, v)
+        if type(v) == "function" then return end
+        if type(v) ~= "table" then out[path .. " = " .. tostring(v)] = true return end
+        for k, x in pairs(v) do walk(path .. "/" .. tostring(k), x) end
+    end
+    for name, v in pairs(world.vehicles) do walk("vehicle/" .. name, v.d) end
+    for name, r in pairs(world.recipes) do walk("recipe/" .. name, r.outs) end
+    walk("fixing", world.fixings)
+    return out
+end
+local function diff(before, after)
+    local plus, minus = {}, {}
+    for line in pairs(after) do if not before[line] then plus[line] = true end end
+    for line in pairs(before) do if not after[line] then minus[line] = true end end
+    return plus, minus
+end
+local function same(a, b)
+    for k in pairs(a) do if not b[k] then return false, k end end
+    for k in pairs(b) do if not a[k] then return false, k end end
+    return true
+end
+
+-- 該出現的差異；without 傳回 true 的項目不列
+local function wanted(without)
+    without = without or function() return false end
+    local plus, minus = {}, {}
+    for _, x in ipairs(AREAS) do
+        if not without(x[1], x[2] .. "/" .. x[3]) then
+            for _, t in ipairs({ "install", "uninstall" }) do plus[("vehicle/%s/parts/%s/tables/%s/area = %s"):format(x[2], x[3], t, x[4])] = true end
+        end
+    end
+    for _, x in ipairs(ITEMS) do
+        if not without(x[1], x[2] .. "/" .. x[3]) then
+            local at = ("vehicle/%s/parts/%s/itemType/%d = "):format(x[2], x[3], x[4])
+            minus[at .. x[5]], plus[at .. x[6]] = true, true
+        end
+    end
+    for _, x in ipairs(TIRES) do
+        if not without("Lawnmower", x[1]) then
+            local at = "vehicle/RidingMower_Trailer/parts/" .. x[1] .. "/tables/install/requireInstalled = "
+            minus[at .. x[2] .. ";" .. x[3]], plus[at .. x[3]] = true, true
+        end
+    end
+    if not without("63beetle", "Buggy") then
+        local at = "vehicle/63beetleBuggy/parts/BTL63InnerTrunk/container/test = DAMN.ContainerAccess."
+        minus[at .. "TrunkSecondRow"], plus[at .. "TrunkInner"] = true, true
+    end
+    for _, x in ipairs(RECIPES) do
+        if not without(x[1], x[2]) then
+            minus["recipe/Base." .. x[2] .. "/1/makes = " .. x[3]], plus["recipe/Base." .. x[2] .. "/1/makes = " .. x[4]] = true, true
+        end
+    end
+    for _, x in ipairs(REPAIRS) do
+        local f, i = nil, nil
+        for n, y in ipairs(DATA.fixings) do if y.name == x[2] then f, i = y, n end end
+        if not without(x[1], x[2]) then
+            local function swap(path, a, b)
+                if a ~= b then minus["fixing/" .. i .. path .. " = " .. a], plus["fixing/" .. i .. path .. " = " .. b] = true, true end
+            end
+            for n, item in ipairs(x[3]) do swap("/require/" .. n, f.require[n], item) end
+            for n, item in ipairs(x[4]) do swap("/fixers/" .. n .. "/name", f.fixers[n].name, item) end
+            if x[5] then swap("/global/name", f.global.name, x[5]) end
+        end
+    end
+    return plus, minus
+end
+
+local printed
+local rawPrint = print
+function print(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+local fh = assert(io.open(PATCH, "rb"))
+local SOURCE = fh:read("a")
+fh:close()
+local function run(source)
+    printed = {}
+    assert(load(source, "@MSP_VehicleFixes.lua"))()
+end
+
+local pass, fail, quiet = 0, 0, false
+local function check(name, cond, why)
+    if quiet and not cond then error("caught by: " .. name) end -- 突變只要有一項沒過就夠了
+    if cond then pass = pass + 1 else fail = fail + 1 end
+    if not quiet then rawPrint((cond and "  PASS  " or "  FAIL  ") .. name .. (not cond and why and "  <- " .. tostring(why) or "")) end
+end
+
+-- 印出來的行：每個上游一行 installed 與數量，加上 skips 指定的那幾行（mod、哪一項、原因）
+local function lines(skips, off)
+    local want, n = {}, 0
+    for id, c in pairs(COUNT) do
+        if not (off and off[id]) then want[id] = c end
+    end
+    for _, s in ipairs(skips or {}) do
+        want[s[1]] = want[s[1]] - 1
+        local head, hit = P .. "skip " .. s[1] .. " " .. s[2] .. ": ", 0
+        for _, line in ipairs(printed) do if line:sub(1, #head) == head and line:find(s[3], #head, true) then hit = hit + 1 end end
+        if hit ~= 1 then return false, head .. s[3] .. " x" .. hit .. "\n" .. table.concat(printed, "\n") end
+        n = n + 1
+    end
+    for id, c in pairs(want) do
+        if c > 0 then
+            n = n + 1
+            local hit = 0
+            for _, line in ipairs(printed) do if line == P .. "installed " .. id .. ": " .. c then hit = hit + 1 end end
+            if hit ~= 1 then return false, "installed " .. id .. ": " .. c .. "\n" .. table.concat(printed, "\n") end
+        end
+    end
+    return n == #printed, table.concat(printed, "\n")
+end
+
+-- ===== 玩家看得到的結果 =====
+local function reach(car, part, work)
+    local v = world.vehicles[car].d
+    return v.areas[v.parts[part].tables[work].area or v.parts[part].area] == true
+end
+local function accepts(car, part, item)
+    for _, x in ipairs(world.vehicles[car].d.parts[part].itemType) do if x == item then return world.items[item] == true end end
+    return false
+end
+local function tireFits(id)
+    local v = world.vehicles.RidingMower_Trailer.d
+    for need in v.parts[id].tables.install.requireInstalled:gmatch("[^;]+") do if not v.parts[need] then return false end end
+    return true
+end
+-- FixingManager.getFixes＋選單：這個物品有幾個材料選項、查得到幾個
+local function repairOptions(item, name)
+    local shownN, usable = 0, 0
+    for _, f in ipairs(world.fixings) do
+        for _, need in ipairs(f.require) do
+            if need == item and (not name or f.name == name) then
+                for _, x in ipairs(f.fixers) do
+                    shownN = shownN + 1
+                    if world.items[x.name] and (not f.global or world.items[f.global.name]) then usable = usable + 1 end
+                end
+            end
+        end
+    end
+    return shownN, usable
+end
+
+local function suite(source)
+    -- 0. 前提：上游真的還是錯的。這裡 FAIL 代表上游修了，照 upstream.json 的 recheck 重核、該刪就刪那一項
+    build()
+    for _, x in ipairs(AREAS) do
+        check("premise: " .. x[2] .. " " .. x[3] .. " work position does not exist, " .. x[4] .. " does",
+            not reach(x[2], x[3], "install") and not reach(x[2], x[3], "uninstall") and world.vehicles[x[2]].d.areas[x[4]])
+    end
+    for _, x in ipairs(ITEMS) do check("premise: " .. x[2] .. " " .. x[3] .. " does not accept " .. x[6], not accepts(x[2], x[3], x[6]) and world.items[x[6]]) end
+    check("premise: mower trailer tires cannot be fitted", not tireFits("TireFrontLeft") and not tireFits("TireFrontRight"))
+    check("premise: Buggy has 2 seats and uses the second-row trunk test, the beetle has 4",
+        world.vehicles["63beetleBuggy"].d.seats == 2 and world.vehicles["63beetle"].d.seats == 4)
+    for _, x in ipairs(RECIPES) do check("premise: " .. x[2] .. " makes the wrong part", world.recipes["Base." .. x[2]].outs[1].makes == x[3] and world.items[x[4]]) end
+    for _, x in ipairs(REPAIRS) do
+        for _, item in ipairs(x[3]) do
+            local _, usable = repairOptions(item, x[2])
+            check("premise: " .. x[2] .. " cannot repair " .. item, usable == 0 and world.items[item])
+        end
+    end
+
+    -- 1. 全部還是錯：只變該補的 33 項
+    local before = dump()
+    run(source)
+    local plus, minus = diff(before, dump())
+    local wp, wm = wanted()
+    local okP, whyP = same(plus, wp)
+    local okM, whyM = same(minus, wm)
+    check("all broken: exactly the wanted values change", okP and okM, whyP or whyM)
+    check("all broken: one installed line per upstream, no skip", lines())
+    local all = true
+    for _, x in ipairs(AREAS) do all = all and reach(x[2], x[3], "install") and reach(x[2], x[3], "uninstall") end
+    for _, x in ipairs(ITEMS) do all = all and accepts(x[2], x[3], x[6]) end
+    check("all broken: every part can be reached and accepts its item, both tires fit", all and tireFits("TireFrontLeft") and tireFits("TireFrontRight"))
+    local options, usableAll = 0, true
+    for _, x in ipairs(REPAIRS) do
+        for i, item in ipairs(x[3]) do
+            local n, usable = repairOptions(item, x[2])
+            if i == 1 then options = options + n end
+            usableAll = usableAll and n == #x[4] and usable == n
+        end
+    end
+    check("all broken: 10 repairs, 16 material options, all usable", options == 16 and usableAll, options)
+    check("one probe for all parts", world.probes == 1, world.probes)
+
+    -- 2. 重跑（debug 單檔重載）：結果不變
+    local once = dump()
+    run(source)
+    plus, minus = diff(once, dump())
+    check("rerun: nothing changes", next(plus) == nil and next(minus) == nil)
+
+    -- 3. 啟用清單寫成 \id（正式服 Mods= 的寫法）
+    build(function(w) for _, id in ipairs(MODS) do w.mods[id], w.mods["\\" .. id] = nil, true end end)
+    before = dump()
+    run(source)
+    plus = diff(before, dump())
+    check("mods listed as \\id: all applied", same(plus, wp) and lines())
+
+    -- 4. 少一個上游：只少它的那幾項、不印它；全部沒有：不改、不印、不建 Java 物件、不留全域
+    for _, id in ipairs(MODS) do
+        build(function(w) w.mods[id] = nil end)
+        before = dump()
+        run(source)
+        plus, minus = diff(before, dump())
+        local p1, m1 = wanted(function(mod) return mod == id end)
+        check("without " .. id .. ": only its own items are left alone, no log for it", same(plus, p1) and same(minus, m1) and lines(nil, { [id] = true }))
+    end
+    build(function(w) w.mods = { MinidoracatServerPatchFor42 = true } end)
+    before = dump()
+    local globals, leaked = {}, false
+    for k in pairs(_G) do globals[k] = true end
+    run(source)
+    for k in pairs(_G) do if not globals[k] then leaked = true end end
+    plus, minus = diff(before, dump())
+    check("no upstream at all: nothing changes, no log, no probe, no global",
+        next(plus) == nil and next(minus) == nil and #printed == 0 and world.probes == 0 and not leaked)
+
+    -- 5. 客戶端剛開遊戲那次：腳本還沒載入，不能印一堆 skip
+    build(function(w) w.noScripts = true end)
+    before = dump()
+    run(source)
+    plus = diff(before, dump())
+    check("scripts not loaded yet: silent, nothing changes", #printed == 0 and next(plus) == nil)
+
+    -- 6. 上游修了或改了其中一項：那一項不動、印一行原因，其他照補
+    local function skip(name, mod, what, reason, left, edit, more)
+        build(edit)
+        local b = dump()
+        local ran, err = pcall(run, source)
+        local p, m = diff(b, dump())
+        local p1, m1 = wanted(function(id, item) return id == mod and item == left end)
+        local ok1, why1 = same(p, p1)
+        local ok2, why2 = same(m, m1)
+        local ok3, why3 = lines({ { mod, what, reason } })
+        check(name, ran and ok1 and ok2 and ok3 and (not more or more()), err or why1 or why2 or why3)
+    end
+    local function part(car, id) return world.vehicles[car].d.parts[id] end
+    local cart = { "rSemiTruck", "HeadlightRearLeft" }
+    local function lamp(name, reason, edit) skip("position: " .. name, cart[1], cart[2], reason, "SemiTrailerCartrailer/HeadlightRearLeft", edit) end
+    lamp("part.area fixed upstream", "position is TireRearLeft now", function() part("SemiTrailerCartrailer", "HeadlightRearLeft").area = "TireRearLeft" end)
+    lamp("install table has its own area", "has its own position now", function() part("SemiTrailerCartrailer", "HeadlightRearLeft").tables.install.area = "Toolbox" end)
+    lamp("uninstall table has its own area", "has its own position now", function() part("SemiTrailerCartrailer", "HeadlightRearLeft").tables.uninstall.area = "Toolbox" end)
+    lamp("uninstall table gone", "failed ", function() part("SemiTrailerCartrailer", "HeadlightRearLeft").tables.uninstall = nil end)
+    lamp("part gone", "part not found", function(w) w.vehicles.SemiTrailerCartrailer.d.parts.HeadlightRearLeft = nil end)
+    skip("position: vehicle gained the missing area", "82oshkoshM911", "Windshield", "the vehicle has Engine now", "TrailerM129van/Windshield",
+        function(w) w.vehicles.TrailerM129van.d.areas.Engine = true end)
+    skip("position: target area gone", "82oshkoshM911", "Windshield", "the vehicle has no TireFrontLeft", "TrailerM129van/Windshield",
+        function(w) w.vehicles.TrailerM129van.d.areas.TireFrontLeft = nil end)
+    skip("position: vehicle gone", "89defender", "DAMNMudflaps", "part not found", "Trailer89defender/DAMNMudflaps",
+        function(w) w.vehicles.Trailer89defender = nil end)
+    skip("position: lookup falls back to another vehicle", "89defender", "DAMNMudflaps", "part not found", "Trailer89defender/DAMNMudflaps", function(w)
+        w.vehicles.SomebodyElse = setmetatable({ name = "SomebodyElse", d = copy(DATA.vehicles.Trailer89defender) }, Vehicle)
+        w.vehicles.Trailer89defender, w.aliases["Base.Trailer89defender"] = nil, "SomebodyElse"
+    end)
+
+    local slick = { "63beetle", "DAMNSpareTire", "63beetleHP/DAMNSpareTire" }
+    skip("items: fixed upstream", slick[1], slick[2], "accepts [Base.63vwStockTire1, Base.63beetleTireSlick3, damnCraft.SmallTire1] now", slick[3],
+        function() part("63beetleHP", "DAMNSpareTire").itemType[2] = "Base.63beetleTireSlick3" end)
+    skip("items: list changed upstream", slick[1], slick[2], "accepts [", slick[3], function() part("63beetleHP", "DAMNSpareTire").itemType[4] = "Base.New" end)
+    skip("items: correct item removed, same name exists in Base", "63beetle", "DAMNSpareTire", "no item damnCraft.SmallTire1", slick[3],
+        function(w) w.items["damnCraft.SmallTire1"], w.items["Base.SmallTire1"] = false, true end)
+    skip("items: correct item removed", "90pierceArrow", "Radio", "no item Base.HamRadio2", "90pierceArrowQuint/Radio", function(w) w.items["Base.HamRadio2"] = false end)
+
+    skip("tire: requirement fixed upstream", "Lawnmower", "TireFrontLeft", "requires SuspensionFrontLeft now", "TireFrontLeft",
+        function() part("RidingMower_Trailer", "TireFrontLeft").tables.install.requireInstalled = "SuspensionFrontLeft" end)
+    skip("tire: brakes added upstream", "Lawnmower", "TireFrontLeft", "the vehicle has BrakeFrontLeft now", "TireFrontLeft",
+        function(w) w.vehicles.RidingMower_Trailer.d.parts.BrakeFrontLeft = { tables = {} } end)
+    skip("tire: suspension removed upstream", "Lawnmower", "TireFrontRight", "the vehicle has no SuspensionFrontRight", "TireFrontRight",
+        function(w) w.vehicles.RidingMower_Trailer.d.parts.SuspensionFrontRight = nil end)
+
+    skip("Buggy: seats added upstream", "63beetle", "BTL63InnerTrunk", "has 4 seats now", "Buggy", function(w) w.vehicles["63beetleBuggy"].d.seats = 4 end)
+    skip("Buggy: container removed, none is created", "63beetle", "BTL63InnerTrunk", "part not found", "Buggy",
+        function() part("63beetleBuggy", "BTL63InnerTrunk").container = nil end)
+
+    local WINDOW, WINGS = RECIPES[1][2], RECIPES[2][2]
+    local function out(name) return world.recipes["Base." .. name].outs end
+    skip("recipe: output fixed upstream", "damnlib", WINDOW, "output changed upstream", WINDOW, function()
+        out(WINDOW)[1].line, out(WINDOW)[1].makes = "item 1 " .. RECIPES[1][4], RECIPES[1][4]
+    end)
+    skip("recipe: amount changed", "damnlib", WINDOW, "output changed upstream", WINDOW, function() out(WINDOW)[1].line = "item 2 " .. RECIPES[1][3] end)
+    skip("recipe: second output added", "KI5campers", WINGS, "output changed upstream", WINGS, function()
+        out(WINGS)[2] = { line = "item 1 Base.Screws", makes = "Base.Screws", resolved = {} }
+    end)
+    skip("recipe: outputs already resolved", "KI5campers", WINGS, "the world is already loaded", WINGS, function() out(WINGS)[1].resolved[1] = "x" end)
+    skip("recipe: correct item removed", "KI5campers", WINGS, "no item Base.61shastaCamperWings", WINGS, function(w) w.items["Base.61shastaCamperWings"] = false end)
+    skip("recipe: renamed, lookup finds somebody else's", "KI5campers", WINGS, "no recipe with this name", WINGS, function(w)
+        local full = "Base." .. WINGS
+        w.recipes["Base.Other"], w.recipes[full] = w.recipes[full], nil
+        w.recipes["Base.Other"].full, w.aliases[full] = "Base.Other", "Base.Other"
+    end)
+
+    local FRONT = "Rotators.Fix ArmorFront Welding"
+    skip("repair: item list changed upstream", "rSemiTruck", "Fix ArmorFront", "repairs [Base.SemiTruckArmorFront_Item2] now", FRONT,
+        function() fixing(FRONT).require[1] = "Base.SemiTruckArmorFront_Item2" end)
+    skip("repair: renamed", "rSemiTruck", "Fix ArmorFront", "no repair with this name", FRONT, function() fixing(FRONT).name = "Rotators.Renamed" end)
+    skip("repair: lookup finds another module's", "rSemiTruck", "Fix ArmorFront", "no repair with this name", FRONT, function(w)
+        fixing(FRONT).name = "Other.Fix ArmorFront Welding"
+        w.aliases[FRONT] = "Other.Fix ArmorFront Welding"
+    end)
+    build(function(w) w.items["ATA2.ATAMustangHood4Item3"] = false end)
+    before = dump()
+    run(source)
+    plus, minus = diff(before, dump())
+    local p1, m1 = wanted(function(mod) return mod == "ATA_Mustang" end)
+    check("repair: a repaired item is gone, both hood repairs stay exactly as they were", same(plus, p1) and same(minus, m1)
+        and lines({ { "ATA_Mustang", "Fix HoodATAMustang Welding", "no item ATA2.ATAMustangHood4Item3" }, { "ATA_Mustang", "Fix HoodATAMustang", "no item ATA2.ATAMustangHood4Item3" } }))
+    -- 材料：第二個查不到時，第一個和 Require 也都不能動
+    build(function(w) w.items["Base.SmallSheetMetal"] = false end)
+    before = dump()
+    run(source)
+    plus, minus = diff(before, dump())
+    p1, m1 = wanted(function(_, item) return item:find("Welding", 1, true) ~= nil end)
+    check("repair: a material is missing, those repairs stay exactly as they were", same(plus, p1) and same(minus, m1))
+    -- 同模組同名修理被別的 MOD 追加了材料：已有全名的不動，漏掉的照補
+    build(function() table.insert(fixing(FRONT).fixers, Fixing.Fixer.new("Other.Glue", "Mechanics=1", 3)) end)
+    run(source)
+    local f = fixing(FRONT)
+    check("repair: a fully named extra material is kept as is", #f.fixers == 3 and f.fixers[3].name == "Other.Glue" and f.fixers[3].uses == 3 and f.fixers[1].name == "Base.SheetMetal")
+    build(function()
+        for _, x in ipairs({ "Base.Fix HoodATASamara Welding", "Base.Fix HoodATASamara" }) do
+            for _, m in ipairs(fixing(x).fixers) do m.name = "Base." .. m.name end
+            fixing(x).global.name = "Base." .. fixing(x).global.name
+        end
+    end)
+    run(source)
+    check("repair: materials fixed upstream", table.concat(printed, "\n"):find("skip ATA_Samara Fix HoodATASamara Welding: fixed upstream", 1, true)
+        and table.concat(printed, "\n"):find("skip ATA_Samara Fix HoodATASamara: fixed upstream", 1, true))
+
+    -- 7. 引擎沒吃進，或 Lua 端出錯：印原因，其他照補
+    skip("Load did not take (position)", "89defender", "DAMNMudflaps", "load did not take", "Trailer89defender/DAMNMudflaps", function(w) w.sabotage.Trailer89defender = "ignored" end)
+    skip("Load did not take (items)", "90pierceArrow", "Radio", "load did not take", "90pierceArrowQuint/Radio", function(w) w.sabotage["90pierceArrowQuint"] = "ignored" end)
+    skip("Lua error in one item: caught, the rest applied", "89defender", "DAMNMudflaps", "failed ", "Trailer89defender/DAMNMudflaps", function(w) w.sabotage.Trailer89defender = "error" end)
+    build(function(w) w.sabotage.RidingMower_Trailer = "ignored" end)
+    run(source)
+    check("Load did not take (tires)", select(2, table.concat(printed, "\n"):gsub("skip Lawnmower %S+: load did not take", "")) == 2)
+end
+
+suite(SOURCE)
+
+if arg[1] == "--mutants" then
+    assert(fail == 0, "原樣就沒全過，突變結果沒有意義")
+    local MUTANTS = {
+        { "runs before the scripts are loaded", 'if not sm:getVehicle("Base.CarNormal") then return end', "" },
+        { "ignore activation", 'if not (mods:contains(mod) or mods:contains("\\\\" .. mod)) then return end', "" },
+        { "ignore \\id form", ' or mods:contains("\\\\" .. mod)', "" },
+        { "no pcall", "pcall(fn, ...)", "true, fn(...)" },
+        { "silent skip", 'print(PREFIX .. " skip "', 'local _ = (PREFIX .. " skip "' },
+        { "count failures as installed", "if ok and not why then", "if ok then" },
+        { "no vehicle identity check", " and v:getFullName() == full", "" },
+        { "probe built up front", "local probe\n", "local probe = VehiclePart.new(nil)\n" },
+        { "new probe every time", "probe = probe or VehiclePart.new(nil)", "probe = VehiclePart.new(nil)" },
+        { "no item identity check", "or item:getFullName() ~= full ", "" },
+        { "ignore part.area", 'if probe:getArea() ~= bad then return "position is " .. tostring(probe:getArea()) .. " now" end', "" },
+        { "ignore the area being added", 'if v:getAreaById(bad) then return "the vehicle has " .. bad .. " now" end', "" },
+        { "ignore install's own area", 'if probe:getTable("install").area or probe', "if probe" },
+        { "ignore uninstall's own area", ' or probe:getTable("uninstall").area then', " then" },
+        { "ignore missing target area", 'if not v:getAreaById(good) then return "the vehicle has no " .. good end', "" },
+        { "install only", ' table uninstall { area = " .. good .. ", }")', '")' },
+        { "uninstall only", '" table install { area = " .. good .. ", } table uninstall', '" table uninstall' },
+        { "change part.area too", 'merge(v, id, " table install { area', 'merge(v, id, " area = " .. good .. ", table install { area' },
+        { "position not read back", 'if probe:getTable("install").area ~= good or probe:getTable("uninstall").area ~= good then return "load did not take" end', "" },
+        { "ignore the current item list", 'if now ~= shown(bad) then return "accepts " .. now .. " now" end', "" },
+        { "drop the other tires", 'merge(v, id, " itemType = " .. good .. ",")', 'merge(v, id, " itemType = " .. good:match("[^;]+") .. ",")' },
+        { "items not read back", 'if tostring(probe:getItemType()) ~= shown(good) then return "load did not take" end', "" },
+        { "ignore the current requirement", 'if now ~= gone .. ";" .. good then return "requires " .. tostring(now) .. " now" end', "" },
+        { "ignore brakes being added", 'if v:getPartById(gone) then return "the vehicle has " .. gone .. " now" end', "" },
+        { "ignore missing suspension", 'if not v:getPartById(good) then return "the vehicle has no " .. good end', "" },
+        { "drop the suspension requirement", '{ requireInstalled = " .. good .. ", }', '{ requireInstalled = , }' },
+        { "requirement not read back", 'if probe:getTable("install").requireInstalled ~= good then return "load did not take" end', "" },
+        { "Buggy: ignore seats", 'if v:getPassengerCount() ~= 2 then return "has " .. v:getPassengerCount() .. " seats now" end', "" },
+        { "Buggy: create a container", " or not probe:isContainer()", "" },
+        { "Buggy: patch the beetle", 'find("63beetleBuggy", "BTL63InnerTrunk")', 'find("63beetle", "BTL63InnerTrunk")' },
+        { "recipe: no identity check", "not recipe or recipe:getScriptObjectFullType() ~= full", "not recipe" },
+        { "recipe: ignore output count", "outs:size() ~= 1 or ", "" },
+        { "recipe: ignore the original line", ' or outs:get(0):getOriginalLine() ~= "item 1 " .. bad', "" },
+        { "recipe: ignore resolved outputs", 'if not outs:get(0):getPossibleResultItems():isEmpty() then return "the world is already loaded" end', "" },
+        { "repair: no identity check", "not f or f:getScriptObjectFullType() ~= full", "not f" },
+        { "repair: ignore the current item list", 'if tostring(need) ~= shown(bad) then return "repairs " .. tostring(need) .. " now" end', "" },
+        { "repair: prefix full names too", 'if name:find(".", 1, true) then return x end', "" },
+        { "repair: missing material ignored", "if no then error(no, 0) end", "" },
+        { "repair: write while checking", "new[i] = material(fixers:get(i))", "fixers:set(i, material(fixers:get(i))); new[i] = fixers:get(i)" },
+        { "repair: lose the amount", "x:getNumberOfUse())", "1)" },
+        { "repair: lose the skills", "x:getFixerSkills(), ", "nil, " },
+        { "repair: keep the shared material", "if global then f:setGlobalItem(newGlobal) end", "" },
+        { "repair: install when nothing changed", 'if not changed then return "fixed upstream" end', "" },
+        { "repair: only the first item", "        i = i + 1\n", "" },
+        { "skip one E150", '"slide", "so" }', '"slide" }' },
+        { "wrong side", '"HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearRight"',
+            '"HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearLeft"' },
+    }
+    local caught = 0
+    for _, mu in ipairs(MUTANTS) do
+        local a, b = SOURCE:find(mu[2], 1, true)
+        assert(a, "mutant text not found: " .. mu[1])
+        assert(not SOURCE:find(mu[2], b + 1, true), "mutant text found twice: " .. mu[1])
+        local src = SOURCE:sub(1, a - 1) .. mu[3] .. SOURCE:sub(b + 1)
+        assert(load(src), "mutant does not compile: " .. mu[1])
+        local p0 = pass
+        quiet = true
+        local ok, why = pcall(suite, src)
+        quiet, pass = false, p0
+        rawPrint((ok and "  MISSED  " or "  CAUGHT  ") .. mu[1] .. (ok and "" or "  <- " .. tostring(why):match("[^\n]*")))
+        if not ok then caught = caught + 1 end
+    end
+    rawPrint(("%d/%d mutants caught"):format(caught, #MUTANTS))
+    fail = fail + (#MUTANTS - caught)
+end
+
+rawPrint(("\n%d passed, %d failed"):format(pass, fail))
+os.exit(fail == 0 and 0 or 1)
