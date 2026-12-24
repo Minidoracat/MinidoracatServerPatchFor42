@@ -1283,6 +1283,46 @@ do
     rSemiTruck, isServer = nil, realIsServer
 end
 
+-- AllTheInfo 牆／門耐久數字（client/Patches/AllInfo/MSP_AllInfoWallHover.lua）：滑鼠在視窗上時不畫。上游真檔差分與突變在
+-- scripts/test_allinfo_wall_hover.lua；這裡守住安裝條件、兩種滑鼠位置與形狀不符時不丟錯。
+do
+    local calls, lastPicked = 0, nil
+    UIManager = { getLastPicked = function() return lastPicked end }
+    local function hover() calls = calls + 1 end
+    local function loadHover(mods, info)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        AllInfo = info
+        for i = #gameBootHandlers, 1, -1 do gameBootHandlers[i] = nil end
+        local out, realPrint = {}, print
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(MEDIA .. "/client/Patches/AllInfo/MSP_AllInfoWallHover.lua")
+            for _, fn in ipairs(gameBootHandlers) do fn() end
+        end)
+        print = realPrint
+        if not ok then error(err) end
+        return out
+    end
+
+    print("情境二十五：AllTheInfo 在場，滑鼠在視窗上不畫耐久、指著地圖物件照畫")
+    local out = loadHover({ "AllInfo", "MinidoracatServerPatchFor42" }, { Structures = { drawHover = hover } })
+    check(#out == 1 and out[1]:find("[AllInfo] wall health hover fix installed", 1, true) ~= nil, "OnGameBoot 時包上、印一行 installed")
+    AllInfo.Structures.drawHover()
+    check(calls == 0, "滑鼠在視窗上：不呼叫上游")
+    lastPicked = {}
+    AllInfo.Structures.drawHover()
+    check(calls == 1, "指著地圖物件：呼叫上游一次")
+
+    print("情境二十六：AllTheInfo 缺席＝零行為；形狀不符＝上游原樣")
+    out = loadHover({ "MinidoracatServerPatchFor42" }, { Structures = { drawHover = hover } })
+    check(#gameBootHandlers == 0 and #out == 0 and AllInfo.Structures.drawHover == hover, "上游缺席：不註冊、不印 log、不換函式")
+    out = loadHover({ "AllInfo" }, { Structures = {} })
+    check(#out == 1 and out[1]:find("NOT installed", 1, true) ~= nil and AllInfo.Structures.drawHover == nil, "形狀不符：印一行 NOT installed、不丟錯")
+    AllInfo, UIManager = nil, nil
+end
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
