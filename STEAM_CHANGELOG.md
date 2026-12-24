@@ -6,6 +6,7 @@
 [*] Multiplayer: the bumpers and armor on KI5's '83 M923 now protect the truck. Before, a crash still damaged the hood, headlights, windows and windshield behind them.
 [*] The roof spare tire on the '76 Chevrolet K30 Single Cab Dually can now be installed and removed. It needs the roof rack, and the rack only comes off after the tire. Trucks already on your map are fixed too.
 [*] A broken M923 spare tire mount can now be crafted after reading the M923 Auto Manual. Characters who already read it know the recipe right away.
+[*] With AllTheInfo installed, wall and door health numbers no longer show on top of an open window when your mouse is over it. Point straight at the wall or door to see them.
 [*] Parked M923 trucks take less work for your PC to animate. They look and open the same.
 [/list]
 
@@ -21,6 +22,7 @@
 [list]
 [*] 在製作視窗的「機械」分類：鋼板 4、小鋼板 4、螺絲 2、丙烷噴燈 6 單位，要有焊工面罩，金工 5。材料和同系列 Oshkosh P19A 的側邊備胎架相同。
 [/list]
+[*] [b]滑鼠停在視窗上時，後面牆或門的耐久數字不再疊在視窗上[/b]：只在有裝 AllTheInfo 時生效。直接指著牆或門時，數字照常顯示。
 [/list]
 
 [h3]⚡ 效能[/h3]
