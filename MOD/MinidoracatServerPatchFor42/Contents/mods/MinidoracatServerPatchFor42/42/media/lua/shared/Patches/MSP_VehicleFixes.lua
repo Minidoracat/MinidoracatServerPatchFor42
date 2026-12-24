@@ -15,7 +15,7 @@ damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara
 4. 兩座的 63 Buggy 沿用四座金龜車的車內行李廂，要坐第 3、4 個座位才打得開。
 5. 兩條配方的產物寫成別的零件：C/K 後側窗、Shasta 露營車側翼。
 6. 10 條修理的 Require 或材料漏了模組、寫錯模組：查不到就沒有「修理」選項，或整排都不能按。
-7. 載車拖車的電池格是內部用的，同 MOD 另外四種拖車都設 `category = nodisplay` 不列出來，只有這台漏寫。
+7. 載車拖車的電池格是內部用的，同 MOD 其他會生成的拖車都設 `category = nodisplay` 不列出來，只有這台漏寫。
 
 【修法】
 shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同 MSP_KI5PartRecipes.lua）兩端各改一次記憶體裡的腳本，不改存檔（7 補回的電池例外）；
@@ -28,7 +28,7 @@ shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同
   （ISFixVehiclePartAction.lua:67-75）。`Fixing:Load` 會追加，不能用。
 - 7 補上 `category = nodisplay`（維修視窗的清單跳過它，ISVehicleMechanics.lua:53；每台車載入時重讀，VehicleParts.java:304），
   並清掉拆卸表的 `test`：右鍵點視窗裡的車圖還是選得到它（:953-1029），沒有 test 就不能拆（BaseVehicle.java:8458-8467）。
-  電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆；這顆會跟著車存檔，停用本 MOD 也留著。
+  電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆，每台只補一次；電池和記號跟著車存檔，停用本 MOD 也留著。
 
 【為什麼不改上游】
 KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不搬運。原作者修好前由本 MOD 補。
@@ -238,7 +238,9 @@ apply("rSemiTruck", "Battery", function()
     Events.OnSpawnVehicleEnd.Add(function(vehicle)
         if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end
         local part = vehicle:getPartById("Battery")
-        if part:getInventoryItem() then return end
+        local data = part:getModData()
+        if part:getInventoryItem() or data.MSP_batteryRefilled then return end
+        data.MSP_batteryRefilled = true
         Vehicles.Create.Battery(vehicle, part)
         vehicle:transmitPartItem(part)
     end)

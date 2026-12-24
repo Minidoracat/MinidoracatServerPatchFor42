@@ -31,7 +31,7 @@ for x,rs in sorted(outs.items()):
     g=collections.defaultdict(list)
     for r in rs: g[by[r][1]].append(r)
     for wid,l in g.items():
-        if len(l)>1 and x in used and wid!='vanilla': print(wid,x,'<-',[r.split('.',1)[1] for r in l])
+        if len(l)>1 and x in used and wid!='pz-vanilla': print(wid,x,'<-',[r.split('.',1)[1] for r in l])
 print('--- output is not accepted by any vehicle, not an input, not an existing item')
 for x,rs in sorted(outs.items()):
     if x not in w.items: print('NOITEM',x,sorted(rs)[:3],[by[r][1] for r in rs][:3])

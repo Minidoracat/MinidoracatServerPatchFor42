@@ -24,7 +24,7 @@ def fixing(module, name, block):
         item, _, uses = head.partition("=")
         if k == "Require": out["require"] += [x.strip() for x in v.split(";")]
         elif k in ("Fixer", "GlobalItem"):
-            one = {"name": item, "uses": int(uses or 1), "skills": ";".join(skills)}
+            one = {"name": item, "uses": int(uses or 1), "skills": ";".join(skills) or None}
             if k == "Fixer": out["fixers"].append(one)
             else: out["global"] = one
         else: out["rest"][k] = v

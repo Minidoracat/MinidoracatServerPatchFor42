@@ -178,8 +178,9 @@ end
 function isClient() return world.client == true end
 Events = { OnSpawnVehicleEnd = { Add = function(fn) world.handlers[#world.handlers + 1] = fn end } }
 Vehicles = { Create = { Battery = function(car, part) assert(car.part == part and not part.item); part.item = "new"; car.log = car.log .. "create " end } }
-local function spawned(script, item)
-    local car = { log = "", part = { item = item, getInventoryItem = function(p) return p.item end } }
+local function spawned(script, item, saved)
+    local car = { log = "", saved = saved or {}, part = { item = item, getInventoryItem = function(p) return p.item end } }
+    function car.part.getModData() return car.saved end
     function car.getScriptName() return script end
     function car.getPartById(_, id) assert(id == "Battery"); return car.part end
     function car.transmitPartItem(_, part) assert(part == car.part and part.item); car.log = car.log .. "transmit" end
@@ -414,7 +415,9 @@ local function suite(source)
     check("all broken: 10 repairs, 16 material options, all usable", options == 16 and usableAll, options)
     check("one probe for all parts", world.probes == 1, world.probes)
     local TRAILER = "Base.SemiTrailerCartrailer"
-    check("battery: an empty slot on a loaded car trailer is refilled and sent to clients", spawned(TRAILER).log == "create transmit")
+    local refilled = spawned(TRAILER)
+    check("battery: an empty slot on a loaded car trailer is refilled and sent to clients", refilled.log == "create transmit")
+    check("battery: each trailer is refilled only once", spawned(TRAILER, nil, refilled.saved).log == "")
     check("battery: a battery already there is left alone", spawned(TRAILER, "old").part.item == "old" and spawned(TRAILER, "old").log == "")
     check("battery: other vehicles are left alone", spawned("Base.SemiTruck").log == "")
 
@@ -578,6 +581,9 @@ local function suite(source)
     build(function(w) w.sabotage.RidingMower_Trailer = "ignored" end)
     run(source)
     check("Load did not take (tires)", select(2, table.concat(printed, "\n"):gsub("skip Lawnmower %S+: load did not take", "")) == 2)
+    build(function(w) w.sabotage.SemiTrailerCartrailer = "ignored" end)
+    run(source)
+    check("Load did not take (battery): no refill either", table.concat(printed, "\n"):find("skip rSemiTruck Battery: load did not take", 1, true) and #world.handlers == 0)
 end
 
 suite(SOURCE)
@@ -635,7 +641,10 @@ if arg[1] == "--mutants" then
         { "battery: uninstall test not checked", 'if test ~= "Vehicles.UninstallTest.Battery"', "if false" },
         { "battery: clients refill too", "    if isClient() then return end\n    Events", "    Events" },
         { "battery: refill every vehicle", 'if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end', "" },
-        { "battery: replace existing ones", "if part:getInventoryItem() then return end", "" },
+        { "battery: replace existing ones", "if part:getInventoryItem() or data.MSP_batteryRefilled then", "if data.MSP_batteryRefilled then" },
+        { "battery: refilled every time", "if part:getInventoryItem() or data.MSP_batteryRefilled then", "if part:getInventoryItem() then" },
+        { "battery: refill not remembered", "data.MSP_batteryRefilled = true", "" },
+        { "battery: load not verified", 'if probe:getTable("uninstall").test then return "load did not take" end', "" },
         { "battery: not sent to clients", "vehicle:transmitPartItem(part)", "" },
         { "skip one E150", '"slide", "so" }', '"slide" }' },
         { "wrong side", '"HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearRight"',

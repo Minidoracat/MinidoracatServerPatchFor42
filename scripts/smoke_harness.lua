@@ -783,6 +783,34 @@ print("情境六之三：86chevyCUCV 缺席＝小拖車補丁零行為")
 m101 = loadM101A2({ "damnlib", "92amgeneralM998", "MinidoracatServerPatchFor42" })
 check(#m101.loads == 0 and #m101.lines == 0, "不 Load、不印 log")
 
+-- 車輛零件修正（shared/Patches/MSP_VehicleFixes.lua）：上游真檔逐項差分與突變在 scripts/test_vehicle_fixes.lua；
+-- 這裡守住上游缺席零行為，以及上游在場但每一項都查不到時不出錯、不補電池。
+local function loadVehicleFixes(mods)
+    local set, out = {}, { lines = {} }
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    function getScriptManager()
+        return setmetatable({}, { __index = function() return function() return nil end end })
+    end
+    local realPrint, realEvent = print, Events.OnSpawnVehicleEnd
+    Events.OnSpawnVehicleEnd = { Add = function() out.handler = true end }
+    print = function(...) out.lines[#out.lines + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(dofile, MEDIA .. "/shared/Patches/MSP_VehicleFixes.lua")
+    print, Events.OnSpawnVehicleEnd = realPrint, realEvent
+    if not ok then error(err) end
+    return out
+end
+
+print("情境六之四：12 個車輛 MOD 都缺席＝車輛零件修正零行為")
+local vfix = loadVehicleFixes({ "tsarslib", "MinidoracatServerPatchFor42" })
+check(#vfix.lines == 0 and not vfix.handler, "不印 log、不掛事件")
+
+print("情境六之五：12 個車輛 MOD 在場但零件、配方、修理全都查不到")
+vfix = loadVehicleFixes({ "lockMartM577", "86fordE150", "89defender", "82oshkoshM911", "rSemiTruck", "90pierceArrow", "63beetle", "Lawnmower",
+    "damnlib", "KI5campers", "ATA_Mustang", "ATA_Samara" })
+check(#vfix.lines == 34 and select(2, table.concat(vfix.lines, "\n"):gsub("%[VehicleFixes%] skip ", "")) == 34 and not vfix.handler,
+    "34 項各印一行 skip，不掛事件")
+
 -- Machinery 地圖砂輪機（shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua）：包 Machinery.Registry.getEntityScriptName。
 -- 上游真檔差分與突變在 scripts/test_machinery_world_grinder.lua；這裡守住安裝條件與 installed log。
 local GRINDER = MEDIA .. "/shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua"
