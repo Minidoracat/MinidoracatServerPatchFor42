@@ -229,9 +229,8 @@ end
 apply("rSemiTruck", "Battery", function()
     local v = find("SemiTrailerCartrailer", "Battery")
     if not v then return "part not found" end
-    local now, test = tostring(probe:getItemType()), probe:getTable("uninstall").test
-    if now ~= "[Base.CarBattery2]" then return "accepts " .. now .. " now" end
-    if test ~= "Vehicles.UninstallTest.Battery" then return "uninstall test is " .. tostring(test) .. " now" end
+    local now = tostring(probe:getItemType()) .. " " .. tostring(probe:getLuaFunction("create")) .. " " .. tostring((probe:getTable("uninstall") or {}).test)
+    if now ~= "[Base.CarBattery2] Vehicles.Create.Battery Vehicles.UninstallTest.Battery" then return "is " .. now .. " now" end
     merge(v, "Battery", " category = nodisplay, table uninstall { test = , }")
     if probe:getTable("uninstall").test then return "load did not take" end
     if isClient() then return end
@@ -240,8 +239,8 @@ apply("rSemiTruck", "Battery", function()
         local part = vehicle:getPartById("Battery")
         local data = part:getModData()
         if part:getInventoryItem() or data.MSP_batteryRefilled then return end
-        data.MSP_batteryRefilled = true
         Vehicles.Create.Battery(vehicle, part)
+        data.MSP_batteryRefilled = true
         vehicle:transmitPartItem(part)
     end)
 end)

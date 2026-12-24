@@ -147,6 +147,7 @@ function Probe:setScriptPart(part) self.part = part end
 function Probe:getArea() return self.part.area end
 function Probe:getItemType() return jlist(self.part.itemType or {}) end
 function Probe:getTable(name) return self.part.tables[name] and copy(self.part.tables[name]) end
+function Probe:getLuaFunction(name) return self.part.lua and self.part.lua[name] end
 function Probe:isContainer() return self.part.container ~= nil end
 VehiclePart = { new = function(owner) assert(owner == nil); world.probes = world.probes + 1; return setmetatable({}, Probe) end }
 
@@ -418,6 +419,7 @@ local function suite(source)
     local refilled = spawned(TRAILER)
     check("battery: an empty slot on a loaded car trailer is refilled and sent to clients", refilled.log == "create transmit")
     check("battery: each trailer is refilled only once", spawned(TRAILER, nil, refilled.saved).log == "")
+    check("battery: a second trailer still gets its own", spawned(TRAILER).log == "create transmit")
     check("battery: a battery already there is left alone", spawned(TRAILER, "old").part.item == "old" and spawned(TRAILER, "old").log == "")
     check("battery: other vehicles are left alone", spawned("Base.SemiTruck").log == "")
 
@@ -491,10 +493,14 @@ local function suite(source)
 
     skip("battery: part gone", "rSemiTruck", "Battery", "part not found", "Battery", function(w) w.vehicles.SemiTrailerCartrailer.d.parts.Battery = nil end,
         function() return #world.handlers == 0 end)
-    skip("battery: another item upstream", "rSemiTruck", "Battery", "accepts [Base.CarBattery1] now", "Battery",
+    skip("battery: another item upstream", "rSemiTruck", "Battery", "is [Base.CarBattery1] Vehicles.Create.Battery", "Battery",
         function() part("SemiTrailerCartrailer", "Battery").itemType = { "Base.CarBattery1" } end, function() return #world.handlers == 0 end)
-    skip("battery: cannot be taken out upstream", "rSemiTruck", "Battery", "uninstall test is nil now", "Battery",
+    skip("battery: cannot be taken out upstream", "rSemiTruck", "Battery", "is [Base.CarBattery2] Vehicles.Create.Battery nil now", "Battery",
         function() part("SemiTrailerCartrailer", "Battery").tables.uninstall.test = nil end, function() return #world.handlers == 0 end)
+    skip("battery: uninstall table gone upstream", "rSemiTruck", "Battery", "is [Base.CarBattery2] Vehicles.Create.Battery nil now", "Battery",
+        function() part("SemiTrailerCartrailer", "Battery").tables.uninstall = nil end, function() return #world.handlers == 0 end)
+    skip("battery: created another way upstream", "rSemiTruck", "Battery", "is [Base.CarBattery2] Rotators.Battery", "Battery",
+        function() part("SemiTrailerCartrailer", "Battery").lua.create = "Rotators.Battery" end, function() return #world.handlers == 0 end)
 
     local slick = { "63beetle", "DAMNSpareTire", "63beetleHP/DAMNSpareTire" }
     skip("items: fixed upstream", slick[1], slick[2], "accepts [Base.63vwStockTire1, Base.63beetleTireSlick3, damnCraft.SmallTire1] now", slick[3],
@@ -637,8 +643,9 @@ if arg[1] == "--mutants" then
         { "repair: only the first item", "        i = i + 1\n", "" },
         { "battery: not hidden", " category = nodisplay, table uninstall", " table uninstall" },
         { "battery: can still be taken out", "nodisplay, table uninstall { test = , }", "nodisplay," },
-        { "battery: item not checked", 'if now ~= "[Base.CarBattery2]"', "if false" },
-        { "battery: uninstall test not checked", 'if test ~= "Vehicles.UninstallTest.Battery"', "if false" },
+        { "battery: current values not checked", 'if now ~= "[Base.CarBattery2] Vehicles.Create.Battery Vehicles.UninstallTest.Battery"', "if false" },
+        { "battery: missing uninstall table", '(probe:getTable("uninstall") or {}).test', 'probe:getTable("uninstall").test' },
+        { "battery: refilled once per session, not per trailer", "local data = part:getModData()", "local data = count" },
         { "battery: clients refill too", "    if isClient() then return end\n    Events", "    Events" },
         { "battery: refill every vehicle", 'if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end', "" },
         { "battery: replace existing ones", "if part:getInventoryItem() or data.MSP_batteryRefilled then", "if data.MSP_batteryRefilled then" },

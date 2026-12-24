@@ -808,8 +808,9 @@ check(#vfix.lines == 0 and not vfix.handler, "不印 log、不掛事件")
 print("情境六之五：12 個車輛 MOD 在場但零件、配方、修理全都查不到")
 vfix = loadVehicleFixes({ "lockMartM577", "86fordE150", "89defender", "82oshkoshM911", "rSemiTruck", "90pierceArrow", "63beetle", "Lawnmower",
     "damnlib", "KI5campers", "ATA_Mustang", "ATA_Samara" })
-check(#vfix.lines == 34 and select(2, table.concat(vfix.lines, "\n"):gsub("%[VehicleFixes%] skip ", "")) == 34 and not vfix.handler,
-    "34 項各印一行 skip，不掛事件")
+local vfixLog = table.concat(vfix.lines, "\n")
+check(#vfix.lines == 34 and select(2, vfixLog:gsub("%[VehicleFixes%] skip ", "")) == 34 and not vfixLog:find(": failed ", 1, true) and not vfix.handler,
+    "34 項各印一行 skip、沒有 Lua 錯誤，不掛事件")
 
 -- Machinery 地圖砂輪機（shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua）：包 Machinery.Registry.getEntityScriptName。
 -- 上游真檔差分與突變在 scripts/test_machinery_world_grinder.lua；這裡守住安裝條件與 installed log。
