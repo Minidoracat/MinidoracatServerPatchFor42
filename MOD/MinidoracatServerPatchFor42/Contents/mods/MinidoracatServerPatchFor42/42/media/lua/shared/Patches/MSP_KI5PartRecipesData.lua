@@ -215,6 +215,26 @@ templates = {
         }
         ]],
     },
+    tiremount = {
+        need = { "Base.SheetMetal", "Base.SmallSheetMetal", "Base.Screws", "Base.BlowTorch" },
+        inputs = 5,
+        body = [[
+        timedAction = Welding,
+        time = 220,
+        Tags = InHandCraft;Welding,
+        category = Mechanical,
+        xpAward = MetalWelding:20,
+        SkillRequired = MetalWelding:5,
+        inputs
+        {
+            item 4 [Base.SheetMetal],
+            item 4 [Base.SmallSheetMetal],
+            item 2 [Base.Screws],
+            item 6 [Base.BlowTorch],
+            item 1 tags[WeldingMask] mode:keep,
+        }
+        ]],
+    },
 },
 parts = {
     { mod = "damnlib", item = "Base.3rdGenChevyCKseriesBackSideWindow2", template = "window", meta = "3rdGenChevyCKseriesMakeFrontDoor" },
@@ -327,6 +347,7 @@ parts = {
     { mod = "96lancerEVO", item = "Base.96lancerEVOSpoiler3", template = "plastic" },
     { mod = "86fordE150", item = "Base.E150Divider", template = "metalpanel", meta = "86fordE150MakeHood" },
     { mod = "86fordE150mm", item = "Base.E150MysteryMachineRoofrack2", template = "roofrack", meta = "86fordE150MakeHood" },
+    { mod = "83amgeneralM923", item = "Base.M923SpareMount1", template = "tiremount", meta = "83amgeneralM923MakeHood" },
     { mod = "92nissanGTR", item = "Base.R32Bumper0", template = "plastic" },
     { mod = "92nissanGTR", item = "Base.R32Bumper1", template = "plastic" },
     { mod = "92nissanGTR", item = "Base.R32Bumper2", template = "plastic" },

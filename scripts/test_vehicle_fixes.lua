@@ -1,7 +1,8 @@
--- 離線測試：MSP_VehicleFixes（shared 載入時替 12 個車輛 MOD 補拆裝位置、收哪些物品、安裝前置、行李廂、2 條配方產物、10 條修理）。
+-- 離線測試：MSP_VehicleFixes（shared 載入時替 13 個車輛 MOD 補拆裝位置、收哪些物品、安裝前置、行李廂、2 條配方產物、10 條修理、K30 車頂備胎架）。
 -- 底稿是「未修改的」上游（本機 Steam 訂閱副本），由 scripts/partscan/export_lua.py 照遊戲的合併順序疊好範本後輸出；
 -- 這裡建假 ScriptManager／VehicleScript／VehiclePart／CraftRecipe／Fixing，逐欄比對補丁前後：只能變該補的那幾個值。
 -- 假引擎照 VehicleScript.LoadPart（:909-1010，itemType 整份替換、container 併入）、LoadTable（:1128-1147）、
+-- 車輛區塊的 `template = 範本/part/零件`（:286-287、:1264-1290，換成新的零件物件）、
 -- VehiclePart 的 getter（:127-142，getTable 回副本）、ScriptManager.getItem 的退回查找（ScriptBucketCollection.java:72-88）。
 --   lua scripts/test_vehicle_fixes.lua             行為與邊界
 --   lua scripts/test_vehicle_fixes.lua --mutants   另對補丁植入錯誤，確認測試抓得到
@@ -45,7 +46,7 @@ local REPAIRS = {
     { "damnlib", "Base.Fix USMIL Seat", SEATS, { "Base.DuctTape" } }, { "damnlib", "Base.Fix USMIL Seat 1", SEATS, { "Base.Needle" }, "Base.Thread" },
 }
 local COUNT = { lockMartM577 = 4, ["86fordE150"] = 8, ["89defender"] = 1, ["82oshkoshM911"] = 1, rSemiTruck = 7, ["90pierceArrow"] = 1,
-    ["63beetle"] = 2, Lawnmower = 2, damnlib = 3, KI5campers = 1, ATA_Mustang = 2, ATA_Samara = 2 }
+    ["63beetle"] = 2, Lawnmower = 2, damnlib = 3, KI5campers = 1, ATA_Mustang = 2, ATA_Samara = 2, ["76chevyKseries"] = 1 }
 local MODS = {}
 for id in pairs(COUNT) do MODS[#MODS + 1] = id end
 table.sort(MODS)
@@ -53,8 +54,9 @@ table.sort(MODS)
 local DATA
 do
     local cars = "lockMartM577,Trailer89defender,TrailerM129van,SemiTrailerCartrailer,SemiTrailerVan,90pierceArrowQuint,63beetleHP,63beetleBuggy,63beetle,RidingMower_Trailer"
+        .. ",76chevyK30SCdually,76chevyK20,76chevyK30CCdually"
     for _, s in ipairs(E150) do cars = cars .. ",86fordE150" .. s end
-    local pipe = assert(io.popen("python scripts/partscan/export_lua.py scripts/ki5trim/prodmods.txt " .. cars .. " " .. RECIPES[1][2] .. "," .. RECIPES[2][2]))
+    local pipe = assert(io.popen("python scripts/partscan/export_lua.py scripts/ki5trim/prodmods.txt " .. cars .. " " .. RECIPES[1][2] .. "," .. RECIPES[2][2] .. " CH76SpareTireRoof"))
     local text = pipe:read("a")
     assert(pipe:close(), "export_lua.py 失敗")
     DATA = assert(load(text))()
@@ -123,6 +125,11 @@ function Vehicle:Load(name, body)
     readBlock(body, 1, root)
     local v = root.children[1]
     assert(v.type == "vehicle" and v.id == self.name and name == self.name, "載到別的車")
+    for _, kv in ipairs(v.values) do -- 上游腳本把範本寫在零件前面，補丁也是；先換零件再載零件區塊
+        local template, id = kv[2]:match("^(%S+)/part/(%S+)$")
+        assert(kv[1] == "template" and template, "只該複製範本的一個零件")
+        self.d.parts[id] = copy(assert(world.templates[template], "沒有範本")[id])
+    end
     for _, b in ipairs(v.children) do
         assert(b.type == "part", "只該動零件")
         local part = self.d.parts[b.id]
@@ -169,6 +176,7 @@ function getScriptManager()
             local found = world.items[full] and full or world.items["Base." .. short(full)] and "Base." .. short(full)
             return found and { getFullName = function() return found end }
         end,
+        getVehicleTemplate = function(_, full) return world.templates[short(full)] end,
         getCraftRecipe = function(_, full) return world.recipes[full] or world.recipes[world.aliases[full]] end,
         getFixing = function(_, full)
             for _, f in ipairs(world.fixings) do if f.name == full or f.name == world.aliases[full] then return f end end
@@ -194,7 +202,7 @@ function getActivatedMods() return { contains = function(_, id) return world.mod
 local function build(edit)
     local d = { vehicles = copy(DATA.vehicles), recipes = DATA.recipes, fixings = copy(DATA.fixings) }
     -- items 上萬筆，不逐次複製；要拿掉某個物品就設成 false
-    world = { vehicles = {}, recipes = {}, fixings = {}, items = setmetatable({}, { __index = DATA.items }), mods = {}, aliases = {}, sabotage = {}, probes = 0, handlers = {} }
+    world = { vehicles = {}, templates = copy(DATA.templates), recipes = {}, fixings = {}, items = setmetatable({}, { __index = DATA.items }), mods = {}, aliases = {}, sabotage = {}, probes = 0, handlers = {} }
     for _, id in ipairs(MODS) do world.mods[id] = true end
     for name, v in pairs(d.vehicles) do world.vehicles[name] = setmetatable({ name = name, d = v }, Vehicle) end
     for name, lines in pairs(d.recipes) do
@@ -278,6 +286,18 @@ local function wanted(without)
         local at = "vehicle/SemiTrailerCartrailer/parts/Battery/category = "
         minus[at .. "engine"], plus[at .. "nodisplay"] = true, true
         minus["vehicle/SemiTrailerCartrailer/parts/Battery/tables/uninstall/test = Vehicles.UninstallTest.Battery"] = true
+    end
+    if not without("76chevyKseries", "K30") then
+        local at = "vehicle/76chevyK30SCdually/parts/DAMNSpareTireRoof/"
+        minus[at .. "itemType/1 = Base.76chevyKseriesTire22"], plus[at .. "itemType/1 = Base.76chevyKseriesTire2"] = true, true
+        for k, v in pairs({ area = "Roofrack", category = "tire", ["lua/init"] = "CH76.Init.SpareTireRoof", ["lua/create"] = "CH76.Create.SpareTireRoof",
+            ["tables/install/requireInstalled"] = "CH76Roofrack", ["tables/install/complete"] = "CH76.InstallComplete.SpareTireRoof",
+            ["tables/uninstall/complete"] = "CH76.UninstallComplete.SpareTireRoof", ["tables/install/test"] = "Vehicles.InstallTest.Default",
+            ["tables/uninstall/test"] = "Vehicles.UninstallTest.Default" }) do plus[at .. k .. " = " .. v] = true end
+        for _, t in ipairs({ "install", "uninstall" }) do
+            for k, v in pairs({ time = "700", skills = "Mechanics:1", recipes = "Advanced Mechanics", ["items/1/tags"] = "Screwdriver",
+                ["items/1/count"] = "1", ["items/1/keep"] = "true", ["items/1/equip"] = "primary" }) do plus[at .. "tables/" .. t .. "/" .. k .. " = " .. v] = true end
+        end
     end
     for _, x in ipairs(RECIPES) do
         if not without(x[1], x[2]) then
@@ -384,6 +404,10 @@ local function suite(source)
         world.vehicles["63beetleBuggy"].d.seats == 2 and world.vehicles["63beetle"].d.seats == 4)
     check("premise: the car trailer lists its battery, the van trailer hides the same slot",
         world.vehicles.SemiTrailerCartrailer.d.parts.Battery.category ~= "nodisplay" and world.vehicles.SemiTrailerVan.d.parts.Battery.category == "nodisplay")
+    local function rackOf(car) return world.vehicles[car].d.parts.DAMNSpareTireRoof end
+    check("premise: the K30 single cab dually rack has no install table and accepts an item that does not exist, its siblings are fine",
+        next(rackOf("76chevyK30SCdually").tables) == nil and not world.items["Base.76chevyKseriesTire22"]
+        and rackOf("76chevyK20").tables.install and rackOf("76chevyK30CCdually").tables.install)
     for _, x in ipairs(RECIPES) do check("premise: " .. x[2] .. " makes the wrong part", world.recipes["Base." .. x[2]].outs[1].makes == x[3] and world.items[x[4]]) end
     for _, x in ipairs(REPAIRS) do
         for _, item in ipairs(x[3]) do
@@ -392,7 +416,7 @@ local function suite(source)
         end
     end
 
-    -- 1. 全部還是錯：只變該補的 34 項
+    -- 1. 全部還是錯：只變該補的 35 項
     local before = dump()
     run(source)
     local plus, minus = diff(before, dump())
@@ -415,6 +439,13 @@ local function suite(source)
     end
     check("all broken: 10 repairs, 16 material options, all usable", options == 16 and usableAll, options)
     check("one probe for all parts", world.probes == 1, world.probes)
+    -- 同系列另一台雙後輪款是上游自己寫對的：拆裝表、位置、收的輪胎要一模一樣
+    local function flatten(t, at, out)
+        for k, v in pairs(t) do if type(v) == "table" then flatten(v, at .. "/" .. k, out) else out[at .. "/" .. k .. "=" .. tostring(v)] = true end end
+        return out
+    end
+    check("K30 rack: identical to the crew cab dually's", same(flatten(rackOf("76chevyK30SCdually"), "", {}), flatten(rackOf("76chevyK30CCdually"), "", {})))
+    check("K30 rack: the shared template is not modified", same(flatten(world.templates, "", {}), flatten(DATA.templates, "", {})))
     local TRAILER = "Base.SemiTrailerCartrailer"
     local refilled = spawned(TRAILER)
     check("battery: an empty slot on a loaded car trailer is refilled and sent to clients", refilled.log == "create transmit")
@@ -521,6 +552,19 @@ local function suite(source)
     skip("Buggy: container removed, none is created", "63beetle", "BTL63InnerTrunk", "part not found", "Buggy",
         function() part("63beetleBuggy", "BTL63InnerTrunk").container = nil end)
 
+    local function rack(name, reason, edit) skip("K30 rack: " .. name, "76chevyKseries", "DAMNSpareTireRoof", reason, "K30", edit) end
+    local K30 = "76chevyK30SCdually"
+    rack("fixed upstream", "is [Base.76chevyKseriesTire2] Roofrack now", function() world.vehicles[K30].d.parts.DAMNSpareTireRoof = copy(rackOf("76chevyK30CCdually")) end)
+    rack("accepts something else upstream", "is [Base.76chevyKseriesTire12] nil now", function() rackOf(K30).itemType = { "Base.76chevyKseriesTire12" } end)
+    rack("got a position upstream", "is [Base.76chevyKseriesTire22] TruckBed now", function() rackOf(K30).area = "TruckBed" end)
+    rack("got an install table upstream", "has its own install table now", function() rackOf(K30).tables.install = { time = "1" } end)
+    rack("got an uninstall table upstream", "has its own install table now", function() rackOf(K30).tables.uninstall = { time = "1" } end)
+    rack("part gone", "part not found", function(w) w.vehicles[K30].d.parts.DAMNSpareTireRoof = nil end)
+    rack("roof rack gone", "the vehicle has no CH76Roofrack", function(w) w.vehicles[K30].d.parts.CH76Roofrack = nil end)
+    rack("position gone", "the vehicle has no Roofrack", function(w) w.vehicles[K30].d.areas.Roofrack = nil end)
+    rack("template gone", "no template CH76SpareTireRoof", function(w) w.templates.CH76SpareTireRoof = nil end)
+    rack("tire gone", "no item Base.76chevyKseriesTire2", function(w) w.items["Base.76chevyKseriesTire2"] = false end)
+
     local WINDOW, WINGS = RECIPES[1][2], RECIPES[2][2]
     local function out(name) return world.recipes["Base." .. name].outs end
     skip("recipe: output fixed upstream", "damnlib", WINDOW, "output changed upstream", WINDOW, function()
@@ -584,6 +628,7 @@ local function suite(source)
     skip("Load did not take (position)", "89defender", "DAMNMudflaps", "load did not take", "Trailer89defender/DAMNMudflaps", function(w) w.sabotage.Trailer89defender = "ignored" end)
     skip("Load did not take (items)", "90pierceArrow", "Radio", "load did not take", "90pierceArrowQuint/Radio", function(w) w.sabotage["90pierceArrowQuint"] = "ignored" end)
     skip("Lua error in one item: caught, the rest applied", "89defender", "DAMNMudflaps", "failed ", "Trailer89defender/DAMNMudflaps", function(w) w.sabotage.Trailer89defender = "error" end)
+    skip("Load did not take (K30 rack)", "76chevyKseries", "DAMNSpareTireRoof", "load did not take", "K30", function(w) w.sabotage["76chevyK30SCdually"] = "ignored" end)
     build(function(w) w.sabotage.RidingMower_Trailer = "ignored" end)
     run(source)
     check("Load did not take (tires)", select(2, table.concat(printed, "\n"):gsub("skip Lawnmower %S+: load did not take", "")) == 2)
@@ -653,6 +698,16 @@ if arg[1] == "--mutants" then
         { "battery: refill not remembered", "data.MSP_batteryRefilled = true", "" },
         { "battery: load not verified", 'if probe:getTable("uninstall").test then return "load did not take" end', "" },
         { "battery: not sent to clients", "vehicle:transmitPartItem(part)", "" },
+        { "K30: ignore the current values", 'if now ~= "[" .. tire .. "2] nil" then return "is " .. now .. " now" end', "" },
+        { "K30: ignore its own install table", 'if probe:getTable("install") or probe:getTable("uninstall") then return "has its own install table now" end', "" },
+        { "K30: ignore its own uninstall table", 'if probe:getTable("install") or probe:getTable("uninstall") then', 'if probe:getTable("install") then' },
+        { "K30: ignore the roof rack", 'if not v:getPartById(rack) then return "the vehicle has no " .. rack end', "" },
+        { "K30: ignore the position", 'if not v:getAreaById("Roofrack") then return "the vehicle has no Roofrack" end', "" },
+        { "K30: ignore the template", 'if not sm:getVehicleTemplate("Base.CH76SpareTireRoof") then return "no template CH76SpareTireRoof" end', "" },
+        { "K30: only change the tire", 'template = CH76SpareTireRoof/part/" .. id .. ", part', 'part' },
+        { "K30: keep the template's tire list", '{ itemType = " .. tire .. ", } }")\n    find', '{ } }")\n    find' },
+        { "K30: read back the old part", "    find(car, id) -- 複製範本會換成新的零件物件\n", "" },
+        { "K30: not read back", 'then return "load did not take" end\nend)\n\nfor _, mod', 'then end\nend)\n\nfor _, mod' },
         { "skip one E150", '"slide", "so" }', '"slide" }' },
         { "wrong side", '"HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearRight"',
             '"HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearLeft"' },

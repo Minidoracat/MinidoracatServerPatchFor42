@@ -5,8 +5,8 @@
     python scripts/ki5recipes/build.py --check    # 不寫檔：跑資料守門 [a][c][d][e][f] 並逐位元比對 5 個目標檔
 
 自足腳本（不依賴 temp/）：依 42.22 載入規則從本機遊戲與 Steam Workshop 讀取現役腳本，
-篩選正式服依賴 damnlib 的車輛 MOD（pzscripts.KI5_UNCOVERED 除外）中沒有任何 craftRecipe 產出且可拆裝的非原版零件（147 件），
-套用 90 plastic + 42 明確範本（排除 15 件），產出 132 件空殼配方、Lua 資料表與三語 Recipes.json。
+篩選正式服依賴 damnlib 的車輛 MOD（pzscripts.KI5_UNCOVERED 除外）中沒有任何 craftRecipe 產出且可拆裝的非原版零件（148 件），
+套用 90 plastic + 43 明確範本（排除 15 件），產出 133 件空殼配方、Lua 資料表與三語 Recipes.json。
 零件譯名讀 MinidoracatModLangFor42 的 CH／CN ItemName.json（路徑見 DEFAULT_MODLANG，可用 MODLANG_TRANSLATE_DIR 覆寫）；
 ModLang 改了零件譯名，--check 會報 [bytes]，重產即可。
 """
@@ -76,7 +76,7 @@ EXCLUDE = {
     "Base.61shastaCamperWings": "露營車",
 }
 
-# 其餘 42 件明確範本對照表（物品全名 -> 範本名）
+# 其餘 43 件明確範本對照表（物品全名 -> 範本名）
 TEMPLATE_OF = {
     # metalpanel (3)
     "Base.63beetleHPRoof0": "metalpanel",
@@ -130,6 +130,8 @@ TEMPLATE_OF = {
     "Base.3rdGenChevyCKseriesBumperFront0": "metalbumper",
     "Base.3rdGenChevyCKseriesBumperFront1": "metalbumper",
     "Base.3rdGenChevyCKseriesBumperRear0": "metalbumper",
+    # tiremount (1)
+    "Base.M923SpareMount1": "tiremount",
 }
 
 TEMPLATE_ORDER = (
@@ -144,9 +146,10 @@ TEMPLATE_ORDER = (
     "roofrack",
     "storagelid",
     "metalpanel",
+    "tiremount",
 )
 
-# 9 個上游參照配方（build 時動態從上游腳本讀取，不手抄）
+# 10 個上游參照配方（build 時動態從上游腳本讀取，不手抄）
 REF_RECIPES = {
     # 和 86chevyCUCV 的 M101A2.MakeTarp 逐行相同；那條的名字是上游打錯的，改名就找不到，所以不引用它
     "vinylroof": "Base.KI5trailersUtilityMakeTarp",
@@ -158,6 +161,8 @@ REF_RECIPES = {
     "roofrack": "Base.85gmBbodyMakeRoofRails",
     "storagelid": "Base.utilityBedBoxStorageLids",
     "metalpanel": "Base.89defenderMakeBedCap",
+    # 同作者另一台軍用卡車的同一種零件（備胎架）
+    "tiremount": "Base.86oshkoshP19AMakeSideTireMount",
 }
 
 BODY_KEYS = ("timedAction", "time", "Tags", "category", "xpAward", "SkillRequired")
@@ -208,6 +213,7 @@ LEARN_TEMPLATES = {
     "roofrack",
     "storagelid",
     "metalpanel",
+    "tiremount",
 }
 
 META_OVERRIDE = {
@@ -224,8 +230,8 @@ MOD_OVERRIDE = {
     "Base.93chevySuburbanVisor2": "93chevySilveradoPW",
 }
 
-EXPECTED_TOTAL = 132
-EXPECTED_CANDIDATES = 147
+EXPECTED_TOTAL = 133
+EXPECTED_CANDIDATES = 148
 EXPECTED_EXCLUDE = 15
 EXPECTED_PLASTIC = 90
 
@@ -914,7 +920,7 @@ def compute_all(game: Path, workshop: Path, prodmods_path: Path, modlang_dir: Pa
             msgs.append(f"MOD_OVERRIDE 多出不在候選清單內的項目（上游已有配方產出、不再可拆裝或物品已刪）: {unused_mod}")
         raise RuntimeError("；".join(msgs))
 
-    # 範本建立（9 個從上游讀取、2 個自訂）
+    # 範本建立（10 個從上游讀取、2 個自訂）
     templates: dict[str, dict] = {}
     for tname, spec in CUSTOM_TEMPLATES.items():
         templates[tname] = build_template_spec(spec["keys"], spec["inputs"])

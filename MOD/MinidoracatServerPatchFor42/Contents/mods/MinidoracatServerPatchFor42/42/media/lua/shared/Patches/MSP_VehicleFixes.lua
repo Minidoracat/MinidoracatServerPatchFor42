@@ -1,10 +1,10 @@
 --[[
-MSP_VehicleFixes — 12 個車輛 MOD 的資料寫錯：零件拆裝沒反應、認不得自己的物品、配方做出別的零件、修理選單是空的
+MSP_VehicleFixes — 13 個車輛 MOD 的資料寫錯：零件拆裝沒反應、認不得自己的物品、配方做出別的零件、修理選單是空的
 
 【上游】（Workshop ID；核對版本為 upstream.json 各筆的 acked_time_updated）
 lockMartM577 3652371248、86fordE150 2870394916、89defender 3570973322、82oshkoshM911 2618213077、
 rSemiTruck 3409472393、90pierceArrow 2942793445、63beetle 3005903549、Lawnmower 3776694741、
-damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara 3432014439
+damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara 3432014439、76chevyKseries 3161951724
 
 【缺陷】
 1. 拆裝位置：零件寫的 area 這台車沒有。選單照樣給按，走過去那一步因位置不存在直接取消、沒有訊息
@@ -16,6 +16,9 @@ damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara
 5. 兩條配方的產物寫成別的零件：C/K 後側窗、Shasta 露營車側翼。
 6. 10 條修理的 Require 或材料漏了模組、寫錯模組：查不到就沒有「修理」選項，或整排都不能按。
 7. 載車拖車的電池格是內部用的，同 MOD 其他會生成的拖車都設 `category = nodisplay` 不列出來，只有這台漏寫。
+8. ’76 K30 單排座雙後輪款的車頂備胎架引用的範本名字打錯（template_CH76_spareTires.txt:198 的 `DAMNSpareTireRoof`，
+   應為 `CH76SpareTireRoof`），零件只剩 itemType 一行：沒有拆裝表、位置與模型，維修選單沒有安裝選項。沒寫 `specificItem = false`，
+   載入時輪胎名又被接上車種編號（VehicleScript.java:509-519），變成不存在的物品。
 
 【修法】
 shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同 MSP_KI5PartRecipes.lua）兩端各改一次記憶體裡的腳本，不改存檔（7 補回的電池例外）；
@@ -29,6 +32,9 @@ shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同
 - 7 補上 `category = nodisplay`（維修視窗的清單跳過它，ISVehicleMechanics.lua:53；每台車載入時重讀，VehicleParts.java:304），
   並清掉拆卸表的 `test`：右鍵點視窗裡的車圖還是選得到它（:953-1029），沒有 test 就不能拆（BaseVehicle.java:8458-8467）。
   電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆，每台只補一次；電池和記號跟著車存檔，停用本 MOD 也留著。
+- 8 照同系列正常車款的寫法重載這個零件：先從上游自己的 `CH76SpareTireRoof` 範本複製整個零件（VehicleScript.java:1149-1190、:1264-1290），
+  再把輪胎改成上游原本那一行（同系列另一台雙後輪款也只收這一種）。腳本載完才複製不會少縮放一次：載完那一步只縮放車體的模型與位置，
+  不縮放零件的模型（VehicleScript.java:436-487）。
 
 【為什麼不改上游】
 KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不搬運。原作者修好前由本 MOD 補。
@@ -39,6 +45,7 @@ KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不�
 【上游更新時要重核】lua scripts/test_vehicle_fixes.lua --mutants；某一項變 skip 就刪掉那一項，全部 skip 就刪掉本檔。
 Buggy 行李廂的 test Lua 讀不到，只能看座位數，上游改了什麼要自己看（template_BTL63_trunk.txt、63beetleBuggy.txt）；
 載車拖車電池的 category 也讀不到，上游自己藏了就刪掉第 7 段（trailer_cartrailer.txt）。
+第 8 段的模型位移 Lua 也讀不到，同系列 76chevyK20 的備胎架改了位置就跟著上游走，不用改這裡。
 ]]
 
 local PREFIX = "[MinidoracatServerPatchFor42][VehicleFixes]"
@@ -243,6 +250,25 @@ apply("rSemiTruck", "Battery", function()
         data.MSP_batteryRefilled = true
         vehicle:transmitPartItem(part)
     end)
+end)
+
+-- ===== 8. K30 單排座雙後輪款的車頂備胎架 =====
+apply("76chevyKseries", "DAMNSpareTireRoof", function()
+    local car, id, rack, tire = "76chevyK30SCdually", "DAMNSpareTireRoof", "CH76Roofrack", "Base.76chevyKseriesTire2"
+    local v = find(car, id)
+    if not v then return "part not found" end
+    local now = tostring(probe:getItemType()) .. " " .. tostring(probe:getArea())
+    if now ~= "[" .. tire .. "2] nil" then return "is " .. now .. " now" end
+    if probe:getTable("install") or probe:getTable("uninstall") then return "has its own install table now" end
+    if not v:getPartById(rack) then return "the vehicle has no " .. rack end
+    if not v:getAreaById("Roofrack") then return "the vehicle has no Roofrack" end
+    if not sm:getVehicleTemplate("Base.CH76SpareTireRoof") then return "no template CH76SpareTireRoof" end
+    local no = missing(tire)
+    if no then return no end
+    v:Load(car, "vehicle " .. car .. " { template = CH76SpareTireRoof/part/" .. id .. ", part " .. id .. " { itemType = " .. tire .. ", } }")
+    find(car, id) -- 複製範本會換成新的零件物件
+    if tostring(probe:getItemType()) ~= "[" .. tire .. "]" or probe:getArea() ~= "Roofrack"
+        or (probe:getTable("install") or {}).requireInstalled ~= rack or not probe:getTable("uninstall") then return "load did not take" end
 end)
 
 for _, mod in ipairs(order) do

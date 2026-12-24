@@ -4457,6 +4457,359 @@
    "bones_after": 3
   },
   {
+   "file": "Vehicles_83amgeneralM923_Body__83amgeneralM923door_fl",
+   "mod_id": "83amgeneralM923",
+   "wid": "2811383142",
+   "source": "media/models_x/vehicles/vehicles_83amgeneralm923_body.fbx",
+   "source_file": "2811383142/mods/83amgeneralM923/common/media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx",
+   "source_stamp": "11/08/2025 17:10:03.764",
+   "source_sha256": "afb2c77bdfce758d881202b30a9c819a7ecc51a44311a4d10601bbb4c8b79248",
+   "sha256": "dd70d02bb6ae056f05bffcdfd5c4cf10535cd61da1f85d0fae34a7752e4b9c7f",
+   "members": [
+    "Base.83amgeneralM923door_fl",
+    "Base.83amgeneralM923doorfla",
+    "Base.83amgeneralM923window_fl"
+   ],
+   "selectors": [
+    "m923_door_left",
+    "m923_door_left_a",
+    "m923_window_left"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_door_left",
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_door_left_a",
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_window_left"
+   ],
+   "named_bones": [
+    "door_left_bone",
+    "window_left_bone"
+   ],
+   "clips_used": [
+    "Attack_Shove",
+    "door_fl_closing",
+    "window_fl_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "door_left_bone",
+    "m923_door_left",
+    "m923_door_left_a",
+    "m923_window_left",
+    "window_left_bone"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      -5.245208740234375e-06,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 13,
+   "bones_after": 3
+  },
+  {
+   "file": "Vehicles_83amgeneralM923_Body__83amgeneralM923door_fr",
+   "mod_id": "83amgeneralM923",
+   "wid": "2811383142",
+   "source": "media/models_x/vehicles/vehicles_83amgeneralm923_body.fbx",
+   "source_file": "2811383142/mods/83amgeneralM923/common/media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx",
+   "source_stamp": "11/08/2025 17:10:03.764",
+   "source_sha256": "afb2c77bdfce758d881202b30a9c819a7ecc51a44311a4d10601bbb4c8b79248",
+   "sha256": "f1ef7de96e35cbaf5722bd814342a95163f8f821db3094c27531b909b370ec03",
+   "members": [
+    "Base.83amgeneralM923door_fr",
+    "Base.83amgeneralM923doorfra",
+    "Base.83amgeneralM923window_fr"
+   ],
+   "selectors": [
+    "m923_door_right",
+    "m923_door_right_a",
+    "m923_window_right"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_door_right",
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_door_right_a",
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_window_right"
+   ],
+   "named_bones": [
+    "door_right_bone",
+    "window_right_bone"
+   ],
+   "clips_used": [
+    "Attack_Shove",
+    "door_fr_closing",
+    "window_fr_opening"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "door_right_bone",
+    "m923_door_right",
+    "m923_door_right_a",
+    "m923_window_right",
+    "window_right_bone"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      -5.245208740234375e-06,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 13,
+   "bones_after": 3
+  },
+  {
+   "file": "Vehicles_83amgeneralM923_Body__83amgeneralM923gunport_rl",
+   "mod_id": "83amgeneralM923",
+   "wid": "2811383142",
+   "source": "media/models_x/vehicles/vehicles_83amgeneralm923_body.fbx",
+   "source_file": "2811383142/mods/83amgeneralM923/common/media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx",
+   "source_stamp": "11/08/2025 17:10:03.764",
+   "source_sha256": "afb2c77bdfce758d881202b30a9c819a7ecc51a44311a4d10601bbb4c8b79248",
+   "sha256": "313e407488ad615f61e88f4c3e0f7b6ef53fb152822b26fbed878d2f022c57b3",
+   "members": [
+    "Base.83amgeneralM923gunport_rl"
+   ],
+   "selectors": [
+    "m923_left_gunport"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_left_gunport"
+   ],
+   "named_bones": [
+    "left_gunport_bone"
+   ],
+   "clips_used": [
+    "left_gunport_closing"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "left_gunport_bone",
+    "m923_left_gunport"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      -5.245208740234375e-06,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 13,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_83amgeneralM923_Body__83amgeneralM923gunport_rr",
+   "mod_id": "83amgeneralM923",
+   "wid": "2811383142",
+   "source": "media/models_x/vehicles/vehicles_83amgeneralm923_body.fbx",
+   "source_file": "2811383142/mods/83amgeneralM923/common/media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx",
+   "source_stamp": "11/08/2025 17:10:03.764",
+   "source_sha256": "afb2c77bdfce758d881202b30a9c819a7ecc51a44311a4d10601bbb4c8b79248",
+   "sha256": "c57c0b26b4ce870648497fbb312421b3be59ce62b07ba2bd5191712f86c3b2e9",
+   "members": [
+    "Base.83amgeneralM923gunport_rr"
+   ],
+   "selectors": [
+    "m923_right_gunport"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_right_gunport"
+   ],
+   "named_bones": [
+    "right_gunport_bone"
+   ],
+   "clips_used": [
+    "right_gunport_closing"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "m923_right_gunport",
+    "right_gunport_bone"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      -5.245208740234375e-06,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 13,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_83amgeneralM923_Body__83amgeneralM923hood",
+   "mod_id": "83amgeneralM923",
+   "wid": "2811383142",
+   "source": "media/models_x/vehicles/vehicles_83amgeneralm923_body.fbx",
+   "source_file": "2811383142/mods/83amgeneralM923/common/media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx",
+   "source_stamp": "11/08/2025 17:10:03.764",
+   "source_sha256": "afb2c77bdfce758d881202b30a9c819a7ecc51a44311a4d10601bbb4c8b79248",
+   "sha256": "f0a67ebc1400ba37701fceb417f754aa5b01527a8d002ee6d8de93e0e68ffff1",
+   "members": [
+    "Base.83amgeneralM923hood"
+   ],
+   "selectors": [
+    "m923_hood"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_hood"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "hood_closing"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "hood_bone",
+    "m923_hood"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      -5.245208740234375e-06,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 13,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_83amgeneralM923_Body__83amgeneralM923storage",
+   "mod_id": "83amgeneralM923",
+   "wid": "2811383142",
+   "source": "media/models_x/vehicles/vehicles_83amgeneralm923_body.fbx",
+   "source_file": "2811383142/mods/83amgeneralM923/common/media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx",
+   "source_stamp": "11/08/2025 17:10:03.764",
+   "source_sha256": "afb2c77bdfce758d881202b30a9c819a7ecc51a44311a4d10601bbb4c8b79248",
+   "sha256": "d75b39e8dbe0be5c0d91942feaae8081a808b22d174323f988dc35c4988bde1f",
+   "members": [
+    "Base.83amgeneralM923storage"
+   ],
+   "selectors": [
+    "m923_trunkdoor"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_trunkdoor"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "trunk_closing"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "m923_trunkdoor",
+    "trunk_bone"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      -5.245208740234375e-06,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 13,
+   "bones_after": 2
+  },
+  {
+   "file": "Vehicles_83amgeneralM923_Body__83amgeneralM923tailgate",
+   "mod_id": "83amgeneralM923",
+   "wid": "2811383142",
+   "source": "media/models_x/vehicles/vehicles_83amgeneralm923_body.fbx",
+   "source_file": "2811383142/mods/83amgeneralM923/common/media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx",
+   "source_stamp": "11/08/2025 17:10:03.764",
+   "source_sha256": "afb2c77bdfce758d881202b30a9c819a7ecc51a44311a4d10601bbb4c8b79248",
+   "sha256": "27d826e799e59d335d303e893bb8fee70888e54b0fd2f8074f069abe3323b5db",
+   "members": [
+    "Base.83amgeneralM923tailgate"
+   ],
+   "selectors": [
+    "m923_tailgate"
+   ],
+   "old_mesh": [
+    "vehicles/Vehicles_83amgeneralM923_Body|m923_tailgate"
+   ],
+   "named_bones": [],
+   "clips_used": [
+    "Attack_Shove",
+    "WindowOpenSuccess",
+    "tailgate_closing"
+   ],
+   "kept_nodes": [
+    "VehicleSkeleton",
+    "m923_tailgate",
+    "tailgate_bone"
+   ],
+   "neutralized": {
+    "VehicleSkeleton": {
+     "PreRotation": [
+      -90.0,
+      -0.0,
+      0.0
+     ],
+     "Lcl Translation": [
+      -5.245208740234375e-06,
+      0.6659998893737793,
+      -0.0
+     ]
+    }
+   },
+   "neutral_skip": null,
+   "bones_before": 13,
+   "bones_after": 2
+  },
+  {
    "file": "Vehicles_84buickElectra_Body__84buickElectraDoorfl",
    "mod_id": "84buickElectra",
    "wid": "3596903773",

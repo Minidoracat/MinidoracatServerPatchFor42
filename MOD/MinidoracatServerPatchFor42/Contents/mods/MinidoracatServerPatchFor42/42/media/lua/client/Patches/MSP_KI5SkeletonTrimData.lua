@@ -57,6 +57,7 @@ vehicles = {
     ["Base.82porsche911sc"] = 1417272576,
     ["Base.82porsche911targa"] = 54148773,
     ["Base.82porsche911turbo"] = 1564875553,
+    ["Base.83amgeneralM923"] = 477252694,
     ["Base.84buickElectraCoupe"] = 1670054010,
     ["Base.84buickElectraSedan"] = 1291297139,
     ["Base.84cadillacDeVilleCoupe"] = 175611941,
@@ -659,6 +660,38 @@ groups = {
     { mod = "82porsche911", wid = "3379334330", src = "media/models_X/vehicles/Vehicles_82porsche911_Body.fbx", stamp = "27/01/2026 18:13:48.515",
       vehicles = { "Base.82porsche911rwb", "Base.82porsche911sc", "Base.82porsche911targa", "Base.82porsche911turbo" }, models = {
         { "Base.82porsche911trunkDoor", "vehicles/Vehicles_82porsche911_Body|p911_trunkLid", "MSP_KI5Trim/Vehicles_82porsche911_Body__82porsche911trunkDoor|p911_trunkLid", false },
+    } },
+    { mod = "83amgeneralM923", wid = "2811383142", src = "media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx", stamp = "11/08/2025 17:10:03.764",
+      vehicles = { "Base.83amgeneralM923" }, models = {
+        { "Base.83amgeneralM923door_fl", "vehicles/Vehicles_83amgeneralM923_Body|m923_door_left", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923door_fl|m923_door_left", false },
+        { "Base.83amgeneralM923doorfla", "vehicles/Vehicles_83amgeneralM923_Body|m923_door_left_a", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923door_fl|m923_door_left_a", false },
+        { "Base.83amgeneralM923window_fl", "vehicles/Vehicles_83amgeneralM923_Body|m923_window_left", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923door_fl|m923_window_left", false },
+    } },
+    { mod = "83amgeneralM923", wid = "2811383142", src = "media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx", stamp = "11/08/2025 17:10:03.764",
+      vehicles = { "Base.83amgeneralM923" }, models = {
+        { "Base.83amgeneralM923door_fr", "vehicles/Vehicles_83amgeneralM923_Body|m923_door_right", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923door_fr|m923_door_right", false },
+        { "Base.83amgeneralM923doorfra", "vehicles/Vehicles_83amgeneralM923_Body|m923_door_right_a", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923door_fr|m923_door_right_a", false },
+        { "Base.83amgeneralM923window_fr", "vehicles/Vehicles_83amgeneralM923_Body|m923_window_right", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923door_fr|m923_window_right", false },
+    } },
+    { mod = "83amgeneralM923", wid = "2811383142", src = "media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx", stamp = "11/08/2025 17:10:03.764",
+      vehicles = { "Base.83amgeneralM923" }, models = {
+        { "Base.83amgeneralM923gunport_rl", "vehicles/Vehicles_83amgeneralM923_Body|m923_left_gunport", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923gunport_rl|m923_left_gunport", false },
+    } },
+    { mod = "83amgeneralM923", wid = "2811383142", src = "media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx", stamp = "11/08/2025 17:10:03.764",
+      vehicles = { "Base.83amgeneralM923" }, models = {
+        { "Base.83amgeneralM923gunport_rr", "vehicles/Vehicles_83amgeneralM923_Body|m923_right_gunport", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923gunport_rr|m923_right_gunport", false },
+    } },
+    { mod = "83amgeneralM923", wid = "2811383142", src = "media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx", stamp = "11/08/2025 17:10:03.764",
+      vehicles = { "Base.83amgeneralM923" }, models = {
+        { "Base.83amgeneralM923hood", "vehicles/Vehicles_83amgeneralM923_Body|m923_hood", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923hood|m923_hood", false },
+    } },
+    { mod = "83amgeneralM923", wid = "2811383142", src = "media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx", stamp = "11/08/2025 17:10:03.764",
+      vehicles = { "Base.83amgeneralM923" }, models = {
+        { "Base.83amgeneralM923storage", "vehicles/Vehicles_83amgeneralM923_Body|m923_trunkdoor", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923storage|m923_trunkdoor", false },
+    } },
+    { mod = "83amgeneralM923", wid = "2811383142", src = "media/models_X/vehicles/Vehicles_83amgeneralM923_Body.fbx", stamp = "11/08/2025 17:10:03.764",
+      vehicles = { "Base.83amgeneralM923" }, models = {
+        { "Base.83amgeneralM923tailgate", "vehicles/Vehicles_83amgeneralM923_Body|m923_tailgate", "MSP_KI5Trim/Vehicles_83amgeneralM923_Body__83amgeneralM923tailgate|m923_tailgate", false },
     } },
     { mod = "84buickElectra", wid = "3596903773", src = "media/models_X/vehicles/Vehicles_84buickElectra_Body.fbx", stamp = "27/11/2025 19:56:28.698",
       vehicles = { "Base.84buickElectraSedan" }, models = {

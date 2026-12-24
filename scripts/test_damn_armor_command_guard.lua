@@ -38,6 +38,8 @@ local EXPECTED = {
         scripts = B({ "82oshkoshM911", "82oshkoshM911B" }), hash = "179ca2e1" },
     { mod = "82oshkoshM911", file = "client/82oshkoshm911_armor.lua", value = 26, parts = { "M911Toolbox" },
         scripts = B({ "82oshkoshM911", "82oshkoshM911B" }), hash = "d2b26f31" },
+    { mod = "83amgeneralM923", file = "client/83amgeneralm923_armor.lua", value = 100, parts = { "M923Trunk" },
+        scripts = B({ "83amgeneralM923" }), hash = "c6e0096c" },
     { mod = "92nissanGTR", file = "client/92nissangtr_armor.lua", value = 25, parts = TIRES4, item = "Base.R32TireA",
         scripts = B({ "92nissanGTR", "92nissanGTRlhd" }), hash = "a3d7c50b" },
     { mod = "49powerWagon", file = "client/49powerwagon_armor.lua", value = 100, parts = { "TruckBed", "FakeDoor", "FakeWindow" },
@@ -811,9 +813,9 @@ local function suite()
     check("ARMOR 表剛好是正式服 MOD 登記的車種（" .. #prodList .. " 種）", table.concat(armorList, ",") == table.concat(prodList, ","))
     check("RFS_COND 等於上游 tireRFSCondition（" .. tostring(PREMISE.rfs) .. "）", g6.RFS_COND == PREMISE.rfs)
 
-    for _, suffix in ipairs({ "Boss302", "Boss429", "Mach1", "EV6", "TBC", "UBC" }) do
+    for _, script in ipairs({ "Base.69fordMustangBoss302", "Base.69fordMustangBoss429", "Base.69fordMustangMach1",
+        "Base.69fordMustangEV6", "Base.69fordMustangTBC", "Base.69fordMustangUBC", "Base.83amgeneralM923" }) do
         reset({ patch = true })
-        local script = "Base.69fordMustang" .. suffix
         local car = newVehicle(1, script, { EngineDoor = 83 }, 100, 100)
         local driver = newPlayer("driver", 100, 100)
         driver.vehicle = car

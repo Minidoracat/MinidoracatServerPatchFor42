@@ -114,6 +114,7 @@ module Base
 	craftRecipe MSPMake96lancerEVOSpoiler3 { Tags = RightClickOnly, }
 	craftRecipe MSPMakeE150Divider { Tags = RightClickOnly, }
 	craftRecipe MSPMakeE150MysteryMachineRoofrack2 { Tags = RightClickOnly, }
+	craftRecipe MSPMakeM923SpareMount1 { Tags = RightClickOnly, }
 	craftRecipe MSPMakeR32Bumper0 { Tags = RightClickOnly, }
 	craftRecipe MSPMakeR32Bumper1 { Tags = RightClickOnly, }
 	craftRecipe MSPMakeR32Bumper2 { Tags = RightClickOnly, }

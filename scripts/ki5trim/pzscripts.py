@@ -21,7 +21,10 @@ from pathlib import Path
 PZ_VERSION = (42, 23)  # 遊戲版本的 major.minor（ZomboidFileSystem.getModVersionDirName 只比這兩段）；遊戲改版時一起改
 
 # 仍載入完整腳本供交叉比對，但不替下列 Workshop 項目產生裁剪模型與新配方。
-KI5_UNCOVERED = {"3756938756"}  # 69fordMustang：#53 只修裝甲同步
+KI5_UNCOVERED = {
+    "3756938756",  # 69fordMustang：#53 只修裝甲同步
+    "2625625421",  # isoContainers：有 4 組模型可裁，還沒決定要不要做
+}
 
 
 # ---------- 檔案系統 ----------

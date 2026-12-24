@@ -77,6 +77,8 @@ for _, list in ipairs({
     "82oshkoshM911 82oshkoshM911B",
     -- 82porsche911 client/82porsche911_armor.lua
     "82porsche911turbo 82porsche911rwb 82porsche911sc 82porsche911targa",
+    -- 83amgeneralM923 client/83amgeneralm923_armor.lua
+    "83amgeneralM923",
     -- 84buickElectra client/84buickelectra_armor.lua
     "84buickElectraSedan 84buickElectraCoupe",
     -- 84cadillacDeVille client/84cadillacdeville_armor.lua
@@ -175,6 +177,8 @@ end
 floor({ "86oshkoshUSMC", "86oshkoshKYFD", "86oshkoshFRTR55" }, { Engine = 19 })
 -- 82oshkoshM911（2618213077）42.20/media/lua/client/82oshkoshM911_armor.lua:65、:70、:75、:153-154
 floor({ "82oshkoshM911", "82oshkoshM911B" }, { Engine = 19, M911Trunk = 14, M911Toolbox = 26 })
+-- 83amgeneralM923（2811383142）42.20/media/lua/client/83amgeneralM923_armor.lua:14-16
+floor({ "83amgeneralM923" }, { M923Trunk = 100 })
 -- 92nissanGTR（2846036306）42.20/media/lua/client/92nissanGTR_armor.lua:18-20（輪胎 Base.R32TireA）、:209-210
 floor({ "92nissanGTR", "92nissanGTRlhd" }, tires(25, "Base.R32TireA"))
 -- 49powerWagon（2900580391）42.20/media/lua/client/49powerWagon_armor.lua:162-168、:177-180
