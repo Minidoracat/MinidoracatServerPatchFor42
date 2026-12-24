@@ -161,6 +161,21 @@
       "acked_title": "[B41|B42] Simple Status"
     },
     {
+      "wid": "3781129962",
+      "mod_id": "AllInfo",
+      "name": "AllTheInfo",
+      "acked_time_updated": 1789989274,
+      "patches": [
+        "client/Patches/AllInfo/MSP_AllInfoWallHover.lua"
+      ],
+      "recheck": "跑 lua scripts/test_allinfo_wall_hover.lua --mutants（開頭三項就是前提）。client/AllInfo/world/Structures.lua 是否仍每幀用 pcall(AllInfo.Structures.drawHover) 從表上取函式（補丁包這個欄位；改成區域函式就包不到）；drawHover 是否仍只畫耐久文字（多做別的事時，補丁會在滑鼠停在視窗上時一起跳過）；AllInfo 有沒有別的檔也掛 OnPostUIDraw 在視窗上面畫字；上游若自己避開視窗，本補丁退場。若新增高於 42.20 的版本目錄要改看那一份",
+      "watch_files": [
+        "mods/AllInfo/42.20/media/lua/client/AllInfo/world/Structures.lua",
+        "mods/AllInfo/42.20/mod.info"
+      ],
+      "acked_title": "AllTheInfo"
+    },
+    {
       "wid": "2409333430",
       "mod_id": "91range",
       "name": "91 RANGE ROVER Classic",
