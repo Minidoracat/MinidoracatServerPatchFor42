@@ -1,40 +1,29 @@
-[h1]Minidoracat Server Patch for B42 42.23.0-0.6.21[/h1]
+[h1]Minidoracat Server Patch for B42 42.23.0-0.6.22[/h1]
 [i]2026-12-25[/i]
 
 [b]English summary[/b]
 [list]
-[*] Parts on several vehicle mods that ignored "Uninstall" or "Install" now work: Lock-Mart M577, '86 Ford E-150, '89 Land Rover trailer, M129 semi-trailer and W900 Car Flatbed. Vehicles already on your map are fixed too.
-[*] Parts that could never be refitted can be again: M577 windshield, '90 Pierce Arrow Quint radio, Tugmaster 3000 trailer tires and slick spare tires on the '63 Beetle High Performance.
-[*] The '63 Beetle Buggy's inner trunk opens from both seats.
-[*] The recipes for the 3rd Gen Chevrolet C/K back side window and the '61 Shasta camper wings now make the right part.
-[*] W900 armor, ATA Mustang and Samara custom hoods and four military vehicle seats can now be repaired, using the materials their authors intended.
-[*] The W900 Car Flatbed no longer lists a battery in the mechanics window.
+[*] Multiplayer: the bumpers and armor on KI5's '83 M923 now protect the truck. Before, a crash still damaged the hood, headlights, windows and windshield behind them.
+[*] The roof spare tire on the '76 Chevrolet K30 Single Cab Dually can now be installed and removed. It needs the roof rack, and the rack only comes off after the tire. Trucks already on your map are fixed too.
+[*] A broken M923 spare tire mount can now be crafted after reading the M923 Auto Manual. Characters who already read it know the recipe right away.
+[*] Parked M923 trucks take less work for your PC to animate. They look and open the same.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]多個車輛 MOD 的零件按了「拆下」或「安裝」沒反應，現在拆得下、裝得上[/b]：角色會走到零件旁動手，已經在地圖上的車也有效。
+[*] [b]多人伺服器：’83 M923 軍用卡車的保險桿和裝甲現在會保護車子[/b]：之前裝了也沒用，撞一下照樣扣引擎罩、頭燈、車窗和擋風玻璃的耐久。原因是本 MOD 檢查零件耐久時還不認得這台車，把保護的結果退回去了。
 [list]
-[*] Lock-Mart M577：排氣消聲器、左右尾燈。
-[*] ’86 福特 E-150（8 種車型）：駕駛室隔板。
-[*] ’89 Land Rover 拖車：擋泥板。
-[*] M129 廂式半掛拖車（’82 Oshkosh M911）：擋風玻璃。
-[*] W900 運車平板拖車：左右尾燈。
+[*] 前保險桿（含土製保險桿）保護引擎罩和兩個頭燈，車門裝甲保護同一側的車窗，擋風玻璃裝甲保護擋風玻璃。
+[*] 和其他 KI5 裝甲車一樣，車上有人時才會保護，防護件自己會慢慢磨損。
 [/list]
-[*] [b]拆下後裝不回去的零件，現在裝得回去[/b]：
+[*] [b]’76 雪佛蘭 K30 單排座雙後輪款的車頂備胎，現在放得上、拿得下[/b]：之前維修視窗沒有「安裝」可以選。要先裝車頂行李架，放的是「76款雪佛蘭C/K系列輪胎」，和雙排座雙後輪款一樣；備胎還在架上時，要先拆備胎才能拆行李架。已經在地圖上的車也有效。
+[*] [b]’83 M923 軍用卡車的備胎架拆壞了，現在可以自己做[/b]：讀過「83款軍用卡車M923汽車手冊」就會，以前讀過的角色直接會。
 [list]
-[*] Lock-Mart M577：擋風玻璃。
-[*] ’90 Pierce Arrow 五功能雲梯消防車：無線電。
-[*] Lawnmower 的 Tugmaster 3000 多用途拖車：兩個輪胎。
-[*] ’63 福斯金龜車高效能版：備胎架放得下光頭輪胎。
+[*] 在製作視窗的「機械」分類：鋼板 4、小鋼板 4、螺絲 2、丙烷噴燈 6 單位，要有焊工面罩，金工 5。材料和同系列 Oshkosh P19A 的側邊備胎架相同。
 [/list]
-[*] [b]’63 福斯金龜車沙灘車的車內後車廂，坐在車上就能打開[/b]：駕駛座和副駕駛座都可以，也會列在附近物品欄。
-[*] [b]兩條製作配方現在做出正確的零件[/b]：「製作第三代雪佛蘭C/K系列後側窗」做出背側窗，「製作61款夏斯塔露營車尾翼」做出尾翼。
-[*] [b]改裝零件與軍用座椅現在有「修理」可以選[/b]：材料、技能和用量照原作者的設定。
+[/list]
+
+[h3]⚡ 效能[/h3]
 [list]
-[*] W900 Semi-Truck：防撞桿、前後防護裝甲、車門裝甲。
-[*] ATA 福特野馬、ATA 薩馬拉：改裝引擎罩。
-[*] that DAMN Library：4 種軍用車輛座椅。
-[/list]
-[*] [b]W900 運車平板拖車的維修視窗不再列出電池[/b]：這台拖車不用自己裝電池。
+[*] [b]’83 M923 軍用卡車停在附近時，玩家的電腦要算的東西變少[/b]：車門、車窗、引擎罩、尾門、儲物箱蓋和射擊口改用精簡模型，每個零件每一幀要算的骨架從 13 根降到 2～3 根，外觀和開關動作都不變。
 [/list]
