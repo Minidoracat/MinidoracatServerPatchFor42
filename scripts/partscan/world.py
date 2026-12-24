@@ -30,7 +30,7 @@ class Part:
     def __init__(s, pid):
         s.id = pid; s.area = None; s.itemType = None; s.category = None; s.specific = True
         s.tables = {}; s.door = s.window = False; s.container = None; s.lua = {}; s.repair = False
-        s.src = None; s.src_area = None; s.srcs = {}; s.parent = None
+        s.src = None; s.src_area = None; s.srcs = {}; s.parent = None; s.models = {}  # models：id → file
 
 class Veh:
     def __init__(s, full):
@@ -90,6 +90,7 @@ class World:
             elif c.type == "door": p.door = True
             elif c.type == "window": p.window = True
             elif c.type == "lua": p.lua = dict(c.values)
+            elif c.type == "model": p.models[c.id or ""] = dict(c.values).get("file") or p.models.get(c.id or "")
             elif c.type == "container":
                 p.container = p.container or {}
                 p.container.update(dict(c.values))

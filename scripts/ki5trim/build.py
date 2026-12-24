@@ -301,6 +301,11 @@ def trim(doc, keep_models):
 
 
 # ---------- 主流程 ----------
+# 本 MOD 的 MSP_VehicleFixes.lua（shared，比裁剪補丁早跑）替這些車從上游範本複製零件；指紋要照補過的算，
+# 不然 Lua 會當成上游改版，整個車系的裁剪都停用。上游自己照樣修好時指紋相同，照常套用。
+PATCHED = {"Base.76chevyK30SCdually": "CH76SpareTireRoof/part/DAMNSpareTireRoof"}
+
+
 def load_prod(path):
     lines = path.read_text(encoding="utf-8").splitlines()
     return [x[2:].strip() for x in lines if x.startswith("M ")], [x[2:].strip() for x in lines if x.startswith("W ")]
@@ -312,6 +317,9 @@ def compute(game, workshop, prodmods):
     if missing:
         sys.exit(f"Workshop 缺少 MOD：{missing}")
     world = ps.load_world(fm)
+    for name, spec in PATCHED.items():
+        if name in world.vehicles:
+            world._template(world.vehicles[name], spec)
     ki5 = {}
     for mid in mods:
         wid, mdir = idx[mid]

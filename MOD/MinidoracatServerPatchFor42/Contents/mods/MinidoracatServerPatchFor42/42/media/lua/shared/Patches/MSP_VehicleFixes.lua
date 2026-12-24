@@ -1,10 +1,10 @@
 --[[
-MSP_VehicleFixes — 13 個車輛 MOD 的資料寫錯：零件拆裝沒反應、認不得自己的物品、配方做出別的零件、修理選單是空的
+MSP_VehicleFixes — 11 個車輛 MOD 的資料寫錯：零件拆裝沒反應、認不得自己的物品、配方做出別的零件、修理選單是空的
 
 【上游】（Workshop ID；核對版本為 upstream.json 各筆的 acked_time_updated）
 lockMartM577 3652371248、86fordE150 2870394916、89defender 3570973322、82oshkoshM911 2618213077、
 rSemiTruck 3409472393、90pierceArrow 2942793445、63beetle 3005903549、Lawnmower 3776694741、
-damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara 3432014439、76chevyKseries 3161951724
+damnlib 3171167894、KI5campers 3670064951、76chevyKseries 3161951724
 
 【缺陷】
 1. 拆裝位置：零件寫的 area 這台車沒有。選單照樣給按，走過去那一步因位置不存在直接取消、沒有訊息
@@ -14,11 +14,12 @@ damnlib 3171167894、KI5campers 3670064951、ATA_Mustang 3405178154、ATA_Samara
 3. 割草機小拖車的輪胎要先裝煞車，車上沒有煞車這個零件：拆得下、裝不回。
 4. 兩座的 63 Buggy 沿用四座金龜車的車內行李廂，要坐第 3、4 個座位才打得開。
 5. 兩條配方的產物寫成別的零件：C/K 後側窗、Shasta 露營車側翼。
-6. 10 條修理的 Require 或材料漏了模組、寫錯模組：查不到就沒有「修理」選項，或整排都不能按。
+6. damnlib 兩條 USMIL 座椅修理的 Require 寫錯模組：查不到就沒有「修理」選項。
 7. 載車拖車的電池格是內部用的，同 MOD 其他會生成的拖車都設 `category = nodisplay` 不列出來，只有這台漏寫。
 8. ’76 K30 單排座雙後輪款的車頂備胎架引用的範本名字打錯（template_CH76_spareTires.txt:198 的 `DAMNSpareTireRoof`，
    應為 `CH76SpareTireRoof`），零件只剩 itemType 一行：沒有拆裝表、位置與模型，維修選單沒有安裝選項。沒寫 `specificItem = false`，
    載入時輪胎名又被接上車種編號（VehicleScript.java:509-519），變成不存在的物品。
+   行李架的「先拆備胎」也寫成範本名（template_CH76_roofrack.txt:125），備胎還在就能把架子拆走。
 
 【修法】
 shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同 MSP_KI5PartRecipes.lua）兩端各改一次記憶體裡的腳本，不改存檔（7 補回的電池例外）；
@@ -27,14 +28,14 @@ shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同
   （VehicleScript.java:909-1010、:1071-1147）。維修選單先看拆裝表的 area，沒有才用零件自己的
   （ISVehiclePartMenu.lua:174、:209）；不改零件自己的 area，它還決定近戰打車時打到哪個零件（BaseVehicle.java:9584-9591）。
 - 5 用 `OutputMapper:setDefaultOutputEntree` 只換產物（OutputMapper.java:53-56），材料與學法不動。
-- 6 逐格換掉錯的名字，條數、順序、技能、用量、倍率都不動：多人用「第幾條、第幾個材料」傳
-  （ISFixVehiclePartAction.lua:67-75）。`Fixing:Load` 會追加，不能用。
+- 6 逐格換掉錯的名字，條數與順序不動：多人用「第幾條、第幾個材料」傳（ISFixVehiclePartAction.lua:67-75）。`Fixing:Load` 會追加，不能用。
 - 7 補上 `category = nodisplay`（維修視窗的清單跳過它，ISVehicleMechanics.lua:53；每台車載入時重讀，VehicleParts.java:304），
   並清掉拆卸表的 `test`：右鍵點視窗裡的車圖還是選得到它（:953-1029），沒有 test 就不能拆（BaseVehicle.java:8458-8467）。
   電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆，每台只補一次；電池和記號跟著車存檔，停用本 MOD 也留著。
-- 8 照同系列正常車款的寫法重載這個零件：先從上游自己的 `CH76SpareTireRoof` 範本複製整個零件（VehicleScript.java:1149-1190、:1264-1290），
+- 8 照同系列正常車款的寫法重載這個零件：先核對、再從上游自己的 `CH76SpareTireRoof` 範本複製整個零件（VehicleScript.java:1149-1190、:1264-1290），
   再把輪胎改成上游原本那一行（同系列另一台雙後輪款也只收這一種）。腳本載完才複製不會少縮放一次：載完那一步只縮放車體的模型與位置，
-  不縮放零件的模型（VehicleScript.java:436-487）。
+  不縮放零件的模型（VehicleScript.java:436-487）。行李架只改這一台（別台的備胎本來就裝得上，不在這次範圍）。
+  多了 8 個備胎模型，client 端的 MSP_KI5SkeletonTrim 比對的是補過的腳本：build.py 的 PATCHED 要跟著這裡改。
 
 【為什麼不改上游】
 KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不搬運。原作者修好前由本 MOD 補。
@@ -150,39 +151,18 @@ local function output(name, bad, good)
     outs:get(0):getOutputMapper():setDefaultOutputEntree(good)
 end
 
--- 漏了模組的材料換成 Base. 的同名物品；已經寫全名的原封不動。上游漏寫的只有這四種，別的短名沒核對過，整條不動
-local SHORT = { SheetMetal = true, SmallSheetMetal = true, BlowTorch = true, Screws = true }
-local function material(x)
-    local name = x:getFixerName()
-    if name:find(".", 1, true) then return x end
-    if not SHORT[name] then error("unknown material " .. name, 0) end
-    local no = missing("Base." .. name)
-    if no then error(no, 0) end
-    return Fixing.Fixer.new("Base." .. name, x:getFixerSkills(), x:getNumberOfUse())
-end
-
 local function repair(full, bad, good)
     local f = sm:getFixing(full)
     if not f or f:getScriptObjectFullType() ~= full then return "no repair with this name" end
-    local need, fixers, global = f:getRequiredItem(), f:getFixers(), f:getGlobalItem()
+    local need = f:getRequiredItem()
     if tostring(need) ~= shown(bad) then return "repairs " .. tostring(need) .. " now" end
     local no = missing(good)
     if no then return no end
-    -- 全部算好才寫：有一個材料查不到就整條不動
-    local newGlobal = global and material(global)
-    local new, changed = {}, bad ~= good or newGlobal ~= global
-    for i = 0, fixers:size() - 1 do
-        new[i] = material(fixers:get(i))
-        changed = changed or new[i] ~= fixers:get(i)
-    end
-    if not changed then return "fixed upstream" end
     local i = 0
     for item in good:gmatch("[^;]+") do
         need:set(i, item)
         i = i + 1
     end
-    for j = 0, fixers:size() - 1 do fixers:set(j, new[j]) end
-    if global then f:setGlobalItem(newGlobal) end
 end
 
 -- ===== 1. 拆裝位置 =====
@@ -194,8 +174,6 @@ for _, v in ipairs({ "", "dnd", "ksp", "long", "mccoy", "med", "slide", "so" }) 
 end
 apply("89defender", "DAMNMudflaps", area, "Trailer89defender", "DAMNMudflaps", "TireRearRight", "TireFrontRight")
 apply("82oshkoshM911", "Windshield", area, "TrailerM129van", "Windshield", "Engine", "TireFrontLeft")
-apply("rSemiTruck", "HeadlightRearLeft", area, "SemiTrailerCartrailer", "HeadlightRearLeft", "TruckBed", "TireRearLeft")
-apply("rSemiTruck", "HeadlightRearRight", area, "SemiTrailerCartrailer", "HeadlightRearRight", "TruckBed", "TireRearRight")
 
 -- ===== 2. 零件收的物品 =====
 apply("lockMartM577", "Windshield", items, "lockMartM577", "Windshield", "lockMartM577Windshield2", "Base.lockMartM577Windshield2")
@@ -215,18 +193,6 @@ apply("KI5campers", "61shastaCamperMakeWings", output, "61shastaCamperMakeWings"
     "Base.61shastaCamperToolboxLid2", "Base.61shastaCamperWings")
 
 -- ===== 6. 修理 =====
-for name, item in pairs({ ArmorBullbar = "SemiTruckBullbar_Item2", ArmorFront = "SemiTruckArmorFront_Item2",
-    ArmorRear = "SemiTruckArmorRear_Item2", ArmorDoor = "SemiTruckArmorDoor_Item2" }) do
-    apply("rSemiTruck", "Fix " .. name, repair, "Rotators.Fix " .. name .. " Welding", item, "Base." .. item)
-end
-for _, name in ipairs({ "Fix HoodATAMustang Welding", "Fix HoodATAMustang" }) do
-    apply("ATA_Mustang", name, repair, "Base." .. name, "ATAMustangHood2Item3;ATAMustangHood3Item3;ATAMustangHood4Item3",
-        "ATA2.ATAMustangHood2Item3;ATA2.ATAMustangHood3Item3;ATA2.ATAMustangHood4Item3")
-end
-for _, name in ipairs({ "Fix HoodATASamara Welding", "Fix HoodATASamara" }) do -- 這兩條只有材料寫錯
-    apply("ATA_Samara", name, repair, "Base." .. name, "ATA2.ATASamaraHood2Item3;ATA2.ATASamaraHood3Item3",
-        "ATA2.ATASamaraHood2Item3;ATA2.ATASamaraHood3Item3")
-end
 for _, name in ipairs({ "Fix USMIL Seat", "Fix USMIL Seat 1" }) do
     apply("damnlib", name, repair, "Base." .. name, "damnCraft.Seat0;damnCraft.Seat1front;damnCraft.Seat1rear;damnCraft.Seat2",
         "USMIL.Seat0;USMIL.Seat1front;USMIL.Seat1rear;USMIL.Seat2")
@@ -253,22 +219,37 @@ apply("rSemiTruck", "Battery", function()
 end)
 
 -- ===== 8. K30 單排座雙後輪款的車頂備胎架 =====
-apply("76chevyKseries", "DAMNSpareTireRoof", function()
-    local car, id, rack, tire = "76chevyK30SCdually", "DAMNSpareTireRoof", "CH76Roofrack", "Base.76chevyKseriesTire2"
-    local v = find(car, id)
+local K30, SPARE, RACK = "76chevyK30SCdually", "DAMNSpareTireRoof", "CH76Roofrack"
+apply("76chevyKseries", SPARE, function()
+    local tire = "Base.76chevyKseriesTire2"
+    local v = find(K30, SPARE)
     if not v then return "part not found" end
     local now = tostring(probe:getItemType()) .. " " .. tostring(probe:getArea())
     if now ~= "[" .. tire .. "2] nil" then return "is " .. now .. " now" end
     if probe:getTable("install") or probe:getTable("uninstall") then return "has its own install table now" end
-    if not v:getPartById(rack) then return "the vehicle has no " .. rack end
+    if not v:getPartById(RACK) then return "the vehicle has no " .. RACK end
     if not v:getAreaById("Roofrack") then return "the vehicle has no Roofrack" end
-    if not sm:getVehicleTemplate("Base.CH76SpareTireRoof") then return "no template CH76SpareTireRoof" end
     local no = missing(tire)
     if no then return no end
-    v:Load(car, "vehicle " .. car .. " { template = CH76SpareTireRoof/part/" .. id .. ", part " .. id .. " { itemType = " .. tire .. ", } }")
-    find(car, id) -- 複製範本會換成新的零件物件
-    if tostring(probe:getItemType()) ~= "[" .. tire .. "]" or probe:getArea() ~= "Roofrack"
-        or (probe:getTable("install") or {}).requireInstalled ~= rack or not probe:getTable("uninstall") then return "load did not take" end
+    -- 複製是整份替換，寫了才發現範本不對就退不回來，所以先看範本
+    local template = sm:getVehicleTemplate("Base.CH76SpareTireRoof")
+    local from = template and template:getScript():getPartById(SPARE)
+    if not from then return "no template CH76SpareTireRoof" end
+    probe:setScriptPart(from)
+    if probe:getArea() ~= "Roofrack" or (probe:getTable("install") or {}).requireInstalled ~= RACK or not probe:getTable("uninstall") then
+        return "template CH76SpareTireRoof changed"
+    end
+    v:Load(K30, "vehicle " .. K30 .. " { template = CH76SpareTireRoof/part/" .. SPARE .. ", part " .. SPARE .. " { itemType = " .. tire .. ", } }")
+    find(K30, SPARE) -- 複製範本會換成新的零件物件
+    if tostring(probe:getItemType()) ~= "[" .. tire .. "]" or not probe:getTable("install") then return "load did not take" end
+end)
+apply("76chevyKseries", RACK, function()
+    local v = find(K30, RACK)
+    if not v then return "part not found" end
+    local now = tostring((probe:getTable("uninstall") or {}).requireUninstalled)
+    if now ~= "CH76SpareTireRoof" then return "waits for " .. now .. " now" end
+    merge(v, RACK, " table uninstall { requireUninstalled = " .. SPARE .. ", }")
+    if probe:getTable("uninstall").requireUninstalled ~= SPARE then return "load did not take" end
 end)
 
 for _, mod in ipairs(order) do

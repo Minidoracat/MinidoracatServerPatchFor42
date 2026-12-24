@@ -135,7 +135,7 @@
       "wid": "3409472393",
       "mod_id": "rSemiTruck",
       "name": "rSemiTruck",
-      "acked_time_updated": 1797439965,
+      "acked_time_updated": 1798138724,
       "patches": [
         "server/Patches/rSemiTruck/MSP_SemiTruckSpawnIndex.lua",
         "shared/Patches/MSP_ChunkSquareDispatch.lua",
@@ -145,15 +145,14 @@
         "server/Patches/rSemiTruck/MSP_SemiTruckArmorGuard.lua",
         "shared/Patches/MSP_VehicleFixes.lua"
       ],
-      "recheck": "核對檔 common/media/lua/server/rSemiTruck.GuaranteedSpawns_mil.lua sha256 前 12 碼 6b4ab32f5198。LoadGridsquare 閉包是否仍在 OnInitGlobalModData 內註冊、仍先 getX／getY 再把 local guaranteedSpawns 交給全域 ipairs（探針依賴這個順序與無其他前置呼叫）、仍只在 spawnData[2]==x 且 spawnData[3]==y 時做事、不看 z、仍是該檔唯一的 LoadGridsquare 註冊（補丁改由 LoadChunk 只對索引命中格子呼叫）；被阻擋時是否仍不寫 ModData（LoadChunk 時點差異因此只延後不漏生成）；座標表元素是否仍是 {type, x, y, z, dir, alwaysActive}；檔名或路徑改了要改 UPSTREAM_FILE；42.x 版本目錄若出現同名檔要改看那一份；作者若自己改成座標索引，本補丁退場 節流補丁（MSP_SemiTruckRestoreThrottle）：核對檔 common/media/lua/server/MSW_Common_Commands.lua sha256 前 12 碼 479104b27483（檔案大、未列 watch_files，變動看全檔 hash 差異）。該檔頂部是否仍 isClient 即 return；是否仍恰有兩個 EveryOneMinute 註冊、依序為舊存檔搬移（:2510）與 MSW_RestoreContainerCapacitiesOnLoad（:2574，補丁只包第二個）；後者是否仍要 mswCapacityRestored 與 mswCoverPartsRestored 都為真才提前結束、cover 旗標是否仍只在找到帶 ATAMultiSlotWrecker＋MSWCarCover1–5 的車時設——作者若已改成掃過一次就停或不再每遊戲分鐘全掃，補丁即可退場（已於 Workshop 討論區回報）；全 MOD 是否沒有對它呼叫 Events.EveryOneMinute.Remove（包裝後 Remove 會失效）；汽車拖車裝卸指令是否仍自行呼叫 syncCartrailerCoverParts（節流只延後載入後補同步）。；MSP_VehicleOptimizeGraph：跑 python scripts/check_optimize_graph.py，FAIL 依輸出確認差異後 --write 重產白名單、重跑測試；MSP_UnplacedVehicleGuard（多槽拖車卸車）：MSW_Common_Commands.lua（同上 sha256 479104b27483）的 Commands.launchVehicle 與 Commands.unloadContainer 是否仍呼叫全域 addVehicleDebug（全 MOD 不得出現 local addVehicleDebug 之類的快取）、是否仍只判斷回傳值是不是 nil、nil 分支是否仍在 restoreSlotDataToVehicle／deleteMSWStoredVehicleData／清槽位（卸貨櫃：transferContainerItems）之前 return（失敗時槽位與 MSW_VehicleStorage_v2 快照要留著）；上游自己檢查放置結果（getSqlId() ~= -1；getSquare() 不算，BaseVehicle 由座標現算；或 canLaunchHere 加室內與停車區檢查且伺服器端也擋）時從本筆 patches 移除；跑 lua scripts/test_unplaced_vehicle_guard.lua --mutants 裝甲補回驗證（MSP_SemiTruckArmorGuard）：上游的客戶端與伺服器端裝甲程式、車輛腳本的 table armor 改過就重核（沒列 watch_files，變動看全檔 hash 差異）：跑 lua scripts/test_semitruck_armor_guard.lua --mutants，全綠再讀差異；確認伺服器仍經 rSemiTruck.ArmorSync.applyVehiclePartCondition 套用耐久、指令仍是 W900／applyArmorRepair、磨損比例仍是 0.10、armor 表的欄位（logic、condition、needs、lua.check、lua.repair）寫法不變；作者若自己在伺服器端核對零件與防護件，讀過差異後評估退場 MSP_VehicleFixes：SemiTrailerCartrailer 兩顆後尾燈的拆裝位置 TruckBed 在這台拖車沒有定義，改到後輪旁；Fix ArmorBullbar／Front／Rear／Door Welding 四條修理（Rotators 模組）的 Require 與材料都少寫 Base.，逐格換成完整名稱；同一台拖車的 Battery 漏寫 category = nodisplay（其他會生成的拖車都有），補上並清掉拆卸表的 test，空格由伺服器補一次——category 執行期讀不到，上游自己藏了也照樣印 installed，要看 trailer_cartrailer.txt 的差異手動刪掉補丁第 7 段。更新後跑 lua scripts/test_vehicle_fixes.lua --mutants；premise 那幾項 FAIL＝上游動了對應的那一項，逐項核對還要不要補。執行期每項都先比對目前值，上游自己修好時那項跳過（log 印 skip 與原因）。",
+      "recheck": "核對檔 common/media/lua/server/rSemiTruck.GuaranteedSpawns_mil.lua sha256 前 12 碼 6b4ab32f5198。LoadGridsquare 閉包是否仍在 OnInitGlobalModData 內註冊、仍先 getX／getY 再把 local guaranteedSpawns 交給全域 ipairs（探針依賴這個順序與無其他前置呼叫）、仍只在 spawnData[2]==x 且 spawnData[3]==y 時做事、不看 z、仍是該檔唯一的 LoadGridsquare 註冊（補丁改由 LoadChunk 只對索引命中格子呼叫）；被阻擋時是否仍不寫 ModData（LoadChunk 時點差異因此只延後不漏生成）；座標表元素是否仍是 {type, x, y, z, dir, alwaysActive}；檔名或路徑改了要改 UPSTREAM_FILE；42.x 版本目錄若出現同名檔要改看那一份；作者若自己改成座標索引，本補丁退場 節流補丁（MSP_SemiTruckRestoreThrottle）：核對檔 common/media/lua/server/MSW_Common_Commands.lua sha256 前 12 碼 479104b27483（檔案大、未列 watch_files，變動看全檔 hash 差異）。該檔頂部是否仍 isClient 即 return；是否仍恰有兩個 EveryOneMinute 註冊、依序為舊存檔搬移（:2510）與 MSW_RestoreContainerCapacitiesOnLoad（:2574，補丁只包第二個）；後者是否仍要 mswCapacityRestored 與 mswCoverPartsRestored 都為真才提前結束、cover 旗標是否仍只在找到帶 ATAMultiSlotWrecker＋MSWCarCover1–5 的車時設——作者若已改成掃過一次就停或不再每遊戲分鐘全掃，補丁即可退場（已於 Workshop 討論區回報）；全 MOD 是否沒有對它呼叫 Events.EveryOneMinute.Remove（包裝後 Remove 會失效）；汽車拖車裝卸指令是否仍自行呼叫 syncCartrailerCoverParts（節流只延後載入後補同步）。；MSP_VehicleOptimizeGraph：跑 python scripts/check_optimize_graph.py，FAIL 依輸出確認差異後 --write 重產白名單、重跑測試；MSP_UnplacedVehicleGuard（多槽拖車卸車）：MSW_Common_Commands.lua（同上 sha256 479104b27483）的 Commands.launchVehicle 與 Commands.unloadContainer 是否仍呼叫全域 addVehicleDebug（全 MOD 不得出現 local addVehicleDebug 之類的快取）、是否仍只判斷回傳值是不是 nil、nil 分支是否仍在 restoreSlotDataToVehicle／deleteMSWStoredVehicleData／清槽位（卸貨櫃：transferContainerItems）之前 return（失敗時槽位與 MSW_VehicleStorage_v2 快照要留著）；上游自己檢查放置結果（getSqlId() ~= -1；getSquare() 不算，BaseVehicle 由座標現算；或 canLaunchHere 加室內與停車區檢查且伺服器端也擋）時從本筆 patches 移除；跑 lua scripts/test_unplaced_vehicle_guard.lua --mutants 裝甲補回驗證（MSP_SemiTruckArmorGuard）：上游的客戶端與伺服器端裝甲程式、車輛腳本的 table armor 改過就重核（沒列 watch_files，變動看全檔 hash 差異）：跑 lua scripts/test_semitruck_armor_guard.lua --mutants，全綠再讀差異；確認伺服器仍經 rSemiTruck.ArmorSync.applyVehiclePartCondition 套用耐久、指令仍是 W900／applyArmorRepair、磨損比例仍是 0.10、armor 表的欄位（logic、condition、needs、lua.check、lua.repair）寫法不變；作者若自己在伺服器端核對零件與防護件，讀過差異後評估退場 MSP_VehicleFixes：SemiTrailerCartrailer 的 Battery 漏寫（兩顆後尾燈的拆裝位置與四條裝甲修理，作者 2026-12-24 已修好，補丁那幾項已刪） category = nodisplay（其他會生成的拖車都有），補上並清掉拆卸表的 test，空格由伺服器補一次——category 執行期讀不到，上游自己藏了也照樣印 installed，要看 trailer_cartrailer.txt 的差異手動刪掉補丁第 7 段。更新後跑 lua scripts/test_vehicle_fixes.lua --mutants；premise 那幾項 FAIL＝上游動了對應的那一項，逐項核對還要不要補。執行期每項都先比對目前值，上游自己修好時那項跳過（log 印 skip 與原因）。",
       "watch_files": [
         "mods/rSemiTruck/common/media/lua/server/rSemiTruck.GuaranteedSpawns_mil.lua",
         "mods/rSemiTruck/42.20/mod.info"
       ],
       "acked_title": "W900 Semi-Truck [B42]",
       "watch_hashes": [
-        "mods/rSemiTruck/common/media/scripts/vehicles/trailer_cartrailer.txt",
-        "mods/rSemiTruck/common/media/scripts/vehicles/vehicles_rSemiTruck_vehiclesfixing.txt"
+        "mods/rSemiTruck/common/media/scripts/vehicles/trailer_cartrailer.txt"
       ]
     },
     {
@@ -635,12 +634,13 @@
         "server/Patches/damnlib/MSP_DamnPartCommandGuard.lua",
         "shared/Patches/MSP_VehicleFixes.lua"
       ],
-      "recheck": "上游宣告 On Lockdown，repo 不留內容快照（watch_files 留空），以本機 Steam 副本重算。MSP_KI5SkeletonTrim：--ack 前先確認本機副本就是 Steam 最新版（Steam API time_updated＝本機 steamapps/workshop/appworkshop_108600.acf 的 timeupdated，不一致先讓 Steam 更新、不要 ack）；依序跑 python scripts/ki5trim/build.py --check、python scripts/ki5trim/verify.py、python scripts/ki5trim/verify.py --mutations、lua scripts/test_ki5_skeleton_trim.lua --mutants、lua scripts/test_damn_tire_pressure.lua，全綠就 --ack；--check 有差（上游改了模型／車輛腳本或重新匯出 FBX）就跑 python scripts/ki5trim/build.py 重產，重跑 verify.py 與 Lua 測試、commit manifest 與資料表後再 --ack，發布前 FBX 要在本機重產（verify_mod.py 會擋）；verify.py FAIL 時看是哪一組、哪一項不等價，修工具或排除該組，不得放寬閘門；scripts/ki5trim/pzscripts.py 的 PZ_VERSION 跟著遊戲版本（遊戲改版時改），KI5 新增版本目錄不用動它；正式服 MOD 清單變了就更新 scripts/ki5trim/prodmods.txt。test_damn_tire_pressure.lua 會全掃正式服啟用 MOD 在 42.22 載入的 Lua 裡呼叫 setContainerAmount 的檔：「正好是 CARS 各車的裝甲檔」FAIL 時看測試印的「多出／缺少」是哪個 MOD 的哪個檔（不一定是本筆），先讀那個檔確認是不是自動補胎、登記哪些車種、門檻與目標胎壓；確認是 temp tire fix（低於 1 補到 35）才把車種補進 MSP_DamnTirePressure 的 ARMOR 與測試的 CARS，那一筆的 patches 也加上它（照 3413704851 的 recheck）；門檻或目標值不同先改補丁條件，不是補胎就收窄測試的 TIRE_FIX_CALL，不得只為了變綠把車種加進 ARMOR。MSP_KI5PartRecipes（補 KI5 缺配方零件，#48）：跑 python scripts/ki5recipes/build.py --check 與 lua scripts/test_ki5_part_recipes.lua --mutants（--check 要本機有 MinidoracatModLangFor42，或設 MODLANG_TRANSLATE_DIR）。訊息與處置：(1) RuntimeError「EXCLUDE／TEMPLATE_OF 多出不在候選清單內的項目」，或 [f] 件數不符加 [e] 名稱集合不同（塑膠件只會出這兩種）：上游自己補了配方、零件不再可拆裝或物品被刪；先讀上游確認，再刪 build.py 那一列、改 EXPECTED_*，跑 build.py 重產；(2) FAIL「發現 N 件未分類零件」：上游新增了沒有配方的可拆裝零件，照 #48 的分類加進 TEMPLATE_OF 或 EXCLUDE（塑膠 tag 會自動歸類），要補新範本或新材料先問使用者；(3) RuntimeError「找不到上游參照配方」：REF_RECIPES 指的上游配方被刪或改名，換一條同類配方；(4) [d]「input／timedAction 未逐字出現在上游」只會出在自訂的塑膠、車燈範本（CUSTOM_TEMPLATES），表示它抄的上游行改了，材料量是使用者裁定，改前先問；[d]「以 +／- 開頭」或「tag 不是原版配方用過的 tag」表示參照配方改了寫法，換一條參照配方；(5) [c]「meta 不是存在的 Base.* 現役 craftRecipe」：雜誌教的配方被刪，改 META_OVERRIDE 或讓那件不學；(6) [a]「產物／材料不存在」：上游刪了物品，處置同 (1)；(7) 只有 [bytes]：參照配方的數值、雜誌 LearnedRecipes（meta 換條，或交集變空而變成不用學）或 ModLang 零件譯名改了，看過 diff 合理就跑 build.py 重產；meta 換條時讀過舊雜誌的角色要重讀，寫進 CHANGELOG。不得手改產出檔或放寬守門。執行期上游物品、材料或 meta 配方不在時，該條自動維持隱藏空殼並在 log 印一行 skip，伺服器照開。 MSP_DamnArmorCommandGuard：本 MOD 的裝甲程式用 DAMN.Armor:setPartCondition 把零件耐久送給 damnlib 伺服器，補丁只處理 ARMOR 表登記的車種，耐久只照收基準（saveCond）、裝甲件磨損、FLOOR 表登記的固定下限與 RFS 的 25；更新後跑 lua scripts/test_damn_armor_command_guard.lua --mutants，前提 FAIL 就讀印出的差異，新增或改了車種、固定下限要同步補丁 ARMOR／FLOOR 表與測試 EXPECTED 再 --ack，不然玩家補回的零件耐久會被伺服器丟掉。 MSP_DamnPartCommandGuard：本 MOD 用 DAMN.Parts:processConfigV2 登記零件預設（default），補丁只放行上游客戶端照這些設定會送的補裝；更新後跑 lua scripts/test_damn_part_command_guard.lua --mutants，前提 FAIL（設定欄位、default 寫法、舊物品替換表或送指令的地方變了）就照 damnlib 那筆的 recheck 重核補丁再 --ack，不然合法的預設零件補裝會被伺服器拒絕。 MSP_VehicleFixes：K30 單排座雙後輪款的車頂備胎架（template_CH76_spareTires.txt 的 CH76SpareTireRoofDually）引用的範本名字打錯，補丁改從 CH76SpareTireRoof 複製零件。更新後跑 lua scripts/test_vehicle_fixes.lua --mutants；premise 那幾項 FAIL＝上游動了對應的那一項，逐項核對還要不要補。執行期每項都先比對目前值，上游自己修好時那項跳過（log 印 skip 與原因）。",
+      "recheck": "上游宣告 On Lockdown，repo 不留內容快照（watch_files 留空），以本機 Steam 副本重算。MSP_KI5SkeletonTrim：--ack 前先確認本機副本就是 Steam 最新版（Steam API time_updated＝本機 steamapps/workshop/appworkshop_108600.acf 的 timeupdated，不一致先讓 Steam 更新、不要 ack）；依序跑 python scripts/ki5trim/build.py --check、python scripts/ki5trim/verify.py、python scripts/ki5trim/verify.py --mutations、lua scripts/test_ki5_skeleton_trim.lua --mutants、lua scripts/test_damn_tire_pressure.lua，全綠就 --ack；--check 有差（上游改了模型／車輛腳本或重新匯出 FBX）就跑 python scripts/ki5trim/build.py 重產，重跑 verify.py 與 Lua 測試、commit manifest 與資料表後再 --ack，發布前 FBX 要在本機重產（verify_mod.py 會擋）；verify.py FAIL 時看是哪一組、哪一項不等價，修工具或排除該組，不得放寬閘門；scripts/ki5trim/pzscripts.py 的 PZ_VERSION 跟著遊戲版本（遊戲改版時改），KI5 新增版本目錄不用動它；正式服 MOD 清單變了就更新 scripts/ki5trim/prodmods.txt。test_damn_tire_pressure.lua 會全掃正式服啟用 MOD 在 42.22 載入的 Lua 裡呼叫 setContainerAmount 的檔：「正好是 CARS 各車的裝甲檔」FAIL 時看測試印的「多出／缺少」是哪個 MOD 的哪個檔（不一定是本筆），先讀那個檔確認是不是自動補胎、登記哪些車種、門檻與目標胎壓；確認是 temp tire fix（低於 1 補到 35）才把車種補進 MSP_DamnTirePressure 的 ARMOR 與測試的 CARS，那一筆的 patches 也加上它（照 3413704851 的 recheck）；門檻或目標值不同先改補丁條件，不是補胎就收窄測試的 TIRE_FIX_CALL，不得只為了變綠把車種加進 ARMOR。MSP_KI5PartRecipes（補 KI5 缺配方零件，#48）：跑 python scripts/ki5recipes/build.py --check 與 lua scripts/test_ki5_part_recipes.lua --mutants（--check 要本機有 MinidoracatModLangFor42，或設 MODLANG_TRANSLATE_DIR）。訊息與處置：(1) RuntimeError「EXCLUDE／TEMPLATE_OF 多出不在候選清單內的項目」，或 [f] 件數不符加 [e] 名稱集合不同（塑膠件只會出這兩種）：上游自己補了配方、零件不再可拆裝或物品被刪；先讀上游確認，再刪 build.py 那一列、改 EXPECTED_*，跑 build.py 重產；(2) FAIL「發現 N 件未分類零件」：上游新增了沒有配方的可拆裝零件，照 #48 的分類加進 TEMPLATE_OF 或 EXCLUDE（塑膠 tag 會自動歸類），要補新範本或新材料先問使用者；(3) RuntimeError「找不到上游參照配方」：REF_RECIPES 指的上游配方被刪或改名，換一條同類配方；(4) [d]「input／timedAction 未逐字出現在上游」只會出在自訂的塑膠、車燈範本（CUSTOM_TEMPLATES），表示它抄的上游行改了，材料量是使用者裁定，改前先問；[d]「以 +／- 開頭」或「tag 不是原版配方用過的 tag」表示參照配方改了寫法，換一條參照配方；(5) [c]「meta 不是存在的 Base.* 現役 craftRecipe」：雜誌教的配方被刪，改 META_OVERRIDE 或讓那件不學；(6) [a]「產物／材料不存在」：上游刪了物品，處置同 (1)；(7) 只有 [bytes]：參照配方的數值、雜誌 LearnedRecipes（meta 換條，或交集變空而變成不用學）或 ModLang 零件譯名改了，看過 diff 合理就跑 build.py 重產；meta 換條時讀過舊雜誌的角色要重讀，寫進 CHANGELOG。不得手改產出檔或放寬守門。執行期上游物品、材料或 meta 配方不在時，該條自動維持隱藏空殼並在 log 印一行 skip，伺服器照開。 MSP_DamnArmorCommandGuard：本 MOD 的裝甲程式用 DAMN.Armor:setPartCondition 把零件耐久送給 damnlib 伺服器，補丁只處理 ARMOR 表登記的車種，耐久只照收基準（saveCond）、裝甲件磨損、FLOOR 表登記的固定下限與 RFS 的 25；更新後跑 lua scripts/test_damn_armor_command_guard.lua --mutants，前提 FAIL 就讀印出的差異，新增或改了車種、固定下限要同步補丁 ARMOR／FLOOR 表與測試 EXPECTED 再 --ack，不然玩家補回的零件耐久會被伺服器丟掉。 MSP_DamnPartCommandGuard：本 MOD 用 DAMN.Parts:processConfigV2 登記零件預設（default），補丁只放行上游客戶端照這些設定會送的補裝；更新後跑 lua scripts/test_damn_part_command_guard.lua --mutants，前提 FAIL（設定欄位、default 寫法、舊物品替換表或送指令的地方變了）就照 damnlib 那筆的 recheck 重核補丁再 --ack，不然合法的預設零件補裝會被伺服器拒絕。 MSP_VehicleFixes：K30 單排座雙後輪款的車頂備胎架（template_CH76_spareTires.txt 的 CH76SpareTireRoofDually）引用的範本名字打錯，補丁改從 CH76SpareTireRoof 複製零件。同一台車的行李架（template_CH76_roofrack.txt）先拆備胎的條件也寫成範本名，只改這一台；scripts/ki5trim/build.py 的 PATCHED 要跟著補丁改，改了要重跑 build.py。更新後跑 lua scripts/test_vehicle_fixes.lua --mutants；premise 那幾項 FAIL＝上游動了對應的那一項，逐項核對還要不要補。執行期每項都先比對目前值，上游自己修好時那項跳過（log 印 skip 與原因）。",
       "watch_files": [],
       "acked_title": "'76 Chevrolet K Series",
       "watch_hashes": [
         "mods/76chevyKseries/42.20/media/scripts/vehicles/76chevyK30SCdually.txt",
-        "mods/76chevyKseries/42.20/media/scripts/vehicles/template_CH76_spareTires.txt"
+        "mods/76chevyKseries/42.20/media/scripts/vehicles/template_CH76_spareTires.txt",
+        "mods/76chevyKseries/42.20/media/scripts/vehicles/template_CH76_roofrack.txt"
       ]
     },
     {
@@ -1170,7 +1170,13 @@
       ],
       "recheck": "上游宣告 On Lockdown，repo 不留內容快照（watch_files 留空），以本機 Steam 副本重算。MSP_KI5SkeletonTrim：--ack 前先確認本機副本就是 Steam 最新版（Steam API time_updated＝本機 steamapps/workshop/appworkshop_108600.acf 的 timeupdated，不一致先讓 Steam 更新、不要 ack）；依序跑 python scripts/ki5trim/build.py --check、python scripts/ki5trim/verify.py、python scripts/ki5trim/verify.py --mutations、lua scripts/test_ki5_skeleton_trim.lua --mutants、lua scripts/test_damn_tire_pressure.lua，全綠就 --ack；--check 有差（上游改了模型／車輛腳本或重新匯出 FBX）就跑 python scripts/ki5trim/build.py 重產，重跑 verify.py 與 Lua 測試、commit manifest 與資料表後再 --ack，發布前 FBX 要在本機重產（verify_mod.py 會擋）；verify.py FAIL 時看是哪一組、哪一項不等價，修工具或排除該組，不得放寬閘門；scripts/ki5trim/pzscripts.py 的 PZ_VERSION 跟著遊戲版本（遊戲改版時改），KI5 新增版本目錄不用動它；正式服 MOD 清單變了就更新 scripts/ki5trim/prodmods.txt。test_damn_tire_pressure.lua 會全掃正式服啟用 MOD 在 42.22 載入的 Lua 裡呼叫 setContainerAmount 的檔：「正好是 CARS 各車的裝甲檔」FAIL 時看測試印的「多出／缺少」是哪個 MOD 的哪個檔（不一定是本筆），先讀那個檔確認是不是自動補胎、登記哪些車種、門檻與目標胎壓；確認是 temp tire fix（低於 1 補到 35）才把車種補進 MSP_DamnTirePressure 的 ARMOR 與測試的 CARS，那一筆的 patches 也加上它（照 3413704851 的 recheck）；門檻或目標值不同先改補丁條件，不是補胎就收窄測試的 TIRE_FIX_CALL，不得只為了變綠把車種加進 ARMOR。MSP_KI5PartRecipes（補 KI5 缺配方零件，#48）：備胎架 M923SpareMount1 的配方照 2566953935 的 86oshkoshP19AMakeSideTireMount，學法看本 MOD 的雜誌；更新後跑 python scripts/ki5recipes/build.py --check，訊息與處置照 3171167894（damnlib）那筆 recheck 的 MSP_KI5PartRecipes 段。 MSP_DamnArmorCommandGuard：本 MOD 的裝甲程式用 DAMN.Armor:setPartCondition 把零件耐久送給 damnlib 伺服器，補丁只處理 ARMOR 表登記的車種，耐久只照收基準（saveCond）、裝甲件磨損、FLOOR 表登記的固定下限與 RFS 的 25；更新後跑 lua scripts/test_damn_armor_command_guard.lua --mutants，前提 FAIL 就讀印出的差異，新增或改了車種、固定下限要同步補丁 ARMOR／FLOOR 表與測試 EXPECTED 再 --ack，不然玩家補回的零件耐久會被伺服器丟掉。 MSP_DamnPartCommandGuard：本 MOD 用 DAMN.Parts:processConfigV2 登記零件預設（default），補丁只放行上游客戶端照這些設定會送的補裝；更新後跑 lua scripts/test_damn_part_command_guard.lua --mutants，前提 FAIL（設定欄位、default 寫法、舊物品替換表或送指令的地方變了）就照 damnlib 那筆的 recheck 重核補丁再 --ack，不然合法的預設零件補裝會被伺服器拒絕。",
       "watch_files": [],
-      "acked_title": "'83 AM General M923"
+      "acked_title": "'83 AM General M923",
+      "watch_hashes": [
+        "mods/83amgeneralM923/42.20/media/lua/client/83amgeneralM923_armor.lua",
+        "mods/83amgeneralM923/42.20/media/scripts/vehicles/83amgeneralM923_vehiclesitems.txt",
+        "mods/83amgeneralM923/42.20/media/scripts/vehicles/83amgeneralM923_recipes.txt",
+        "mods/83amgeneralM923/42.20/media/scripts/vehicles/template_M923_sparetire_mount.txt"
+      ]
     },
     {
       "wid": "3756938756",
@@ -1200,36 +1206,6 @@
         "mods/Lawnmower/42/media/scripts/vehicles/RidingMower_trailer.txt"
       ],
       "acked_title": "Lawnmower"
-    },
-    {
-      "wid": "3405178154",
-      "mod_id": "ATA_Mustang",
-      "name": "ATA_Mustang",
-      "acked_time_updated": 1778261161,
-      "patches": [
-        "shared/Patches/MSP_VehicleFixes.lua"
-      ],
-      "recheck": "repo 不留內容快照，補丁用到的檔列在 watch_hashes，以本機 Steam 副本核對。MSP_VehicleFixes：Fix HoodATAMustang Welding 與 Fix HoodATAMustang 兩條修理的 Require 少寫 ATA2.、材料少寫 Base.，逐格換成完整名稱。更新後跑 lua scripts/test_vehicle_fixes.lua --mutants；premise 那幾項 FAIL＝上游動了對應的那一項，逐項核對還要不要補。執行期每項都先比對目前值，上游自己修好時那項跳過（log 印 skip 與原因）。",
-      "watch_files": [],
-      "watch_hashes": [
-        "mods/ATA_Mustang/common/media/scripts/vehicles/fixing_ata_mustang.txt"
-      ],
-      "acked_title": "Autotsar Tuning Atelier - Fjord Mustard [B42.20]"
-    },
-    {
-      "wid": "3432014439",
-      "mod_id": "ATA_Samara",
-      "name": "ATA_Samara",
-      "acked_time_updated": 1766423694,
-      "patches": [
-        "shared/Patches/MSP_VehicleFixes.lua"
-      ],
-      "recheck": "repo 不留內容快照，補丁用到的檔列在 watch_hashes，以本機 Steam 副本核對。MSP_VehicleFixes：Fix HoodATASamara Welding 與 Fix HoodATASamara 兩條修理的材料少寫 Base.（Require 是對的），逐格換成完整名稱；兩條都要補，只補焊接那條時螺絲那個選項仍是灰的。更新後跑 lua scripts/test_vehicle_fixes.lua --mutants；premise 那幾項 FAIL＝上游動了對應的那一項，逐項核對還要不要補。執行期每項都先比對目前值，上游自己修好時那項跳過（log 印 skip 與原因）。",
-      "watch_files": [],
-      "watch_hashes": [
-        "mods/ATA_Samara/42.13/media/scripts/vehicles/fixing_ata_samara.txt"
-      ],
-      "acked_title": "Autotsar Tuning Atelier - Chevalier Samara v.2.00 [B42]"
     }
   ]
 }

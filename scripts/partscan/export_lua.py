@@ -36,7 +36,7 @@ def parts(v, mtype):
     for pid, p in v.parts.items():
         suffix = str(mtype) if p.specific and mtype else ""
         out[pid] = {"area": p.area, "itemType": p.itemType and [i + suffix for i in p.itemType], "category": p.category,
-                    "tables": p.tables, "container": p.container, "lua": p.lua}
+                    "tables": p.tables, "container": p.container, "lua": p.lua, "models": p.models}
     return out
 
 
