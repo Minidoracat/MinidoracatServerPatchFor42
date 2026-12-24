@@ -161,8 +161,6 @@ local function short(full) return full:match("^[^.]+%.(.+)$") or full end
 function getScriptManager()
     return {
         getVehicle = function(_, full)
-            if world.noScripts then return nil end
-            if full == "Base.CarNormal" then return {} end
             return world.vehicles[world.aliases[full] or short(full)]
         end,
         -- 指定的模組沒有，會退回去找同名的
@@ -429,14 +427,7 @@ local function suite(source)
     check("no upstream at all: nothing changes, no log, no probe, no global",
         next(plus) == nil and next(minus) == nil and #printed == 0 and world.probes == 0 and not leaked)
 
-    -- 5. 客戶端剛開遊戲那次：腳本還沒載入，不能印一堆 skip
-    build(function(w) w.noScripts = true end)
-    before = dump()
-    run(source)
-    plus = diff(before, dump())
-    check("scripts not loaded yet: silent, nothing changes", #printed == 0 and next(plus) == nil)
-
-    -- 6. 上游修了或改了其中一項：那一項不動、印一行原因，其他照補
+    -- 5. 上游修了或改了其中一項：那一項不動、印一行原因，其他照補
     local function skip(name, mod, what, reason, left, edit, more)
         build(edit)
         local b = dump()
@@ -530,6 +521,11 @@ local function suite(source)
     run(source)
     local f = fixing(FRONT)
     check("repair: a fully named extra material is kept as is", #f.fixers == 3 and f.fixers[3].name == "Other.Glue" and f.fixers[3].uses == 3 and f.fixers[1].name == "Base.SheetMetal")
+    -- 沒核對過的短名（追加的、換掉的）：就算 Base 有同名物品也不能替作者決定，整條不動
+    skip("repair: a new short-named material was added", "rSemiTruck", "Fix ArmorFront", "failed unknown material Needle", FRONT,
+        function() table.insert(fixing(FRONT).fixers, Fixing.Fixer.new("Needle", "Mechanics=1", 1)) end)
+    skip("repair: a material was replaced by another short name", "rSemiTruck", "Fix ArmorFront", "failed unknown material Needle", FRONT,
+        function() fixing(FRONT).fixers[1].name = "Needle" end)
     build(function()
         for _, x in ipairs({ "Base.Fix HoodATASamara Welding", "Base.Fix HoodATASamara" }) do
             for _, m in ipairs(fixing(x).fixers) do m.name = "Base." .. m.name end
@@ -540,7 +536,7 @@ local function suite(source)
     check("repair: materials fixed upstream", table.concat(printed, "\n"):find("skip ATA_Samara Fix HoodATASamara Welding: fixed upstream", 1, true)
         and table.concat(printed, "\n"):find("skip ATA_Samara Fix HoodATASamara: fixed upstream", 1, true))
 
-    -- 7. 引擎沒吃進，或 Lua 端出錯：印原因，其他照補
+    -- 6. 引擎沒吃進，或 Lua 端出錯：印原因，其他照補
     skip("Load did not take (position)", "89defender", "DAMNMudflaps", "load did not take", "Trailer89defender/DAMNMudflaps", function(w) w.sabotage.Trailer89defender = "ignored" end)
     skip("Load did not take (items)", "90pierceArrow", "Radio", "load did not take", "90pierceArrowQuint/Radio", function(w) w.sabotage["90pierceArrowQuint"] = "ignored" end)
     skip("Lua error in one item: caught, the rest applied", "89defender", "DAMNMudflaps", "failed ", "Trailer89defender/DAMNMudflaps", function(w) w.sabotage.Trailer89defender = "error" end)
@@ -554,7 +550,6 @@ suite(SOURCE)
 if arg[1] == "--mutants" then
     assert(fail == 0, "原樣就沒全過，突變結果沒有意義")
     local MUTANTS = {
-        { "runs before the scripts are loaded", 'if not sm:getVehicle("Base.CarNormal") then return end', "" },
         { "ignore activation", 'if not (mods:contains(mod) or mods:contains("\\\\" .. mod)) then return end', "" },
         { "ignore \\id form", ' or mods:contains("\\\\" .. mod)', "" },
         { "no pcall", "pcall(fn, ...)", "true, fn(...)" },
@@ -591,6 +586,7 @@ if arg[1] == "--mutants" then
         { "repair: no identity check", "not f or f:getScriptObjectFullType() ~= full", "not f" },
         { "repair: ignore the current item list", 'if tostring(need) ~= shown(bad) then return "repairs " .. tostring(need) .. " now" end', "" },
         { "repair: prefix full names too", 'if name:find(".", 1, true) then return x end', "" },
+        { "repair: prefix any short name", 'if not SHORT[name] then error("unknown material " .. name, 0) end', "" },
         { "repair: missing material ignored", "if no then error(no, 0) end", "" },
         { "repair: write while checking", "new[i] = material(fixers:get(i))", "fixers:set(i, material(fixers:get(i))); new[i] = fixers:get(i)" },
         { "repair: lose the amount", "x:getNumberOfUse())", "1)" },

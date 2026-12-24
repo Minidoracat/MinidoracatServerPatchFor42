@@ -39,9 +39,6 @@ Buggy 行李廂的 test Lua 讀不到，只能看座位數，上游改了什麼�
 local PREFIX = "[MinidoracatServerPatchFor42][VehicleFixes]"
 
 local sm = getScriptManager()
--- 客戶端剛開遊戲時 shared 比腳本早載入，這時什麼都查不到；進伺服器前會全部重載一次
-if not sm:getVehicle("Base.CarNormal") then return end
-
 local mods = getActivatedMods()
 local order, count = {}, {}
 
@@ -141,10 +138,12 @@ local function output(name, bad, good)
     outs:get(0):getOutputMapper():setDefaultOutputEntree(good)
 end
 
--- 漏了模組的材料換成 Base. 的同名物品；已經寫全名的原封不動
+-- 漏了模組的材料換成 Base. 的同名物品；已經寫全名的原封不動。上游漏寫的只有這四種，別的短名沒核對過，整條不動
+local SHORT = { SheetMetal = true, SmallSheetMetal = true, BlowTorch = true, Screws = true }
 local function material(x)
     local name = x:getFixerName()
     if name:find(".", 1, true) then return x end
+    if not SHORT[name] then error("unknown material " .. name, 0) end
     local no = missing("Base." .. name)
     if no then error(no, 0) end
     return Fixing.Fixer.new("Base." .. name, x:getFixerSkills(), x:getNumberOfUse())
