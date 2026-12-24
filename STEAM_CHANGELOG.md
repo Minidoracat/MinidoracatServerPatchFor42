@@ -1,22 +1,17 @@
-[h1]Minidoracat Server Patch for B42 42.23.0-0.6.19[/h1]
-[i]2026-12-22[/i]
+[h1]Minidoracat Server Patch for B42 42.23.0-0.6.20[/h1]
+[i]2026-12-24[/i]
 
 [b]English summary[/b]
 [list]
-[*] Multiplayer servers running W900 Semi-Truck now have stronger server-side checks when its armor restores part condition. Other vehicles are not affected.
-[*] When the W900's hood is missing or broken, the bullbar no longer protects the engine: a damaged engine has to be repaired, and the bullbar no longer wears down for it.
-[*] The hood, windshield, doors, windows, headlights, cargo box and trailer rear doors are still protected by armor.
-[*] When one crash damages several parts behind the same armor plate, the plate now wears down for every part it restores, instead of only one.
-[*] If a plate wears out partway through, the remaining parts are not restored.
+[*] KI5's M101A2 cargo trailer: the tarp can now be fitted and removed. Your character works from beside the front left wheel. Trailers already on your map are fixed too.
+[*] The M101A2 tarp and trunk lid recipes can now be learned by reading the 86 Chevrolet CUCV Auto Manual. Characters who already read it do not need to read it again; those who have not still cannot craft them.
+[*] Both fixes only apply when '86 Chevrolet CUCVs + M101A2 Trailer is enabled, in multiplayer and singleplayer.
+[*] The Chinese description of the solar power grid sandbox option no longer runs off the screen.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]多人伺服器：強化了 W900 Semi-Truck 裝甲補回零件耐久在伺服器端的驗證[/b]：只在有裝 W900 Semi-Truck 的伺服器啟用，其他車不受影響。
-[*] [b]多人伺服器：W900 Semi-Truck 引擎蓋沒裝或壞掉時，防撞桿不再替引擎擋傷害[/b]：引擎受損就要自己修，防撞桿也不再因此磨損。
-[list]
-[*] 引擎蓋、擋風玻璃、車門、車窗、頭燈、貨廂與拖車後門照舊由裝甲保護。
-[*] 同一次碰撞傷到多個靠同一片裝甲保護的零件時（例如同一側的車門和車窗），那片裝甲會照實際補回的量合計磨損，原本只算其中一個。
-[*] 裝甲在途中磨到不夠用時，後面的零件就不補回。
-[/list]
+[*] [b]KI5 M101A2 軍用小拖車的篷布現在裝得上、拆得下[/b]：安裝或拆下時，角色會走到拖車左前輪旁動手。只在有裝 ’86 Chevrolet CUCVs + M101A2 Trailer 的伺服器或單機存檔啟用，已經在地圖上的拖車也有效。
+[*] [b]M101A2 的「製作M101拖車篷布」和「製作M101拖車後車廂蓋」現在學得會[/b]：讀完「86款雪佛蘭CUCV汽車手冊」就會做。以前讀過的角色不用重讀，沒讀過的照樣不會。
+[*] [b]中文沙盒選項「減輕週期負擔：太陽能電網結算」的說明不再超出畫面[/b]：說明改成分行顯示，功能沒有變。
 [/list]
