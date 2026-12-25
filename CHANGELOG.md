@@ -12,6 +12,15 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 修正
+
+- **多人伺服器：強化了 W900 Semi-Truck 在伺服器端的驗證**：只在有裝 W900 Semi-Truck 的伺服器啟用。冷凍櫃和車內冰箱的開關、貨櫃的裝卸、載車拖車的裝車與卸車，用法都不變。
+- **W900 的廂型、軍用廂型、運牛和油罐拖車，電池改成和運車平板拖車一樣由拖車自己管理**：這幾款拖車不用自己裝電池，拖車燈和電量照常。
+
+> 技術要點：伺服器啟動時印一行 `[rSemiTruck] cargo guard installed for …`，列出啟用的指令；W900 Semi-Truck 的相關檔案和核對過的版本不同時，用到那個檔案的驗證不啟用、原本的功能照舊，每個指令各印一行 `cargo guard NOT installed for …`。核對後拒絕的請求記成 `cargo request not applied`，每位玩家第 1、10、100…次各一行。拖車電池啟用時，伺服器與客戶端各印一行 `[VehicleFixes] installed rSemiTruck: 5`；除了替電池格空著的拖車補回一次，不寫入存檔。
+
 ## [42.23.0-0.6.23] - 2026-12-25
 
 ### 修正

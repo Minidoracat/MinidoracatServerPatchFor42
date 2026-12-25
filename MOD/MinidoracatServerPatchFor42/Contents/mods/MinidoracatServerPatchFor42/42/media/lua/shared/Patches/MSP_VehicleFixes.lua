@@ -15,7 +15,7 @@ damnlib 3171167894、KI5campers 3670064951、76chevyKseries 3161951724
 4. 兩座的 63 Buggy 沿用四座金龜車的車內行李廂，要坐第 3、4 個座位才打得開。
 5. 兩條配方的產物寫成別的零件：C/K 後側窗、Shasta 露營車側翼。
 6. damnlib 兩條 USMIL 座椅修理的 Require 寫錯模組：查不到就沒有「修理」選項。
-7. 載車拖車的電池格是內部用的，同 MOD 其他會生成的拖車都設 `category = nodisplay` 不列出來，只有這台漏寫。
+7. rSemiTruck 五款拖車（載車、廂型、軍用廂型、運牛、油罐）的電池格是內部用的，不該出現在維修視窗。
 8. ’76 K30 單排座雙後輪款的車頂備胎架引用的範本名字打錯（template_CH76_spareTires.txt:198 的 `DAMNSpareTireRoof`，
    應為 `CH76SpareTireRoof`），零件只剩 itemType 一行：沒有拆裝表、位置與模型，維修選單沒有安裝選項。沒寫 `specificItem = false`，
    載入時輪胎名又被接上車種編號（VehicleScript.java:509-519），變成不存在的物品。
@@ -29,8 +29,7 @@ shared Lua 載入時（腳本已全部載入、世界初始化之前，時機同
   （ISVehiclePartMenu.lua:174、:209）；不改零件自己的 area，它還決定近戰打車時打到哪個零件（BaseVehicle.java:9584-9591）。
 - 5 用 `OutputMapper:setDefaultOutputEntree` 只換產物（OutputMapper.java:53-56），材料與學法不動。
 - 6 逐格換掉錯的名字，條數與順序不動：多人用「第幾條、第幾個材料」傳（ISFixVehiclePartAction.lua:67-75）。`Fixing:Load` 會追加，不能用。
-- 7 補上 `category = nodisplay`（維修視窗的清單跳過它，ISVehicleMechanics.lua:53；每台車載入時重讀，VehicleParts.java:304），
-  並清掉拆卸表的 `test`：右鍵點視窗裡的車圖還是選得到它（:953-1029），沒有 test 就不能拆（BaseVehicle.java:8458-8467）。
+- 7 五款的電池格統一設成 `category = nodisplay`、清掉拆卸表的 `test`（ISVehicleMechanics.lua:53、BaseVehicle.java:8458-8467；每台車載入時重讀，VehicleParts.java:304）。
   電池已經不在的拖車，伺服器（或單機）載入它時照新生的車補一顆，每台只補一次；電池和記號跟著車存檔，停用本 MOD 也留著。
 - 8 照同系列正常車款的寫法重載這個零件：先核對、再從上游自己的 `CH76SpareTireRoof` 範本複製整個零件（VehicleScript.java:1149-1190、:1264-1290），
   再把輪胎改成上游原本那一行（同系列另一台雙後輪款也只收這一種）。腳本載完才複製不會少縮放一次：載完那一步只縮放車體的模型與位置，
@@ -45,7 +44,7 @@ KI5 與 damnlib 宣告 On Lockdown，不得修改或重包；其他 MOD 也不�
 
 【上游更新時要重核】lua scripts/test_vehicle_fixes.lua --mutants；某一項變 skip 就刪掉那一項，全部 skip 就刪掉本檔。
 Buggy 行李廂的 test Lua 讀不到，只能看座位數，上游改了什麼要自己看（template_BTL63_trunk.txt、63beetleBuggy.txt）；
-載車拖車電池的 category 也讀不到，上游自己藏了就刪掉第 7 段（trailer_cartrailer.txt）。
+拖車電池的 category 也讀不到；上游自己拿掉拆卸表的 `test` 之後那一款會變 skip，五款都 skip 就刪掉第 7 段（trailer_*.txt）。
 第 8 段的模型位移 Lua 也讀不到，同系列 76chevyK20 的備胎架改了位置就跟著上游走，不用改這裡。
 ]]
 
@@ -198,25 +197,30 @@ for _, name in ipairs({ "Fix USMIL Seat", "Fix USMIL Seat 1" }) do
         "USMIL.Seat0;USMIL.Seat1front;USMIL.Seat1rear;USMIL.Seat2")
 end
 
--- ===== 7. 載車拖車的電池格 =====
-apply("rSemiTruck", "Battery", function()
-    local v = find("SemiTrailerCartrailer", "Battery")
-    if not v then return "part not found" end
-    local now = tostring(probe:getItemType()) .. " " .. tostring(probe:getLuaFunction("create")) .. " " .. tostring((probe:getTable("uninstall") or {}).test)
-    if now ~= "[Base.CarBattery2] Vehicles.Create.Battery Vehicles.UninstallTest.Battery" then return "is " .. now .. " now" end
-    merge(v, "Battery", " category = nodisplay, table uninstall { test = , }")
-    if probe:getTable("uninstall").test then return "load did not take" end
-    if isClient() then return end
-    Events.OnSpawnVehicleEnd.Add(function(vehicle)
-        if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end
-        local part = vehicle:getPartById("Battery")
-        local data = part:getModData()
-        if part:getInventoryItem() or data.MSP_batteryRefilled then return end
-        Vehicles.Create.Battery(vehicle, part)
-        data.MSP_batteryRefilled = true
-        vehicle:transmitPartItem(part)
+-- ===== 7. 半聯結拖車的電池格 =====
+local hidden, refilling = {}, false
+for _, name in ipairs({ "SemiTrailerCartrailer", "SemiTrailerVan", "SemiTrailerVan_mil", "SemiTrailerVanCattle", "SemiTrailerCistern" }) do
+    apply("rSemiTruck", name .. " Battery", function()
+        local v = find(name, "Battery")
+        if not v then return "part not found" end
+        local now = tostring(probe:getItemType()) .. " " .. tostring(probe:getLuaFunction("create")) .. " " .. tostring((probe:getTable("uninstall") or {}).test)
+        if now ~= "[Base.CarBattery2] Vehicles.Create.Battery Vehicles.UninstallTest.Battery" then return "is " .. now .. " now" end
+        merge(v, "Battery", " category = nodisplay, table uninstall { test = , }")
+        if probe:getTable("uninstall").test then return "load did not take" end
+        hidden["Base." .. name] = true
+        if isClient() or refilling then return end
+        refilling = true
+        Events.OnSpawnVehicleEnd.Add(function(vehicle)
+            if not hidden[vehicle:getScriptName()] then return end
+            local part = vehicle:getPartById("Battery")
+            local data = part:getModData()
+            if part:getInventoryItem() or data.MSP_batteryRefilled then return end
+            Vehicles.Create.Battery(vehicle, part)
+            data.MSP_batteryRefilled = true
+            vehicle:transmitPartItem(part)
+        end)
     end)
-end)
+end
 
 -- ===== 8. K30 單排座雙後輪款的車頂備胎架 =====
 local K30, SPARE, RACK = "76chevyK30SCdually", "DAMNSpareTireRoof", "CH76Roofrack"

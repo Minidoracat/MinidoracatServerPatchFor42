@@ -35,15 +35,17 @@ local SEATS = { "USMIL.Seat0", "USMIL.Seat1front", "USMIL.Seat1rear", "USMIL.Sea
 local REPAIRS = {
     { "damnlib", "Base.Fix USMIL Seat", SEATS, { "Base.DuctTape" } }, { "damnlib", "Base.Fix USMIL Seat 1", SEATS, { "Base.Needle" }, "Base.Thread" },
 }
-local COUNT = { lockMartM577 = 4, ["86fordE150"] = 8, ["89defender"] = 1, ["82oshkoshM911"] = 1, rSemiTruck = 1, ["90pierceArrow"] = 1,
+local COUNT = { lockMartM577 = 4, ["86fordE150"] = 8, ["89defender"] = 1, ["82oshkoshM911"] = 1, rSemiTruck = 5, ["90pierceArrow"] = 1,
     ["63beetle"] = 2, Lawnmower = 2, damnlib = 3, KI5campers = 1, ["76chevyKseries"] = 2 }
+-- 電池格：腳本名、上游原本列不列出來
+local BATTERIES = { { "SemiTrailerCartrailer", true }, { "SemiTrailerVan" }, { "SemiTrailerVan_mil" }, { "SemiTrailerVanCattle" }, { "SemiTrailerCistern" } }
 local MODS = {}
 for id in pairs(COUNT) do MODS[#MODS + 1] = id end
 table.sort(MODS)
 
 local DATA
 do
-    local cars = "lockMartM577,Trailer89defender,TrailerM129van,SemiTrailerCartrailer,SemiTrailerVan,90pierceArrowQuint,63beetleHP,63beetleBuggy,63beetle,RidingMower_Trailer"
+    local cars = "lockMartM577,Trailer89defender,TrailerM129van,SemiTrailerCartrailer,SemiTrailerVan,SemiTrailerVan_mil,SemiTrailerVanCattle,SemiTrailerCistern,90pierceArrowQuint,63beetleHP,63beetleBuggy,63beetle,RidingMower_Trailer"
         .. ",76chevyK30SCdually,76chevyK20,76chevyK30CCdually"
     for _, s in ipairs(E150) do cars = cars .. ",86fordE150" .. s end
     local pipe = assert(io.popen("python scripts/partscan/export_lua.py scripts/ki5trim/prodmods.txt " .. cars .. " " .. RECIPES[1][2] .. "," .. RECIPES[2][2] .. " CH76SpareTireRoof"))
@@ -263,10 +265,12 @@ local function wanted(without)
         local at = "vehicle/63beetleBuggy/parts/BTL63InnerTrunk/container/test = DAMN.ContainerAccess."
         minus[at .. "TrunkSecondRow"], plus[at .. "TrunkInner"] = true, true
     end
-    if not without("rSemiTruck", "Battery") then
-        local at = "vehicle/SemiTrailerCartrailer/parts/Battery/category = "
-        minus[at .. "engine"], plus[at .. "nodisplay"] = true, true
-        minus["vehicle/SemiTrailerCartrailer/parts/Battery/tables/uninstall/test = Vehicles.UninstallTest.Battery"] = true
+    for _, b in ipairs(BATTERIES) do
+        if not without("rSemiTruck", b[1] .. "/Battery") then
+            local at = "vehicle/" .. b[1] .. "/parts/Battery/"
+            if b[2] then minus[at .. "category = engine"], plus[at .. "category = nodisplay"] = true, true end
+            minus[at .. "tables/uninstall/test = Vehicles.UninstallTest.Battery"] = true
+        end
     end
     if not without("76chevyKseries", "K30") then
         local at = "vehicle/76chevyK30SCdually/parts/DAMNSpareTireRoof/"
@@ -389,8 +393,11 @@ local function suite(source)
     check("premise: mower trailer tires cannot be fitted", not tireFits("TireFrontLeft") and not tireFits("TireFrontRight"))
     check("premise: Buggy has 2 seats and uses the second-row trunk test, the beetle has 4",
         world.vehicles["63beetleBuggy"].d.seats == 2 and world.vehicles["63beetle"].d.seats == 4)
-    check("premise: the car trailer lists its battery, the van trailer hides the same slot",
-        world.vehicles.SemiTrailerCartrailer.d.parts.Battery.category ~= "nodisplay" and world.vehicles.SemiTrailerVan.d.parts.Battery.category == "nodisplay")
+    for _, b in ipairs(BATTERIES) do
+        local slot = world.vehicles[b[1]].d.parts.Battery
+        check("premise: the battery slot of " .. b[1] .. " matches the reviewed version",
+            (slot.category ~= "nodisplay") == (b[2] or false) and slot.tables.uninstall.test == "Vehicles.UninstallTest.Battery")
+    end
     local function rackOf(car) return world.vehicles[car].d.parts.DAMNSpareTireRoof end
     check("premise: the K30 single cab dually rack has no install table and accepts an item that does not exist, its siblings are fine",
         next(rackOf("76chevyK30SCdually").tables) == nil and not world.items["Base.76chevyKseriesTire22"]
@@ -417,7 +424,7 @@ local function suite(source)
         end
     end
 
-    -- 1. 全部還是錯：只變該補的 26 項
+    -- 1. 全部還是錯：只變該補的項目
     local before = dump()
     run(source)
     local plus, minus = diff(before, dump())
@@ -458,10 +465,11 @@ local function suite(source)
     local TRAILER = "Base.SemiTrailerCartrailer"
     local refilled = spawned(TRAILER)
     check("battery: an empty slot on a loaded car trailer is refilled and sent to clients", refilled.log == "create transmit")
+    for _, b in ipairs(BATTERIES) do check("battery: refilled on " .. b[1], spawned("Base." .. b[1]).log == "create transmit") end
     check("battery: each trailer is refilled only once", spawned(TRAILER, nil, refilled.saved).log == "")
     check("battery: a second trailer still gets its own", spawned(TRAILER).log == "create transmit")
     check("battery: a battery already there is left alone", spawned(TRAILER, "old").part.item == "old" and spawned(TRAILER, "old").log == "")
-    check("battery: other vehicles are left alone", spawned("Base.SemiTruck").log == "")
+    check("battery: other vehicles are left alone", spawned("Base.SemiTruck").log == "" and spawned("Base.SemiTrailerContainer").log == "")
 
     -- 2. 重跑（debug 單檔重載）：結果不變
     local once = dump()
@@ -531,16 +539,23 @@ local function suite(source)
         w.vehicles.Trailer89defender, w.aliases["Base.Trailer89defender"] = nil, "SomebodyElse"
     end)
 
-    skip("battery: part gone", "rSemiTruck", "Battery", "part not found", "Battery", function(w) w.vehicles.SemiTrailerCartrailer.d.parts.Battery = nil end,
-        function() return #world.handlers == 0 end)
-    skip("battery: another item upstream", "rSemiTruck", "Battery", "is [Base.CarBattery1] Vehicles.Create.Battery", "Battery",
-        function() part("SemiTrailerCartrailer", "Battery").itemType = { "Base.CarBattery1" } end, function() return #world.handlers == 0 end)
-    skip("battery: cannot be taken out upstream", "rSemiTruck", "Battery", "is [Base.CarBattery2] Vehicles.Create.Battery nil now", "Battery",
-        function() part("SemiTrailerCartrailer", "Battery").tables.uninstall.test = nil end, function() return #world.handlers == 0 end)
-    skip("battery: uninstall table gone upstream", "rSemiTruck", "Battery", "is [Base.CarBattery2] Vehicles.Create.Battery nil now", "Battery",
-        function() part("SemiTrailerCartrailer", "Battery").tables.uninstall = nil end, function() return #world.handlers == 0 end)
-    skip("battery: created another way upstream", "rSemiTruck", "Battery", "is [Base.CarBattery2] Rotators.Battery", "Battery",
-        function() part("SemiTrailerCartrailer", "Battery").lua.create = "Rotators.Battery" end, function() return #world.handlers == 0 end)
+    for _, b in ipairs(BATTERIES) do -- 一款跳過，那一款不補電池、其他四款照舊
+        local car, what, where = b[1], b[1] .. " Battery", b[1] .. "/Battery"
+        local function alone()
+            if #world.handlers ~= 1 then return false end
+            for _, o in ipairs(BATTERIES) do if (spawned("Base." .. o[1]).log == "") ~= (o == b) then return false end end
+            return true
+        end
+        skip("battery: part gone, " .. car, "rSemiTruck", what, "part not found", where, function(w) w.vehicles[car].d.parts.Battery = nil end, alone)
+        skip("battery: another item upstream, " .. car, "rSemiTruck", what, "is [Base.CarBattery1] Vehicles.Create.Battery", where,
+            function() part(car, "Battery").itemType = { "Base.CarBattery1" } end, alone)
+        skip("battery: uninstall test gone upstream, " .. car, "rSemiTruck", what, "is [Base.CarBattery2] Vehicles.Create.Battery nil now", where,
+            function() part(car, "Battery").tables.uninstall.test = nil end, alone)
+        skip("battery: uninstall table gone upstream, " .. car, "rSemiTruck", what, "is [Base.CarBattery2] Vehicles.Create.Battery nil now", where,
+            function() part(car, "Battery").tables.uninstall = nil end, alone)
+        skip("battery: created another way upstream, " .. car, "rSemiTruck", what, "is [Base.CarBattery2] Rotators.Battery", where,
+            function() part(car, "Battery").lua.create = "Rotators.Battery" end, alone)
+    end
 
     local slick = { "63beetle", "DAMNSpareTire", "63beetleHP/DAMNSpareTire" }
     skip("items: fixed upstream", slick[1], slick[2], "accepts [Base.63vwStockTire1, Base.63beetleTireSlick3, damnCraft.SmallTire1] now", slick[3],
@@ -639,9 +654,9 @@ local function suite(source)
     build(function(w) w.sabotage.RidingMower_Trailer = "ignored" end)
     run(source)
     check("Load did not take (tires)", select(2, table.concat(printed, "\n"):gsub("skip Lawnmower %S+: load did not take", "")) == 2)
-    build(function(w) w.sabotage.SemiTrailerCartrailer = "ignored" end)
+    build(function(w) for _, b in ipairs(BATTERIES) do w.sabotage[b[1]] = "ignored" end end)
     run(source)
-    check("Load did not take (battery): no refill either", table.concat(printed, "\n"):find("skip rSemiTruck Battery: load did not take", 1, true) and #world.handlers == 0)
+    check("Load did not take (battery): no refill either", select(2, table.concat(printed, "\n"):gsub("skip rSemiTruck %S+ Battery: load did not take", "")) == 5 and #world.handlers == 0)
 end
 
 suite(SOURCE)
@@ -690,8 +705,14 @@ if arg[1] == "--mutants" then
         { "battery: current values not checked", 'if now ~= "[Base.CarBattery2] Vehicles.Create.Battery Vehicles.UninstallTest.Battery"', "if false" },
         { "battery: missing uninstall table", '(probe:getTable("uninstall") or {}).test', 'probe:getTable("uninstall").test' },
         { "battery: refilled once per session, not per trailer", "local data = part:getModData()", "local data = count" },
-        { "battery: clients refill too", "    if isClient() then return end\n    Events", "    Events" },
-        { "battery: refill every vehicle", 'if vehicle:getScriptName() ~= "Base.SemiTrailerCartrailer" then return end', "" },
+        { "battery: clients refill too", "if isClient() or refilling then return end", "if refilling then return end" },
+        { "battery: one refill handler per trailer", "if isClient() or refilling then return end", "if isClient() then return end" },
+        { "battery: refill every vehicle", "if not hidden[vehicle:getScriptName()] then return end", "" },
+        { "battery: refill a skipped trailer", 'hidden["Base." .. name] = true', 'for _, n in ipairs({ "SemiTrailerCartrailer", "SemiTrailerVan", "SemiTrailerVan_mil", "SemiTrailerVanCattle", "SemiTrailerCistern" }) do hidden["Base." .. n] = true end' },
+        { "battery: van missing", '"SemiTrailerVan", ', "" },
+        { "battery: military van missing", '"SemiTrailerVan_mil", ', "" },
+        { "battery: cattle van missing", '"SemiTrailerVanCattle", ', "" },
+        { "battery: cistern missing", ', "SemiTrailerCistern"', "" },
         { "battery: replace existing ones", "if part:getInventoryItem() or data.MSP_batteryRefilled then", "if data.MSP_batteryRefilled then" },
         { "battery: refilled every time", "if part:getInventoryItem() or data.MSP_batteryRefilled then", "if part:getInventoryItem() then" },
         { "battery: refill not remembered", "data.MSP_batteryRefilled = true", "" },

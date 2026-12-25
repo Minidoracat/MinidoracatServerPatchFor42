@@ -809,8 +809,8 @@ print("情境六之五：11 個車輛 MOD 在場但零件、配方、修理全�
 vfix = loadVehicleFixes({ "lockMartM577", "86fordE150", "89defender", "82oshkoshM911", "rSemiTruck", "90pierceArrow", "63beetle", "Lawnmower",
     "damnlib", "KI5campers", "76chevyKseries" })
 local vfixLog = table.concat(vfix.lines, "\n")
-check(#vfix.lines == 26 and select(2, vfixLog:gsub("%[VehicleFixes%] skip ", "")) == 26 and not vfixLog:find(": failed ", 1, true) and not vfix.handler,
-    "26 項各印一行 skip、沒有 Lua 錯誤，不掛事件")
+check(#vfix.lines == 30 and select(2, vfixLog:gsub("%[VehicleFixes%] skip ", "")) == 30 and not vfixLog:find(": failed ", 1, true) and not vfix.handler,
+    "30 項各印一行 skip、沒有 Lua 錯誤，不掛事件")
 
 -- Machinery 地圖砂輪機（shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua）：包 Machinery.Registry.getEntityScriptName。
 -- 上游真檔差分與突變在 scripts/test_machinery_world_grinder.lua；這裡守住安裝條件與 installed log。
@@ -1311,6 +1311,31 @@ do
             case[4] == 0 and "不註冊、不換函式、不印 log" or "不換函式、印一行 NOT installed")
     end
     rLib, isServer, getModFileReader = nil, realIsServer, realReader
+end
+
+-- W900 冷凍櫃、冰箱、貨櫃與載車拖車的驗證（shared/Patches/rSemiTruck/MSP_SemiTruckCargoGuard.lua）：行為、上游真檔差分、突變在
+-- scripts/test_semitruck_cargo_guard.lua；這裡沒有上游檔，守住「核對不了就不裝」與缺席零行為。
+do
+    local realPrint, realIsServer, realReader = print, isServer, getModFileReader
+    for _, case in ipairs({ { "讀不到上游檔", "rSemiTruck", true, 6 }, { "上游缺席", "MinidoracatServerPatchFor42", true, 0 },
+        { "單機／客戶端", "rSemiTruck", false, 0 } }) do
+        print("情境：W900 裝卸與冷藏驗證，" .. case[1])
+        local out = {}
+        function getActivatedMods() return { contains = function(_, id) return id == case[2] end } end
+        function isServer() return case[3] end
+        function getModFileReader() return nil end
+        MSP_SemiTruckCargoGuard = nil
+        for i = #clientCommandHandlers, 1, -1 do clientCommandHandlers[i] = nil end
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(dofile, MEDIA .. "/shared/Patches/rSemiTruck/MSP_SemiTruckCargoGuard.lua")
+        print = realPrint
+        if not ok then error(err) end
+        local notInstalled = 0
+        for _, line in ipairs(out) do if line:find("cargo guard NOT installed for ", 1, true) then notInstalled = notInstalled + 1 end end
+        check(#clientCommandHandlers == 0 and MSP_SemiTruckCargoGuard == nil and #out == case[4] and notInstalled == case[4],
+            case[4] == 0 and "不註冊、不印 log" or "不註冊、六個指令各印一行 NOT installed")
+    end
+    isServer, getModFileReader = realIsServer, realReader
 end
 
 -- AllTheInfo 牆／門耐久數字（client/Patches/AllInfo/MSP_AllInfoWallHover.lua）：滑鼠在視窗上時不畫。上游真檔差分與突變在
