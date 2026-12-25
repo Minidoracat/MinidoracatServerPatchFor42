@@ -12,6 +12,14 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 變更
+
+- **多人伺服器：強化了 W900 Semi-Truck 半聯結拖車在伺服器端的驗證**：只在有裝 W900 Semi-Truck 的伺服器啟用。掛上、卸下拖車和開關大燈的用法不變。
+
+> 技術要點：伺服器啟動時印兩行 `[rSemiTruck] trailer guard installed for …`；W900 Semi-Truck 的相關檔案和核對過的版本不同時不啟用，印一行 `NOT installed`。核對後拒絕的請求記成 `trailer request not applied`，每位玩家第 1、10、100…次各一行。
+
 ## [42.23.0-0.6.22] - 2026-12-25
 
 ### 修正

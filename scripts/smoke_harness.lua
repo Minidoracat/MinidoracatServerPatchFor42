@@ -1283,6 +1283,36 @@ do
     rSemiTruck, isServer = nil, realIsServer
 end
 
+-- 半聯結拖車電池與車燈驗證（server/Patches/rSemiTruck/MSP_SemiTruckTrailerGuard.lua）：行為、上游與原版真檔差分、突變在
+-- scripts/test_semitruck_trailer_guard.lua；這裡沒有上游檔，守住「核對不了就不包」與缺席零行為。
+do
+    local realPrint, realIsServer, realReader = print, isServer, getModFileReader
+    for _, case in ipairs({ { "讀不到上游檔", { "rSemiTruck" }, true, 1 }, { "上游缺席", { "MinidoracatServerPatchFor42" }, true, 0 },
+        { "單機／客戶端", { "rSemiTruck" }, false, 0 } }) do
+        print("情境：半聯結拖車驗證，" .. case[1])
+        local set, out = {}, {}
+        for _, id in ipairs(case[2]) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        function isServer() return case[3] end
+        function getModFileReader() return nil end
+        local battery, lights = function() end, function() end
+        rLib = { Commands = { Server_SetVehicleBattery = battery, Server_SetVehicleHeadlights = lights } }
+        MSP_SemiTruckTrailerGuard = nil
+        for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(MEDIA .. "/server/Patches/rSemiTruck/MSP_SemiTruckTrailerGuard.lua")
+            for _, fn in ipairs(initModDataHandlers) do fn(true) end
+        end)
+        print = realPrint
+        if not ok then error(err) end
+        check(#initModDataHandlers == case[4] and #out == case[4] and MSP_SemiTruckTrailerGuard == nil and rLib.Commands.Server_SetVehicleBattery == battery
+            and rLib.Commands.Server_SetVehicleHeadlights == lights and (case[4] == 0 or out[1]:find("trailer guard NOT installed", 1, true) ~= nil),
+            case[4] == 0 and "不註冊、不換函式、不印 log" or "不換函式、印一行 NOT installed")
+    end
+    rLib, isServer, getModFileReader = nil, realIsServer, realReader
+end
+
 -- AllTheInfo 牆／門耐久數字（client/Patches/AllInfo/MSP_AllInfoWallHover.lua）：滑鼠在視窗上時不畫。上游真檔差分與突變在
 -- scripts/test_allinfo_wall_hover.lua；這裡守住安裝條件、兩種滑鼠位置與形狀不符時不丟錯。
 do
