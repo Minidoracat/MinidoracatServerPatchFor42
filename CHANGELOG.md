@@ -12,6 +12,14 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 修正
+
+- **用 Mirage Wardrobe（幻裝衣櫥）把外觀換成有度數的眼鏡後，喊叫、打殭屍或被打時畫面不再突然變模糊**：角色沒有近視、只是外觀戴眼鏡時會遇到；有近視、真的戴著眼鏡但外觀把眼鏡藏起來時也一樣。視力現在只看身上真正戴的眼鏡：有近視卻沒戴眼鏡，或沒近視卻真的戴了度數眼鏡，照原版還是會模糊。
+
+> 技術要點：Mirage Wardrobe 這項只在客戶端執行（單機與多人），沒裝 Mirage Wardrobe 時沒有作用；啟用時客戶端印一行 `[MirageWardrobe42] vision refresh installed`。
+
 ## [42.23.0-0.6.25] - 2026-12-27
 
 ### 修正
