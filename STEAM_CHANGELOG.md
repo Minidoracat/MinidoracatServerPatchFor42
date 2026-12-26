@@ -1,16 +1,14 @@
-[h1]Minidoracat Server Patch for B42 42.23.0-0.6.24[/h1]
-[i]2026-12-25[/i]
+[h1]Minidoracat Server Patch for B42 42.23.0-0.6.25[/h1]
+[i]2026-12-27[/i]
 
 [b]English summary[/b]
 [list]
-[*] Multiplayer servers running W900 Semi-Truck now have stronger server-side checks for its freezer, cab fridge, shipping containers and car hauler.
-[*] Switching the freezer and fridge, and loading or unloading containers and cars, works the same as before.
-[*] The dry van, military dry van, cattle and fuel tanker trailers now manage their own battery, like the car hauler. You never need to install one, and the trailer lights and power work as before.
-[*] Nothing changes without W900 Semi-Truck.
+[*] With School's Out installed, some summer clothing racks, vacation storage, washers and dryers used to hold several of the same school swimsuit (white by default) every time. Now it only turns up occasionally.
+[*] It is now as rare as the other style in the same colour. Other clothes and colours keep their chances.
+[*] Swimsuits already in your world stay. Only newly generated or restocked containers use the new chances.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]多人伺服器：強化了 W900 Semi-Truck 在伺服器端的驗證[/b]：只在有裝 W900 Semi-Truck 的伺服器啟用。冷凍櫃和車內冰箱的開關、貨櫃的裝卸、載車拖車的裝車與卸車，用法都不變。
-[*] [b]W900 的廂型、軍用廂型、運牛和油罐拖車，電池改成和運車平板拖車一樣由拖車自己管理[/b]：這幾款拖車不用自己裝電池，拖車燈和電量照常。
+[*] [b]裝了 School's Out 的學校泳裝不再每次都抽到[/b]：有些夏季衣架、放度假用品的箱櫃和洗衣機、烘衣機，打開會有好幾件同一款學校泳裝（預設是白色），現在和同顏色的另一款一樣偶爾才有。其他衣服和顏色的機率不變；已經生成的不會拿掉，新生成或補貨的才照新機率。
 [/list]
