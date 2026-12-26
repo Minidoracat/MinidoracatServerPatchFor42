@@ -6,7 +6,7 @@
 -- 規則同 scripts/test_damn_tire_pressure.lua 的 versionKey／pickVersion（ZomboidFileSystem.java:463-479、:569-579）：
 -- 用 . 切開只看前兩段，第二段最多 999，不是數字當 0；名稱（檔案也算）照列出的順序看，
 -- 落在 42.0～遊戲版本、不小於目前最佳的就換成它。遊戲改版時改這裡的 GAME_VERSION；還沒遷過來、要一起改的：
--- scripts/test_damn_{tire_pressure,repair_tarp,welding_gun_battery}.lua 的 GAME_VERSION、
+-- scripts/test_damn_tire_pressure.lua 的 GAME_VERSION、
 -- scripts/check_optimize_graph.py 與 scripts/ki5trim/pzscripts.py 的 PZ_VERSION。
 
 local U = {}

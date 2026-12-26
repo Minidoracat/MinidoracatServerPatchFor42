@@ -186,101 +186,11 @@ print("情境四：damnlib 缺席＝零行為")
 lines = loadTire({ "MinidoracatServerPatchFor42", "rSemiTruck" })
 check(#clientCommandHandlers == 0 and MSP_DamnTirePressure == nil and #lines == 0, "不註冊、不設全域表、不印 log")
 
--- damnlib 修補防水布（server/Patches/damnlib/MSP_DamnRepairTarp.lua）：包住 DAMN.OnCreate.RepairTarp。上游真檔差分在
--- scripts/test_damn_repair_tarp.lua；這裡用假上游（同樣讀寫全域 item／skill）守住安裝條件與「每次修自己那塊」（安裝時機在該測試）。
-local TARP = MEDIA .. "/server/Patches/damnlib/MSP_DamnRepairTarp.lua"
-local function loadTarp(mods)
-    local set = {}
-    for _, id in ipairs(mods) do set[id] = true end
-    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
-    MSP_DamnRepairTarp, item, skill = nil, nil, nil
-    Perks = { Mechanics = "Mechanics" }
-    DAMN = { OnCreate = {} }
-    function DAMN.OnCreate.RepairTarp(data)
-        if not item then item = data.tarp end
-        item.cond = item.cond + 1 + (skill or 0)
-    end
-    for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
-    local out, realPrint = {}, print
-    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
-    local ok, err = pcall(function()
-        dofile(TARP)
-        for _, fn in ipairs(initModDataHandlers) do fn(true) end
-    end)
-    print = realPrint
-    if not ok then error(err) end
-    return out
-end
-local mech = { getPerkLevel = function(_, perk) return perk == "Mechanics" and 4 or 0 end }
-
-print("情境四之二：damnlib 在場，修補防水布每次修自己那塊")
-lines = loadTarp({ "damnlib", "MinidoracatServerPatchFor42" })
-check(#lines == 1 and lines[1]:find("repair tarp fix installed", 1, true) ~= nil
-    and DAMN.OnCreate.RepairTarp == MSP_DamnRepairTarp.wrapper, "OnInitGlobalModData 時換上包裝、印一行 installed")
-local tarpA, tarpB = { cond = 10 }, { cond = 10 }
-DAMN.OnCreate.RepairTarp({ tarp = tarpA }, mech)
-DAMN.OnCreate.RepairTarp({ tarp = tarpB }, mech)
-check(tarpA.cond == 15 and tarpB.cond == 15, "A、B 各加在自己身上、照技工 4 級")
-check(item == nil and skill == nil, "全域 item／skill 還原")
-
-print("情境四之三：damnlib 缺席＝零行為")
-lines = loadTarp({ "MinidoracatServerPatchFor42" })
-check(#initModDataHandlers == 0 and MSP_DamnRepairTarp == nil and #lines == 0, "不註冊、不設全域表、不印 log")
-
--- damnlib 焊槍拆電池（server/Patches/damnlib/MSP_DamnWeldingGunBattery.lua）：上游缺 OnCreate 時補上。上游真檔差分、
--- 電量換算與安裝時機在 scripts/test_damn_welding_gun_battery.lua；這裡守住安裝條件與「電量搬進電池、焊槍歸 0」。
-local WELD = MEDIA .. "/server/Patches/damnlib/MSP_DamnWeldingGunBattery.lua"
-local function loadWeld(mods)
-    local set = {}
-    for _, id in ipairs(mods) do set[id] = true end
-    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
-    MSP_DamnWeldingGunBattery = nil
-    DAMN = { OnCreate = {} }
-    for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
-    local out, realPrint = {}, print
-    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
-    local ok, err = pcall(function()
-        dofile(WELD)
-        for _, fn in ipairs(initModDataHandlers) do fn(true) end
-    end)
-    print = realPrint
-    if not ok then error(err) end
-    return out
-end
-local function drainable(uses, max)
-    local it = { uses = uses, max = max, syncs = 0 }
-    function it:getCurrentUses() return self.uses end
-    function it:getMaxUses() return self.max end
-    function it:setCurrentUsesFrom(o) self.uses = math.floor(o.uses / o.max * self.max) end
-    function it:setCurrentUsesFloat(f) self.uses = math.floor(f * self.max + 0.5) end
-    function it:syncItemFields() self.syncs = self.syncs + 1 end
-    return it
-end
-
-print("情境四之四：damnlib 在場，焊槍拆電池把電量搬進電池")
-lines = loadWeld({ "damnlib", "MinidoracatServerPatchFor42" })
-check(#lines == 1 and lines[1]:find("welding gun battery fix installed", 1, true) ~= nil
-    and DAMN.OnCreate.PlasticWeldingGunBatteryRemoval == MSP_DamnWeldingGunBattery.handler,
-    "OnInitGlobalModData 時補上 OnCreate、印一行 installed")
-local gun, battery = drainable(556, 1111), drainable(142, 142)
-DAMN.OnCreate.PlasticWeldingGunBatteryRemoval({
-    getFirstInputItemWithFlag = function(_, flag) if flag == "NotEmpty" then return gun end end,
-    getAllCreatedItems = function() return { size = function() return 1 end, get = function() return battery end } end,
-}, {})
-check(gun.uses == 0 and battery.uses == 71 and battery.syncs == 1, "焊槍 556/1111 → 電池 71/142、焊槍 0、電池同步一次")
-
-print("情境四之五：damnlib 缺席＝零行為")
-lines = loadWeld({ "MinidoracatServerPatchFor42" })
-check(#initModDataHandlers == 0 and MSP_DamnWeldingGunBattery == nil and #lines == 0
-    and DAMN.OnCreate.PlasticWeldingGunBatteryRemoval == nil, "不註冊、不設全域表、不印 log、不補函式")
-
--- damnlib 焊槍電量不足時用光（MSP_DamnWeldingGunCharge.lua）、製作產物同步（MSP_DamnCraftResultSync.lua）：
--- 上游真檔差分與突變在 scripts/test_damn_welding_gun_charge.lua、test_damn_craft_result_sync.lua；這裡守住安裝條件與 installed log。
+-- 載入一個 damnlib 補丁、觸發 OnInitGlobalModData，回傳印出的行（下面各個 damnlib 情境共用）
 local function loadDamn(file, mods, damn)
     local set = {}
     for _, id in ipairs(mods) do set[id] = true end
     function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
-    MSP_DamnWeldingGunCharge, MSP_DamnCraftResultSync = nil, nil
     DAMN = damn
     for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
     local out, realPrint = {}, print
@@ -293,42 +203,7 @@ local function loadDamn(file, mods, damn)
     if not ok then error(err) end
     return out
 end
-local CHARGE = "/server/Patches/damnlib/MSP_DamnWeldingGunCharge.lua"
-local SYNC = "/server/Patches/damnlib/MSP_DamnCraftResultSync.lua"
-local SYNC_NAMES = { "PackStuff", "UnpackStuff", "PassSecondCond", "CombineFirstTwo", "CombineFirstFour",
-    "MakePlasterMold", "RemoveOldPartFromMold", "PourPasteInMold" }
 local function noop() end
-
-print("情境四之六：damnlib 在場，焊槍電量低於單次消耗量時用光")
-lines = loadDamn(CHARGE, { "damnlib", "MinidoracatServerPatchFor42" }, { OnCreate = { RepairPlastic = noop, GunRubberCrafting = noop } })
-check(#lines == 1 and lines[1]:find("welding gun charge fix installed (RepairPlastic, GunRubberCrafting)", 1, true) ~= nil
-    and DAMN.OnCreate.RepairPlastic == MSP_DamnWeldingGunCharge.wrappers.RepairPlastic, "OnInitGlobalModData 時換上包裝、印一行 installed")
-local lowGun = drainable(30, 1111)
-lowGun.getFullType = function() return "damnCraft.PlasticWeldingGun" end
-DAMN.OnCreate.RepairPlastic({ getAllKeepInputItems = function() return javaList({ lowGun }) end }, {})
-check(lowGun.uses == 0, "上游沒扣的低電量焊槍歸 0")
-
-print("情境四之七：damnlib 缺席＝焊槍電量補丁零行為")
-lines = loadDamn(CHARGE, { "MinidoracatServerPatchFor42" }, { OnCreate = { RepairPlastic = noop, GunRubberCrafting = noop } })
-check(#initModDataHandlers == 0 and MSP_DamnWeldingGunCharge == nil and #lines == 0 and DAMN.OnCreate.RepairPlastic == noop,
-    "不註冊、不設全域表、不印 log、不換函式")
-
-print("情境四之八：damnlib 在場，製作產物同步")
-local syncFns = {}
-for _, name in ipairs(SYNC_NAMES) do syncFns[name] = noop end
-lines = loadDamn(SYNC, { "damnlib", "MinidoracatServerPatchFor42" }, { OnCreate = syncFns })
-check(#lines == 1 and lines[1]:find("craft result sync fix installed (8 handlers)", 1, true) ~= nil
-    and DAMN.OnCreate.UnpackStuff == MSP_DamnCraftResultSync.wrappers.UnpackStuff, "OnInitGlobalModData 時換上 8 個包裝、印一行 installed")
-local made = { syncs = 0 }
-function made:syncItemFields() self.syncs = self.syncs + 1 end
-DAMN.OnCreate.UnpackStuff({ getAllCreatedItems = function() return javaList({ made }) end }, {})
-check(made.syncs == 1, "上游跑完後產物同步一次")
-
-print("情境四之九：damnlib 缺席＝產物同步補丁零行為")
-syncFns = { UnpackStuff = noop }
-lines = loadDamn(SYNC, { "MinidoracatServerPatchFor42" }, { OnCreate = syncFns })
-check(#initModDataHandlers == 0 and MSP_DamnCraftResultSync == nil and #lines == 0 and DAMN.OnCreate.UnpackStuff == noop,
-    "不註冊、不設全域表、不印 log、不換函式")
 
 -- Lock-Mart M577 砲塔（client/Patches/lockMartM577/MSP_M577Turret.lua）：輪盤 slice 的動作換成原版開關門。上游真檔差分在
 -- scripts/test_m577_turret.lua；這裡守住安裝條件（兩個 MOD 都在才裝）與 installed log。

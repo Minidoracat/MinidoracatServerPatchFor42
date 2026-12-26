@@ -42,7 +42,7 @@ local SWAPS = { ["Base.93fordF350utilityTrunkDoor2"] = "Base.utilityBoxTrunkDoor
     ["Base.93fordF350utilityStorageLids2"] = "Base.utilityBoxStorageLids2",
     ["Base.93fordF350utilityBumperRear1"] = "Base.utilityBoxBumperRear2" }
 -- 上游幾段程式的雜湊：補丁照抄 processDefaults 的選法、照 syncAppliesToPart 排除的零件、依賴分派補 _vehicle
-local HASHES = { processDefaults = "e74ba6ed", syncAppliesToPart = "13c6f3af", dispatcher = "cf00ad09", partIsMissing = "1134373e",
+local HASHES = { processDefaults = "e74ba6ed", syncAppliesToPart = "13c6f3af", dispatcher = "f3310f38", partIsMissing = "1134373e",
     backCompatGetModData = "4981f4f3", getMulePart = "dae7ef87" }
 
 local pass, fail = 0, 0
@@ -335,9 +335,10 @@ local function newVehicle(id, script, specs, x, y, z)
     return v
 end
 local function newPlayer(name, x, y, z)
-    local p = { vehicle = nil, x = x or 100, y = y or 100, z = z or 0 }
+    local p, id = { vehicle = nil, x = x or 100, y = y or 100, z = z or 0 }, #online + 1
     function p:getUsername() return name end
     function p:getDisplayName() return name end
+    function p:getOnlineID() return id end
     function p:getVehicle() return self.vehicle end
     function p:getX() return self.x end
     function p:getY() return self.y end
