@@ -1239,6 +1239,23 @@
         "mods/Lawnmower/42/media/scripts/vehicles/RidingMower_trailer.txt"
       ],
       "acked_title": "Lawnmower"
+    },
+    {
+      "wid": "3404301631",
+      "mod_id": "seifuku",
+      "name": "School's Out: Anime-Style Student Uniforms [MAIN]",
+      "patches": [
+        "server/Patches/seifuku/MSP_SwimsuitWeight.lua"
+      ],
+      "recheck": "上游沒附授權，repo 不留內容快照，補丁靠的三個檔列在 watch_hashes，以本機 Steam 副本核對。MSP_SwimsuitWeight：seifuku_defines.lua 的 distributeSwimsuits 用「標準機率 ÷ 款式除數」算另一款式，沒擋 0；ClothingStoresSummer、VacationStuff、LaundryLoad6 三處的款式除數傳 0，「另一款式、另一顏色」那件的權重就變成無限大。補丁在 OnLoadedMapZones 把它改成同一張清單裡緊接在前面的「同顏色、另一款式」那件的權重，再 Parse 一次。更新後跑 lua scripts/test_seifuku_swimsuit_weight.lua --mutants：「前提：三張清單都是無限大」FAIL＝上游修好或改了呼叫，讀 distributeSwimsuits 與它的呼叫處，全部清單都沒有無限大就讓補丁退場（執行期遇到有限數字本來就不動）；「依據」FAIL＝同款不同除數的算法變了，重想要用哪個值；上游改成在別的事件或遊戲中加物資時，時機要重查。",
+      "watch_files": [],
+      "watch_hashes": [
+        "mods/School's Out - Clothes/common/media/lua/shared/seifuku_defines.lua",
+        "mods/School's Out - Clothes/common/media/lua/server/items/seifuku_ProceduralDistributions.lua",
+        "mods/School's Out - Clothes/common/media/lua/server/items/seifuku_Distributions.lua"
+      ],
+      "acked_time_updated": 1786238367,
+      "acked_title": "[B42] School's Out: Anime-Style Student Uniforms"
     }
   ]
 }

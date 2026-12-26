@@ -37,7 +37,7 @@ function writeLog(_, text) logLines[#logLines + 1] = text end
 function getText(key) return key end
 
 local tickHandlers, clientCommandHandlers, initModDataHandlers, gameBootHandlers = {}, {}, {}, {}
-local postDistMergeHandlers = {}
+local postDistMergeHandlers, mapZonesHandlers = {}, {}
 Events = setmetatable({}, {
     __index = function(_, name)
         return {
@@ -46,7 +46,8 @@ Events = setmetatable({}, {
                 elseif name == "OnClientCommand" then clientCommandHandlers[#clientCommandHandlers + 1] = fn
                 elseif name == "OnInitGlobalModData" then initModDataHandlers[#initModDataHandlers + 1] = fn
                 elseif name == "OnGameBoot" then gameBootHandlers[#gameBootHandlers + 1] = fn
-                elseif name == "OnPostDistributionMerge" then postDistMergeHandlers[#postDistMergeHandlers + 1] = fn end
+                elseif name == "OnPostDistributionMerge" then postDistMergeHandlers[#postDistMergeHandlers + 1] = fn
+                elseif name == "OnLoadedMapZones" then mapZonesHandlers[#mapZonesHandlers + 1] = fn end
             end,
         }
     end,
@@ -1376,6 +1377,44 @@ do
     out = loadHover({ "AllInfo" }, { Structures = {} })
     check(#out == 1 and out[1]:find("NOT installed", 1, true) ~= nil and AllInfo.Structures.drawHover == nil, "形狀不符：印一行 NOT installed、不丟錯")
     AllInfo, UIManager = nil, nil
+end
+
+-- School's Out 泳裝權重（server/Patches/seifuku/MSP_SwimsuitWeight.lua）：OnLoadedMapZones 時把無限大的權重改成同色另一款的。
+-- 上游真檔差分與突變在 scripts/test_seifuku_swimsuit_weight.lua；這裡守住安裝條件、重讀次數與 log。
+do
+    local P, parses = "Base.FemaleUniform_", 0
+    ItemPickerJava = { Parse = function() parses = parses + 1 end }
+    local function loadSwim(mods, broken)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        ProceduralDistributions = { list = { VacationStuff = { items = {
+            "Base.Hat_SummerHat", 4, P .. "SukumizuWhiteNewType", 1.6, P .. "SukumizuWhite", broken, P .. "Rashguard", 0.96 } } } }
+        for i = #mapZonesHandlers, 1, -1 do mapZonesHandlers[i] = nil end
+        parses = 0
+        local out, realPrint = {}, print
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(MEDIA .. "/server/Patches/seifuku/MSP_SwimsuitWeight.lua")
+            for _, fn in ipairs(mapZonesHandlers) do fn() end
+        end)
+        print = realPrint
+        if not ok then error(err) end
+        return out, table.concat(ProceduralDistributions.list.VacationStuff.items, " ")
+    end
+
+    print("情境二十七：School's Out 在場，無限大的泳裝權重改成同色另一款的，重讀一次")
+    local fixed = "Base.Hat_SummerHat 4 " .. P .. "SukumizuWhiteNewType 1.6 " .. P .. "SukumizuWhite 1.6 " .. P .. "Rashguard 0.96"
+    local out, items = loadSwim({ "\\seifuku", "MinidoracatServerPatchFor42" }, 1 / 0)
+    check(items == fixed and parses == 1 and #out == 1 and out[1]:find("[School's Out] swimsuit weight fixed: VacationStuff", 1, true) ~= nil,
+        "只改那一筆、重讀一次、印一行 fixed")
+    out = loadSwim({ "seifuku" }, 0.5)
+    check(parses == 0 and #out == 0, "權重正常（上游修好）：不改、不重讀、不印 log")
+
+    print("情境二十八：School's Out 缺席＝泳裝補丁零行為")
+    out, items = loadSwim({ "MinidoracatServerPatchFor42" }, 1 / 0)
+    check(#mapZonesHandlers == 0 and parses == 0 and #out == 0 and items ~= fixed, "不註冊、不改、不重讀、不印 log")
+    ItemPickerJava, ProceduralDistributions = nil, nil
 end
 
 print()
