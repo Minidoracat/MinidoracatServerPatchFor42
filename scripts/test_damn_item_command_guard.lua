@@ -247,7 +247,7 @@ local function suite()
     fire("OnInitGlobalModData", true)
     check("上游缺 DAMN." .. NAME .. " 時再觸發：不重包、不再印", #printed == count1
         and MSP_DamnItemCommandGuard ~= nil and DAMN.ServerHandlers[NAME] == MSP_DamnItemCommandGuard.wrapper)
-    -- 石膏模退回原零件、取出新零件（上游 0.9906b 起取出新零件也帶玩家）：都是伺服器自己的製作回呼，guard 要放行
+    -- 石膏模退回原零件、取出新零件：都是伺服器自己的製作回呼，guard 要放行
     for _, fn in ipairs({ "RemoveOldPartFromMold", "RemoveNewPartFromMold" }) do
         reset({ patch = "after" })
         p = newPlayer("alice")
