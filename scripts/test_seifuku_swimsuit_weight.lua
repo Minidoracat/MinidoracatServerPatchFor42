@@ -19,7 +19,7 @@ local function check(name, cond)
 end
 
 -- ===== 假引擎 =====
-local handlers, printed, active, client, parses
+local handlers, printed, active, client, parses, parsedBad, defines
 function print(...)
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
@@ -34,7 +34,15 @@ end })
 function isClient() return client end
 function getActivatedMods() return { contains = function(_, id) return active[id] == true end } end
 function require() return true end -- 原版清單在每次 run 一開始就載過
-ItemPickerJava = { Parse = function() parses = parses + 1 end }
+-- 引擎在 Parse 當下把權重抄走：記下那時還有幾個不是有限數字
+local nonFinite
+ItemPickerJava = { Parse = function() parses, parsedBad = parses + 1, nonFinite({ ProceduralDistributions.list }) end }
+-- defines：nil＝上游真檔、字串＝改過的內容、false＝讀不到
+function getModFileReader(modId, path)
+    if modId ~= "seifuku" or defines == false then return nil end
+    local next = (defines or U.readFile(ROOT .. "common/" .. path)):gmatch("([^\r\n]*)\r?\n")
+    return { readLine = function() return next() end, close = function() end }
+end
 
 local function chunk(path) return assert(load(U.readFile(path), "@" .. path)) end
 local vanillaChunks, names = {}, U.listDir(VANILLA)
@@ -74,10 +82,10 @@ end
 local function fire(name) for _, fn in ipairs(handlers[name] or {}) do fn() end end
 
 -- opts.sandbox 蓋過預設沙盒；opts.order "before"／"after"（補丁先載或上游先載）／nil（不載補丁）；opts.mods 啟用的 mod id；
--- opts.upstream=false 不載上游；opts.client 當 MP 客戶端；opts.tamper(list) 在上游加完、補丁修之前改清單；opts.twice 再觸發一次
+-- opts.upstream=false 不載上游；opts.client 當 MP 客戶端；opts.defines 換掉補丁讀到的 seifuku_defines.lua；opts.tamper(list) 在上游加完、補丁修之前改清單；opts.twice 再觸發一次
 -- 回傳 { 清單, Suburbs, 上游 Parse 次數, 補丁 Parse 次數, 補丁印的行, OnLoadedMapZones 處理器數, 補丁多註冊的事件數 }
 local function run(opts)
-    handlers, printed, active, client, parses = {}, {}, {}, opts.client or false, 0
+    handlers, printed, active, client, parses, defines = {}, {}, {}, opts.client or false, 0, opts.defines
     for _, id in ipairs(opts.mods or { "seifuku" }) do active[id] = true end
     SandboxVars = { SchoolsOut = {} }
     for k, v in pairs(DEFAULTS) do SandboxVars.SchoolsOut[k] = v end
@@ -91,9 +99,9 @@ local function run(opts)
     fire("OnInitGlobalModData")
     local r = { list = ProceduralDistributions.list, suburbs = SuburbsDistributions, upstreamParses = parses, events = 0 }
     if opts.tamper then opts.tamper(r.list) end
-    parses = 0
+    parses, parsedBad = 0, nil
     fire("OnLoadedMapZones")
-    r.parses = parses
+    r.parses, r.parsedBad = parses, parsedBad
     if opts.twice then fire("OnLoadedMapZones") r.secondParses = parses - r.parses end
     r.lines = {}
     for _, line in ipairs(printed) do if line:find(OURS, 1, true) then r.lines[#r.lines + 1] = line end end
@@ -120,7 +128,7 @@ local function weights(list, name, item)
     return out
 end
 local function near(a, b) return finite(a) and math.abs(a - b) < 1e-12 end
-local function nonFinite(tables)
+function nonFinite(tables)
     local n, seen = 0, {}
     local function walk(t)
         if seen[t] then return end
@@ -134,9 +142,16 @@ end
 local function suite()
     -- ===== 前提：上游原樣 =====
     check("前提：上游 mod.info 的 id 是 seifuku", U.modInfoId(ROOT .. "common/mod.info") == "seifuku")
-    check("前提：上游只有 common/（沒有版本目錄）", U.pick(ROOT) == "42.0")
-    check("前提：上游只在 OnInitGlobalModData 加東西", select(2, upstreamSrc:gsub("Events%.[%w_]+%.Add", "")) == 3
+    check("前提：上游只有 common/（沒有會蓋掉它的版本目錄）", table.concat(U.listDir(ROOT), ",") == "common")
+    check("前提：上游這三個檔只在 OnInitGlobalModData 加東西", select(2, upstreamSrc:gsub("Events%.[%w_]+%.Add", "")) == 3
         and select(2, upstreamSrc:gsub("Events%.OnInitGlobalModData%.Add", "")) == 3)
+    local callers = {}
+    for _, rel in ipairs(U.listDirs("lua", { COMMON })[COMMON]) do
+        if U.luaCode(U.readFile(COMMON .. rel)):find("distributeSwimsuits", 1, true) then callers[#callers + 1] = rel end
+    end
+    table.sort(callers)
+    check("前提：上游只有這三個檔用到 distributeSwimsuits", table.concat(callers, ",")
+        == "server/items/seifuku_Distributions.lua,server/items/seifuku_ProceduralDistributions.lua,shared/seifuku_defines.lua")
     local up = run({})
     local bad = 0
     for name in pairs(BROKEN) do if weights(up.list, name, "SukumizuWhite")[1] == math.huge then bad = bad + 1 end end
@@ -166,8 +181,8 @@ local function suite()
                     for _, x in pairs(d) do right = right and x[3] == P .. item and not finite(x[1]) end
                     check(label .. "：只有三張清單的 " .. item .. " 變成 標準÷顏色除數×倍率，其餘逐項相同",
                         right and count(d) == 3 and count(diff(before.suburbs, r.suburbs, "", {})) == 0 and nonFinite({ r.list, r.suburbs }) == 0)
-                    check(label .. "：重讀 1 次、再觸發不重讀、印 1 行",
-                        r.parses == 1 and r.secondParses == 0 and #r.lines == 1 and r.lines[1]:find("swimsuit weight fixed: ", 1, true) ~= nil)
+                    check(label .. "：改完才重讀 1 次、再觸發不重讀、印 1 行",
+                        r.parses == 1 and r.parsedBad == 0 and r.secondParses == 0 and #r.lines == 1 and r.lines[1]:find("swimsuit weight fixed: ", 1, true) ~= nil)
                 end
             end
         end
@@ -215,6 +230,27 @@ local function suite()
         end
     end })
     check("前一對自己也是無限大：不改、不重讀、每件印原因", r.parses == 0 and nonFinite({ r.list }) == 6 and #r.lines == 6)
+    local real = U.readFile(COMMON .. "shared/seifuku_defines.lua")
+    for label, text in pairs({ ["上游改寫了那條除法"] = real:gsub("int_standard_chance / int_alt_type_divisor", "seifuku.divide(int_standard_chance, int_alt_type_divisor)"),
+        ["讀不到上游的檔"] = false }) do
+        r = run({ order = "after", defines = text })
+        check(label .. "：不改、不重讀、三張各印一行原因", r.parses == 0 and nonFinite({ r.list }) == 3 and #r.lines == 3
+            and r.lines[1]:find("NOT fixed in ClothingStoresSummer: upstream changed its swimsuit formula", 1, true) ~= nil)
+    end
+    r = run({ order = "after", tamper = function(list)
+        list.Gifts.items = { P .. "SukumizuWhiteNewType", 1, P .. "SukumizuWhite", math.huge }
+        list.LaundryLoad6 = nil
+        table.insert(list.VacationStuff.items, P .. "SukumizuWhite")
+    end })
+    check("別的清單有同樣一對、少一張清單、清單尾巴少一格：只改剩下兩張，不出錯",
+        nonFinite({ r.list }) == 1 and r.parses == 1 and #r.lines == 1 and r.lines[1]:find("VacationStuff", 1, true) ~= nil)
+    r = run({ order = "after", tamper = function(list)
+        for name in pairs(BROKEN) do
+            local items = list[name].items
+            for i = 1, #items, 2 do if items[i] == P .. "SukumizuWhite" then items[i + 1] = -math.huge end end
+        end
+    end })
+    check("負無限大也會改", r.parses == 1 and nonFinite({ r.list }) == 0)
     r = run({ order = "after", tamper = function(list)
         table.insert(list.Gifts.items, "Base.Spoon") table.insert(list.Gifts.items, math.huge)
         list.MspEmpty = {}
@@ -243,7 +279,11 @@ if arg and arg[1] == "--mutants" then
         { "不核對前一對的名稱", "items[i - 2] == other and ", "" },
         { "不核對前一對的數字", " and isFinite(items[i - 1]) then", " then" },
         { "對不上不報", 'print(PREFIX .. " swimsuit weight NOT fixed in "', 'local _ = (PREFIX .. " swimsuit weight NOT fixed in "' },
-        { "清單沒有 items 就出錯", "list.items or {}", "list.items" },
+        { "清單不見就出錯", "list and list.items or {}", "list.items" },
+        { "先重讀才改", "items[i + 1] = items[i - 1]\n", "if #fixed == 0 then ItemPickerJava.Parse() end items[i + 1] = items[i - 1]\n", "    ItemPickerJava.Parse()\n    print", "    print" },
+        { "不看上游公式", "unchanged = formulaUnchanged()", "unchanged = true" },
+        { "讀不到檔就出錯", "local ok, found = pcall(function()", "local ok, found = true, (function()", "        return line ~= nil\n    end)", "        return line ~= nil\n    end)()" },
+        { "掃到別的清單", 'local LISTS = { "ClothingStoresSummer", "VacationStuff", "LaundryLoad6" }', 'local LISTS = { "ClothingStoresSummer", "VacationStuff", "LaundryLoad6", "Gifts" }' },
         { "少認一件", '    ["Base.FemaleUniform_SukumizuNewType"] = "Base.FemaleUniform_Sukumizu",\n', "" },
     }
     rawPrint("== 突變")

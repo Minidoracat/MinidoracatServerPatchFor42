@@ -1384,6 +1384,10 @@ end
 do
     local P, parses = "Base.FemaleUniform_", 0
     ItemPickerJava = { Parse = function() parses = parses + 1 end }
+    local realReader = getModFileReader
+    function getModFileReader()
+        return { readLine = function() return "local int_alt_chance = int_standard_chance / int_alt_type_divisor" end, close = function() end }
+    end
     local function loadSwim(mods, broken)
         local set = {}
         for _, id in ipairs(mods) do set[id] = true end
@@ -1414,7 +1418,7 @@ do
     print("情境二十八：School's Out 缺席＝泳裝補丁零行為")
     out, items = loadSwim({ "MinidoracatServerPatchFor42" }, 1 / 0)
     check(#mapZonesHandlers == 0 and parses == 0 and #out == 0 and items ~= fixed, "不註冊、不改、不重讀、不印 log")
-    ItemPickerJava, ProceduralDistributions = nil, nil
+    ItemPickerJava, ProceduralDistributions, getModFileReader = nil, nil, realReader
 end
 
 print()

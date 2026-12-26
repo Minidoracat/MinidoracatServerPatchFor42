@@ -11,7 +11,8 @@ LaundryLoad6 三處呼叫的款式除數都是 0，「另一款式、另一顏�
 【修法】改成同一張清單裡同顏色、另一款式那件的權重（上游緊接在它前面加的那一對）＝標準機率 ÷ 顏色除數 × 沙盒的機率倍率，
 也就是同一條公式少除那個 0。上游款式除數給 1 的清單（UniversityWardrobe、UniversitySideTable、CrateRandomJunk）裡這兩件的權重本來就相同。
 （上游款式除數給 0 時不加「另一款式、同顏色」，所以也可以解讀成這件本來就不該在這三張清單；服主 2026-12-26 選的是改回正常機率，不是拿掉。）
-只動權重不是有限數字的泳裝；前面那一對對不上就不改，印一行原因。沒有這種權重（上游修好、沙盒關掉制服物資）就不改、不重讀、不印。
+只看那三張清單裡權重不是有限數字的泳裝；上游的除法那一行改寫過、或前面那一對對不上，就不改並印一行原因。
+沒有這種權重（上游修好、沙盒關掉制服物資）就不改、不重讀、不印。
 時機：上游在 OnInitGlobalModData 加完東西並自己 Parse（GlobalModData.java:54，IsoWorld.java:2035）；OnLoadedMapZones 在它之後
 （:2091），地圖還沒載入、容器還沒開始抽物資，單機與專用伺服器都會觸發。引擎的表是 Parse 時複製出來的，改完要再 Parse 一次。
 上游只在載入世界時加一次，遊戲中改沙盒不會重算（GameServer.receiveSandboxOptions 不觸發 Lua、不 Parse）；重啟時本補丁跟著重做。
@@ -27,6 +28,7 @@ if isClient() then return end
 
 local PREFIX = "[MinidoracatServerPatchFor42][School's Out]"
 local MOD_ID = "seifuku"
+local LISTS = { "ClothingStoresSummer", "VacationStuff", "LaundryLoad6" }
 -- 同顏色的另一款式
 local SAME_COLOR = {
     ["Base.FemaleUniform_Sukumizu"] = "Base.FemaleUniform_SukumizuNewType",
@@ -41,19 +43,36 @@ if not (mods:contains(MOD_ID) or mods:contains("\\" .. MOD_ID)) then return end
 -- 無限大減自己、NaN 減自己都是 NaN
 local function isFinite(n) return type(n) == "number" and n - n == 0 end
 
+-- 上游算錯的那一行還在不在；讀不到檔（回 nil 或拋錯）當成改過
+local function formulaUnchanged()
+    local ok, found = pcall(function()
+        local reader = getModFileReader(MOD_ID, "media/lua/shared/seifuku_defines.lua", false)
+        local line = reader:readLine()
+        while line and not line:find("local int_alt_chance = int_standard_chance / int_alt_type_divisor", 1, true) do
+            line = reader:readLine()
+        end
+        reader:close()
+        return line ~= nil
+    end)
+    return ok and found
+end
+
 local function fixWeights()
-    local fixed = {}
-    for name, list in pairs(ProceduralDistributions.list) do
-        local items = list.items or {}
+    local fixed, unchanged = {}, nil
+    for _, name in ipairs(LISTS) do
+        local list = ProceduralDistributions.list[name]
+        local items = list and list.items or {}
         for i = 1, #items, 2 do
             local other, weight = SAME_COLOR[items[i]], items[i + 1]
             if other and type(weight) == "number" and not isFinite(weight) then
-                if items[i - 2] == other and isFinite(items[i - 1]) then
+                if unchanged == nil then unchanged = formulaUnchanged() end
+                if unchanged and items[i - 2] == other and isFinite(items[i - 1]) then
                     items[i + 1] = items[i - 1]
                     fixed[#fixed + 1] = name .. " " .. items[i] .. "=" .. tostring(items[i + 1])
                 else
-                    print(PREFIX .. " swimsuit weight NOT fixed in " .. name .. ": no finite " .. other
-                        .. " right before " .. items[i] .. " (re-check upstream.json recheck notes)")
+                    print(PREFIX .. " swimsuit weight NOT fixed in " .. name .. ": "
+                        .. (unchanged and ("no finite " .. other .. " right before " .. items[i]) or "upstream changed its swimsuit formula")
+                        .. " (re-check upstream.json recheck notes)")
                 end
             end
         end
