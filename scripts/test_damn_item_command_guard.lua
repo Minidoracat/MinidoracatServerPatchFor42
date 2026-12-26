@@ -12,8 +12,6 @@ local U = dofile("scripts/lib_upstream_version.lua")
 local ROOT = "D:/SteamLibrary/steamapps/workshop/content/108600/3171167894/mods/damnlib/"
 local MEDIA = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/damnlib/"
 local PATCH = MEDIA .. "MSP_DamnItemCommandGuard.lua"
-local OTHER_PATCHES = { MEDIA .. "MSP_DamnRepairTarp.lua", MEDIA .. "MSP_DamnWeldingGunBattery.lua",
-    MEDIA .. "MSP_DamnWeldingGunCharge.lua" }
 local NAME = "addItemsToPlayerInventory"
 
 local VERSION = U.pick(ROOT)
@@ -65,6 +63,7 @@ function getDebug() return false end
 function getActivatedMods() return { contains = function(_, id) return active[id] == true end } end
 function getVehicleById() return nil end
 function getPlayer() return spPlayer end
+function ZombRandBetween(low) return low end
 Calendar = { getInstance = function() return { getTime = function() return "t" end, getTimeInMillis = function() return 0 end } end }
 function instanceItem(fullType)
     local it = { fullType = fullType, modData = {} }
@@ -106,7 +105,7 @@ end
 local function loadUpstreamFile(f) assert(load(SRC[f], "@" .. LUA .. f))() end
 
 -- opts.patch：nil＝不載入補丁；"after"＝上游先載入（正式服：damnlib 在 Mods= 前面）；"before"＝補丁先載入
--- opts.upstream＝"none"：連 DAMN 表都沒有；opts.remove＝"handler"／"shared"：上游少了那個函式；opts.others：一起載入其他 damnlib 補丁
+-- opts.upstream＝"none"：連 DAMN 表都沒有；opts.remove＝"handler"／"shared"：上游少了那個函式
 local up
 local function reset(opts)
     opts = opts or {}
@@ -114,7 +113,7 @@ local function reset(opts)
     active = opts.mods or { damnlib = true, MinidoracatServerPatchFor42 = true }
     side = opts.side or "server"
     spPlayer = newPlayer("sp")
-    DAMN, MSP_DamnItemCommandGuard, MSP_DamnRepairTarp, MSP_DamnWeldingGunBattery, MSP_DamnWeldingGunCharge = nil, nil, nil, nil, nil
+    DAMN, MSP_DamnItemCommandGuard = nil, nil
     up = {}
     local function upstream()
         if opts.upstream == "none" then return end
@@ -130,7 +129,6 @@ local function reset(opts)
         if opts.remove == "handler" then DAMN.ServerHandlers[NAME] = nil end
         if opts.remove == "shared" then DAMN[NAME] = nil end
         up.handler, up.shared = DAMN.ServerHandlers[NAME], DAMN[NAME]
-        if opts.others then for _, p in ipairs(OTHER_PATCHES) do assert(load(U.readFile(p), "@" .. p))() end end
     end
     if opts.patch == "before" then loadPatch(); upstream()
     elseif opts.patch == "after" then upstream(); loadPatch()
@@ -249,14 +247,16 @@ local function suite()
     fire("OnInitGlobalModData", true)
     check("上游缺 DAMN." .. NAME .. " 時再觸發：不重包、不再印", #printed == count1
         and MSP_DamnItemCommandGuard ~= nil and DAMN.ServerHandlers[NAME] == MSP_DamnItemCommandGuard.wrapper)
-    for _, order in ipairs({ "after", "before" }) do
-        reset({ patch = order, others = true })
+    -- 石膏模退回原零件、取出新零件：都是伺服器自己的製作回呼，guard 要放行
+    for _, fn in ipairs({ "RemoveOldPartFromMold", "RemoveNewPartFromMold" }) do
+        reset({ patch = "after" })
         p = newPlayer("alice")
-        clientCommand(p)
-        ok = craftStrips(p)
-        check(order .. "：和其他三個 damnlib 補丁並存，四個都裝上、擋下與製作照常", guarded()
-            and MSP_DamnRepairTarp ~= nil and MSP_DamnWeldingGunBattery ~= nil and MSP_DamnWeldingGunCharge ~= nil
-            and printedMatching("NOT installed") == 0 and printedMatching(" installed") == 4 and ok and itemCount(p) == 3)
+        local mold = { getModData = function() return { damnOriginalItemType = "Test.Part", damnOriginalDisplayName = "Part", damnOriginalItemCond = 50 } end }
+        local result = { getModData = function() return {} end, setName = function() end, syncItemFields = function() end }
+        local function one(it) return function() return { get = function() return it end } end end
+        ok = pcall(DAMN.OnCreate[fn], { getAllConsumedItems = one(mold), getAllCreatedItems = one(result) }, p)
+        check("石膏模 " .. fn .. " 經 guard 仍給零件、沒有 rejected 行",
+            ok and itemCount(p) == 1 and p.inv.items[1].fullType == "Test.Part" and printedMatching("rejected") == 0)
     end
 
     -- 6. 再觸發不重包；上游只 reload 一個檔時重包、不包到自己的包裝

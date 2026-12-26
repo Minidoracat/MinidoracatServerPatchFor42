@@ -12,6 +12,18 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 變更
+
+- **塑膠焊接槍電量不夠時，改成不能做，不會再把剩下的電量用光（that DAMN Library）**：不夠就做不了，材料也不會扣。
+  - 充飽是 1111 次。「修理塑膠部件」至少要剩 56 次（約 5%），「製作大型／小型新輪胎橡膠」至少要剩 501 次（約 45%）。
+  - 剩下的電可以用原版的「拆除電池」照比例拿回電池裡，只剩 7 次以下時會算成 0。
+  - 焊接槍改用原版的「拆除電池」和「裝入電池」，電量照樣跟著電池走；that DAMN Library 原本自己的「取出電池」和「插入電池」已經拿掉。
+- **修補防水布與敞篷車頂、打包拆包、裝輪胎、石膏翻模的修正，改由 that DAMN Library 自己處理**：它在 12 月 26 日的更新修好了這幾項，本 MOD 不再重複補，結果和之前一樣。
+
+> 技術要點：需要 that DAMN Library v0.9906b 以上（Steam 會自動更新）。伺服器啟動時不再印 `repair tarp fix`、`welding gun battery fix`、`welding gun charge fix`、`craft result sync fix` 這 4 行，其他 that DAMN Library 的修正與驗證照舊。
+
 ## [42.23.0-0.6.25] - 2026-12-27
 
 ### 修正
