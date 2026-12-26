@@ -1386,7 +1386,9 @@ do
     ItemPickerJava = { Parse = function() parses = parses + 1 end }
     local realReader = getModFileReader
     function getModFileReader()
-        return { readLine = function() return "local int_alt_chance = int_standard_chance / int_alt_type_divisor" end, close = function() end }
+        local next = ("local int_alt_chance = int_standard_chance / int_alt_type_divisor\n"
+            .. "addToDistroTable(tbl_container_items, str_sukumizu_alt_type_alt_color, int_alt_chance / int_alt_color_divisor)\n"):gmatch("[^\n]+")
+        return { readLine = function() return next() end, close = function() end }
     end
     local function loadSwim(mods, broken)
         local set = {}

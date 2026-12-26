@@ -11,7 +11,7 @@ LaundryLoad6 三處呼叫的款式除數都是 0，「另一款式、另一顏�
 【修法】改成同一張清單裡同顏色、另一款式那件的權重（上游緊接在它前面加的那一對）＝標準機率 ÷ 顏色除數 × 沙盒的機率倍率，
 也就是同一條公式少除那個 0。上游款式除數給 1 的清單（UniversityWardrobe、UniversitySideTable、CrateRandomJunk）裡這兩件的權重本來就相同。
 （上游款式除數給 0 時不加「另一款式、同顏色」，所以也可以解讀成這件本來就不該在這三張清單；服主 2026-12-26 選的是改回正常機率，不是拿掉。）
-只看那三張清單裡權重不是有限數字的泳裝；上游的除法那一行改寫過、或前面那一對對不上，就不改並印一行原因。
+只看那三張清單裡權重不是有限數字的泳裝；上游那兩行公式改寫過、或前面那一對對不上，就不改並印一行原因。
 沒有這種權重（上游修好、沙盒關掉制服物資）就不改、不重讀、不印。
 時機：上游在 OnInitGlobalModData 加完東西並自己 Parse（GlobalModData.java:54，IsoWorld.java:2035）；OnLoadedMapZones 在它之後
 （:2091），地圖還沒載入、容器還沒開始抽物資，單機與專用伺服器都會觸發。引擎的表是 Parse 時複製出來的，改完要再 Parse 一次。
@@ -43,16 +43,23 @@ if not (mods:contains(MOD_ID) or mods:contains("\\" .. MOD_ID)) then return end
 -- 無限大減自己、NaN 減自己都是 NaN
 local function isFinite(n) return type(n) == "number" and n - n == 0 end
 
--- 上游算錯的那一行還在不在；讀不到檔（回 nil 或拋錯）當成改過
+-- 上游算錯的兩行：除以款式除數、用那個商數加「另一款式、另一顏色」
+local FORMULA = {
+    ["local int_alt_chance = int_standard_chance / int_alt_type_divisor"] = true,
+    ["addToDistroTable(tbl_container_items, str_sukumizu_alt_type_alt_color, int_alt_chance / int_alt_color_divisor)"] = true,
+}
+
+-- 兩行都一字不差才算沒改；讀不到檔（回 nil 或拋錯）當成改過
 local function formulaUnchanged()
     local ok, found = pcall(function()
         local reader = getModFileReader(MOD_ID, "media/lua/shared/seifuku_defines.lua", false)
-        local line = reader:readLine()
-        while line and not line:find("local int_alt_chance = int_standard_chance / int_alt_type_divisor", 1, true) do
+        local n, line = 0, reader:readLine()
+        while line do
+            if FORMULA[line:match("^%s*(.-)%s*$")] then n = n + 1 end
             line = reader:readLine()
         end
         reader:close()
-        return line ~= nil
+        return n == 2
     end)
     return ok and found
 end

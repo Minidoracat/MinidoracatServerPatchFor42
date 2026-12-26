@@ -231,7 +231,13 @@ local function suite()
     end })
     check("前一對自己也是無限大：不改、不重讀、每件印原因", r.parses == 0 and nonFinite({ r.list }) == 6 and #r.lines == 6)
     local real = U.readFile(COMMON .. "shared/seifuku_defines.lua")
-    for label, text in pairs({ ["上游改寫了那條除法"] = real:gsub("int_standard_chance / int_alt_type_divisor", "seifuku.divide(int_standard_chance, int_alt_type_divisor)"),
+    local function rewritten(from, to)
+        local s, e = real:find(from, 1, true)
+        return real:sub(1, s - 1) .. to .. real:sub(e + 1)
+    end
+    for label, text in pairs({
+        ["上游改寫了那條除法"] = rewritten("int_standard_chance / int_alt_type_divisor", "int_standard_chance / int_alt_type_divisor * 0.5"),
+        ["上游改寫了用商數的那一行"] = rewritten("int_alt_chance / int_alt_color_divisor", "int_alt_chance / int_alt_color_divisor * 0.5"),
         ["讀不到上游的檔"] = false }) do
         r = run({ order = "after", defines = text })
         check(label .. "：不改、不重讀、三張各印一行原因", r.parses == 0 and nonFinite({ r.list }) == 3 and #r.lines == 3
@@ -282,7 +288,8 @@ if arg and arg[1] == "--mutants" then
         { "清單不見就出錯", "list and list.items or {}", "list.items" },
         { "先重讀才改", "items[i + 1] = items[i - 1]\n", "if #fixed == 0 then ItemPickerJava.Parse() end items[i + 1] = items[i - 1]\n", "    ItemPickerJava.Parse()\n    print", "    print" },
         { "不看上游公式", "unchanged = formulaUnchanged()", "unchanged = true" },
-        { "讀不到檔就出錯", "local ok, found = pcall(function()", "local ok, found = true, (function()", "        return line ~= nil\n    end)", "        return line ~= nil\n    end)()" },
+        { "讀不到檔就出錯", "local ok, found = pcall(function()", "local ok, found = true, (function()", "        return n == 2\n    end)", "        return n == 2\n    end)()" },
+        { "少看一行公式", "return n == 2", "return n >= 1" },
         { "掃到別的清單", 'local LISTS = { "ClothingStoresSummer", "VacationStuff", "LaundryLoad6" }', 'local LISTS = { "ClothingStoresSummer", "VacationStuff", "LaundryLoad6", "Gifts" }' },
         { "少認一件", '    ["Base.FemaleUniform_SukumizuNewType"] = "Base.FemaleUniform_Sukumizu",\n', "" },
     }
