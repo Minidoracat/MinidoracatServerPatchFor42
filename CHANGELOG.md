@@ -12,6 +12,16 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 變更
+
+- **綠葉鎮（Greenleaf）和蕁麻鎮（Nettle Township）的幾種特別房間，改成一般掉落**：綠葉鎮 1 種、蕁麻鎮 7 種（其中 5 種只在地下室）。
+  - 房裡的櫃子照原版一般房間的同類櫃子給東西；兩張地圖的其他地方都不變。
+  - 已經生成的東西不會消失，新生成或補貨的才照新規則。
+
+> 技術要點：伺服器與客戶端啟動時各印一行 `[Greenleaf] removed 1 custom room loot tables; …`、`[Nettle Township] removed 7 custom room loot tables; …`；沒裝的那張地圖沒有作用，也不印。雛菊郡（Daisy County）的 6 種房間照舊，log 也沒變。
+
 ## [42.23.0-0.6.26] - 2026-12-27
 
 ### 變更

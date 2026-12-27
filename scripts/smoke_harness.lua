@@ -720,22 +720,26 @@ lines = loadGrinder({ "MinidoracatServerPatchFor42" })
 check(#gameBootHandlers == 0 and MSP_MachineryWorldGrinder == nil and #lines == 0
     and Machinery.Registry.getEntityScriptName == noop, "不註冊、不設全域表、不印 log")
 
--- 雛菊郡 6 張自訂房 loot 表（server/Patches/Daisy County B42 version/MSP_DaisyLootTables.lua）：OnPostDistributionMerge 時設成 nil。
--- 上游真檔差分與突變在 scripts/test_daisy_loot_tables.lua；這裡守住安裝條件、清哪些鍵與 log。
-local DAISY = MEDIA .. "/server/Patches/Daisy County B42 version/MSP_DaisyLootTables.lua"
+-- 地圖 MOD 的自訂房 loot 表（server/Patches/MSP_MapLootTables.lua）：OnPostDistributionMerge 時設成 nil。
+-- 上游真檔差分與突變在 scripts/test_map_loot_tables.lua；這裡守住安裝條件、清哪些鍵與 log。
+local MAP_LOOT = MEDIA .. "/server/Patches/MSP_MapLootTables.lua"
 local DAISY_ROOMS = { "Qiushengzhilu", "Bier", "Kaifazhe", "Laosiji", "Dachui", "Yinhang" }
--- 回傳 log 與補丁註冊的處理器數；有註冊就照引擎觸發一次
-local function loadDaisy(mods, rooms)
+local GREENLEAF_ROOMS = { "damiao" }
+local NETTLE_ROOMS = { "Bianpao", "Duanzao", "baizi", "lingyin", "qinxiang", "xingye", "yegong" }
+-- 載補丁前先放好三張地圖的房表（skip 除外）與雛菊郡另一張 Benzi。回傳 log 與補丁註冊的處理器數；有註冊就照引擎觸發一次
+local function loadMapLoot(mods, skip)
     local set = {}
     for _, id in ipairs(mods) do set[id] = true end
     function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
     SuburbsDistributions = { Benzi = { all = {} } }
-    for _, room in ipairs(rooms) do SuburbsDistributions[room] = { all = {} } end
+    for _, rooms in ipairs({ DAISY_ROOMS, GREENLEAF_ROOMS, NETTLE_ROOMS }) do
+        for _, room in ipairs(rooms) do if room ~= skip then SuburbsDistributions[room] = { all = {} } end end
+    end
     for i = #postDistMergeHandlers, 1, -1 do postDistMergeHandlers[i] = nil end
     local out, realPrint, n = {}, print, 0
     print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
     local ok, err = pcall(function()
-        dofile(DAISY)
+        dofile(MAP_LOOT)
         n = #postDistMergeHandlers
         for _, fn in ipairs(postDistMergeHandlers) do fn() end
     end)
@@ -743,27 +747,33 @@ local function loadDaisy(mods, rooms)
     if not ok then error(err) end
     return out, n
 end
-local function daisyLeft()
+local function roomsLeft(rooms)
     local left = 0
-    for _, room in ipairs(DAISY_ROOMS) do if SuburbsDistributions[room] ~= nil then left = left + 1 end end
+    for _, room in ipairs(rooms) do if SuburbsDistributions[room] ~= nil then left = left + 1 end end
     return left
 end
 
-print("情境九：雛菊郡在場（\\ 前綴寫法），OnPostDistributionMerge 時拿掉 6 張房表")
+print("情境九：地圖在場，OnPostDistributionMerge 時拿掉那張地圖的自訂房表")
 local n
-lines, n = loadDaisy({ "\\Daisy County B42 version", "MinidoracatServerPatchFor42" }, DAISY_ROOMS)
-check(n == 1 and daisyLeft() == 0 and SuburbsDistributions.Benzi ~= nil and #lines == 1
-    and lines[1]:find("[Daisy County] removed 6 custom room loot tables", 1, true) ~= nil,
-    "只註冊一次、6 張變 nil、其他房表留著、印一行 removed 6")
-local without = {}
-for _, room in ipairs(DAISY_ROOMS) do if room ~= "Bier" then without[#without + 1] = room end end
-lines = loadDaisy({ "Daisy County B42 version" }, without)
-check(daisyLeft() == 0 and #lines == 1 and lines[1]:find("removed 5/6 custom room loot tables; not found: Bier", 1, true) ~= nil,
+lines, n = loadMapLoot({ "\\Daisy County B42 version", "MinidoracatServerPatchFor42" })
+check(n == 1 and roomsLeft(DAISY_ROOMS) == 0 and SuburbsDistributions.Benzi ~= nil and roomsLeft(GREENLEAF_ROOMS) == 1
+    and roomsLeft(NETTLE_ROOMS) == 7 and #lines == 1
+    and lines[1]:find("[MinidoracatServerPatchFor42][Daisy County] removed 6 custom room loot tables; those rooms use the \"all\" tables", 1, true) == 1,
+    "雛菊郡（\\ 前綴寫法）：只註冊一次、6 張變 nil、其他房表留著、印一行 removed 6")
+lines = loadMapLoot({ "Daisy County B42 version" }, "Bier")
+check(roomsLeft(DAISY_ROOMS) == 0 and #lines == 1 and lines[1]:find("removed 5/6 custom room loot tables; not found: Bier", 1, true) ~= nil,
     "上游少一張表：其餘照清、印 not found")
+lines, n = loadMapLoot({ "Greenleaf B42 version" })
+check(n == 1 and roomsLeft(GREENLEAF_ROOMS) == 0 and roomsLeft(NETTLE_ROOMS) == 7 and roomsLeft(DAISY_ROOMS) == 6 and #lines == 1
+    and lines[1]:find("[Greenleaf] removed 1 custom room loot tables", 1, true) ~= nil, "只有綠葉鎮：只清綠葉鎮的 1 張")
+lines, n = loadMapLoot({ "Nettle Township B42 version", "Greenleaf B42 version" })
+check(n == 2 and roomsLeft(GREENLEAF_ROOMS) == 0 and roomsLeft(NETTLE_ROOMS) == 0 and roomsLeft(DAISY_ROOMS) == 6 and #lines == 2
+    and lines[2]:find("[Nettle Township] removed 7 custom room loot tables", 1, true) ~= nil, "綠葉鎮加蕁麻鎮：各清各的，1 張與 7 張")
 
-print("情境十：雛菊郡缺席（只有 items part）＝loot 表補丁零行為")
-lines, n = loadDaisy({ "Daisy County B42 version(items part)", "MinidoracatServerPatchFor42" }, DAISY_ROOMS)
-check(n == 0 and daisyLeft() == #DAISY_ROOMS and #lines == 0, "不註冊、不改表、不印 log")
+print("情境十：三張地圖都缺席（只有 items part）＝loot 表補丁零行為")
+lines, n = loadMapLoot({ "Daisy County B42 version(items part)", "Nettle Township B42 version(items part)", "MinidoracatServerPatchFor42" })
+check(n == 0 and roomsLeft(DAISY_ROOMS) == 6 and roomsLeft(GREENLEAF_ROOMS) == 1 and roomsLeft(NETTLE_ROOMS) == 7 and #lines == 0,
+    "不註冊、不改表、不印 log")
 
 -- Machinery 指令驗證（server/Patches/Machinery/MSP_MachineryCommandGuard.lua）：包 Service.execute、原版搬運五個函式與 ISBuildIsoEntity.setInfo。
 -- 上游真檔差分與突變在 scripts/test_machinery_command_guard.lua；這裡守住安裝條件與 installed log。
