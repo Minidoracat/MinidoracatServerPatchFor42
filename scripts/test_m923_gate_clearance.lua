@@ -1,6 +1,7 @@
 -- 離線測試：MSP_M923GateClearance（shared 載入時把 KI5 M923 駕駛室碰撞箱的頂壓低，讓它開得進上方有二樓的大門）。
 -- 讀「未修改的」上游（本機 Steam 訂閱副本）車輛腳本，照引擎把長度乘上 scale（VehicleScript.java:463-466）建假 VehicleScript，
--- 比對補丁前後送進物理引擎的整組數值（toBullet，VehicleScript.java:563-642）：只有駕駛室碰撞箱的高度能變。
+-- 比對補丁前後送進物理引擎的碰撞箱（toBullet，VehicleScript.java:563-642）：只有駕駛室那個的高度能變。
+-- 重量與重心：假車沒有那些方法，補丁去碰就是 nil 錯誤；實機讀數由 E2E 情境 m923gate 比。
 -- 停穩時離地高度與門的高度是 42.23.0 實機量的；輪子、懸吊改了這裡看不出來，要重新實機量。
 --   lua scripts/test_m923_gate_clearance.lua             行為與邊界
 --   lua scripts/test_m923_gate_clearance.lua --mutants   另對補丁植入錯誤，確認測試抓得到
@@ -41,10 +42,9 @@ local function build(opt)
     function truck:getFullName() return opt.fullName or FULL end
     function truck:getPhysicsShapeCount() return #self.shapes end
     function truck:getPhysicsShape(i) return self.shapes[i + 1] end
-    -- 送進物理引擎的那串數字
+    -- 送進物理引擎的碰撞箱
     function truck:params()
-        local out = { "mass " .. raw:match("%f[%w]mass = ([%d.]+)"), "com " .. table.concat({ nums(raw, "centerOfMassOffset", scale) }, " "),
-            "chassis " .. table.concat({ nums(raw, "physicsChassisShape", scale) }, " ") }
+        local out = {}
         for i, s in ipairs(self.shapes) do
             for _, k in ipairs({ "at", "size", "turn" }) do
                 for j, axis in ipairs({ "x", "y", "z" }) do out[#out + 1] = ("box%d %s.%s %.4f"):format(i - 1, k, axis, s[k].v[j]) end
@@ -83,7 +83,9 @@ local pass, fail, quiet = 0, 0, false
 local rawPrint, printed = print, {}
 local function check(label, ok)
     if ok then pass = pass + 1 else fail = fail + 1 end
-    if not quiet then rawPrint((ok and "  PASS  " or "  FAIL  ") .. label) end
+    if quiet then return end
+    rawPrint((ok and "  PASS  " or "  FAIL  ") .. label)
+    if not ok then rawPrint("        補丁印的：" .. table.concat(printed, " / ")) end
 end
 local function run(source)
     printed = {}
@@ -120,7 +122,7 @@ local function suite(source)
     check("client: fits under the second floor with at least 0.1 to spare", top(cab) + GROUND <= FLOOR - 0.1)
     check("client: still above the body box, lowered by about 0.3", top(cab) > top(truck.shapes[1]) and math.abs(high - top(cab) - 0.304) < 0.001)
     check("client: bottom of the box stays", math.abs(bottom(cab) - low) < 1e-9)
-    check("client: only the cab box height changes (mass, centre of mass and the body box do not)", changed(before, truck:params()) == CHANGED)
+    check("client: only the cab box height changes, the body box does not", changed(before, truck:params()) == CHANGED)
     check("client: sent to the physics engine once, with the new box", #truck.sent == 1 and changed(truck.sent[1], truck:params()) == "")
     check("client: one installed line", line(INSTALLED))
 
@@ -202,7 +204,13 @@ if arg[1] == "--mutants" then
         { "shorter too", "TOP - bottom, size:z())", "TOP - bottom, size:z() * 0.9)" },
         { "never sent to the physics engine", "if not isServer() then truck:toBullet() end", "" },
         { "sent on the server too", "if not isServer() then truck:toBullet() end", "truck:toBullet()" },
-        { "sent before the change", "local bottom = at:y()", "truck:toBullet() local bottom = at:y()" },
+        { "sent before the change", [[
+    size:set(size:x(), TOP - bottom, size:z())
+    at:set(at:x(), (TOP + bottom) / 2, at:z())
+    if not isServer() then truck:toBullet() end]], [[
+    if not isServer() then truck:toBullet() end
+    size:set(size:x(), TOP - bottom, size:z())
+    at:set(at:x(), (TOP + bottom) / 2, at:z())]] },
         { "no pcall", "pcall(lower)", "true, lower()" },
     }
     local caught = 0
