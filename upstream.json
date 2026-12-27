@@ -1135,9 +1135,9 @@
       "mod_id": "Daisy County B42 version",
       "name": "Daisy County B42 version",
       "patches": [
-        "server/Patches/MSP_MapLootTables.lua"
+        "server/Patches/Daisy County B42 version/MSP_DaisyLootTables.lua"
       ],
-      "recheck": "上游沒附授權，房表內容不進公開 repo（watch_files 留空），以本機副本比對（Steam 訂閱目錄沒有時用 SteamCMD 的副本：測試設 PZ_WORKSHOP_DIR、--ack 帶 --source，兩者指同一個根目錄，先確認該處 appworkshop_108600.acf 的 timeupdated 等於 Steam API 的 time_updated）。MSP_MapLootTables 在 OnPostDistributionMerge 把 SuburbsDistributions 的 Qiushengzhilu、Bier、Kaifazhe、Laosiji、Dachui、Yinhang 設成 nil，房內容器改用原版 all 房的同類容器表（服主 2026-12-04 裝雛菊郡的前提）。更新後跑 lua scripts/test_map_loot_tables.lua --mutants：前提要成立的是上游 mod.info 的 id 還是 Daisy County B42 version、碰 Distributions 的檔都在 server/items/、上游替 SuburbsDistributions 加的鍵正好是 28 張房表＋manghe、不改原版既有的鍵、6 張目標表只有 all、上游 server/items/ 的檔不註冊事件。前提 FAIL：id 改了就一起改補丁與測試 MAPS 的 id、這一筆的 mod_id、突變原文、smoke_harness 情境九、十的 id；多了新房表或目標表改名、改結構，問服主新表要不要也拿掉，再改補丁與測試的清單。前提都成立、但 issue 列出 server/items/ 有檔變動時，重比變動的房表和原版同類房間的量，比原版大方就回報服主。地圖（common/media/maps/Daisy County 的 .lotheader，加上 common/media/binmap 的 .pzby）有改時，重算這 6 種房的容器種類：多了 militarylocker 這類 all 房會出槍的容器就回報服主。上游自己刪掉這 6 張表，本補丁退場。",
+      "recheck": "上游沒附授權，房表內容不進公開 repo（watch_files 留空），以本機副本比對（Steam 訂閱目錄沒有時用 SteamCMD 的副本：測試設 PZ_WORKSHOP_DIR、--ack 帶 --source，兩者指同一個根目錄，先確認該處 appworkshop_108600.acf 的 timeupdated 等於 Steam API 的 time_updated）。MSP_DaisyLootTables 在 OnPostDistributionMerge 把 SuburbsDistributions 的 Qiushengzhilu、Bier、Kaifazhe、Laosiji、Dachui、Yinhang 設成 nil，房內容器改用原版 all 房的同類容器表（服主 2026-12-04 裝雛菊郡的前提）。更新後跑 lua scripts/test_daisy_loot_tables.lua --mutants：前提要成立的是上游 mod.info 的 id 還是 Daisy County B42 version、碰 Distributions 的檔都在 server/items/、上游替 SuburbsDistributions 加的鍵正好是 28 張房表＋manghe、不改原版既有的鍵、6 張目標表只有 all、上游 server/items/ 的檔不註冊事件。前提 FAIL：id 改了就一起改補丁的 MOD_ID、這一筆的 mod_id、測試的 MOD_ID 與突變原文、smoke_harness 情境九、十的 id；多了新房表或目標表改名、改結構，問服主新表要不要也拿掉，再改補丁與測試的清單。前提都成立、但 issue 列出 server/items/ 有檔變動時，重比變動的房表和原版同類房間的量，比原版大方就回報服主。地圖（common/media/maps/Daisy County）有改時，重算這 6 種房的容器種類：多了 militarylocker 這類 all 房會出槍的容器就回報服主。上游自己刪掉這 6 張表，本補丁退場。",
       "watch_files": [],
       "acked_time_updated": 1795013473,
       "acked_title": "Daisy County B42 version"
@@ -1253,43 +1253,6 @@
       ],
       "acked_time_updated": 1786238367,
       "acked_title": "[B42] School's Out: Anime-Style Student Uniforms"
-    },
-    {
-      "wid": "3602388131",
-      "mod_id": "Greenleaf B42 version",
-      "name": "Greenleaf B42 version",
-      "patches": [
-        "server/Patches/MSP_MapLootTables.lua"
-      ],
-      "recheck": "上游沒附授權，房表內容不進公開 repo（watch_files 留空，房表檔列在 watch_hashes 只比 hash），以本機副本比對（Steam 訂閱目錄沒有時用 SteamCMD 的副本：測試設 PZ_WORKSHOP_DIR、--ack 帶 --source，兩者指同一個根目錄，先確認該處 appworkshop_108600.acf 的 timeupdated 等於 Steam API 的 time_updated）。MSP_MapLootTables 在 OnPostDistributionMerge 把 SuburbsDistributions 的 damiao 設成 nil，房內容器改用原版 all 房的同類容器表（服主 2026-12-27 選「拿掉，改成一般掉落」）。背包內容物的外掛表 DamiaoBackPack 不拿掉：背包只從這間房出，沒有背包就用不到；上游若讓背包從別處也會出（別的房表、殭屍服裝），回報服主。更新後跑 lua scripts/test_map_loot_tables.lua --mutants：前提要成立的是上游 mod.info 的 id 還是 Greenleaf B42 version、碰 Distributions 的檔都在 server/items/、上游加的鍵只有 damiao 與 DamiaoBackPack、不改原版既有的鍵、damiao 只有 shelves、上游 server/items/ 的檔不註冊事件。前提 FAIL：id 改了就一起改補丁與測試 MAPS 的 id、這一筆的 mod_id、突變原文、smoke_harness 情境九、十的 id；房名改了、多了新的自訂房表或改結構，問服主新表要不要也拿掉，再改補丁與測試的清單。地圖（common/media/maps/Greenleaf 的 .lotheader，加上 common/media/binmap 的 .pzby，兩邊都要看）有改時，重算自訂房的位置與容器種類：2026-12-28 是地上 1 間 5 個容器，地下室沒有；多了 militarylocker 這類 all 房會出槍的容器就回報服主。上游自己刪掉這些房表，本補丁退場。",
-      "watch_files": [],
-      "watch_hashes": [
-        "mods/Greenleaf/common/media/lua/server/items/GreenleafDistributions.lua",
-        "mods/Greenleaf/common/media/lua/server/items/DamiaoBackPack_Items.lua"
-      ],
-      "acked_time_updated": 1795181407,
-      "acked_title": "Greenleaf B42 version"
-    },
-    {
-      "wid": "3391349130",
-      "mod_id": "Nettle Township B42 version",
-      "name": "Nettle Township B42 version",
-      "patches": [
-        "server/Patches/MSP_MapLootTables.lua"
-      ],
-      "recheck": "上游沒附授權，房表內容不進公開 repo（watch_files 留空，房表檔列在 watch_hashes 只比 hash），以本機副本比對（Steam 訂閱目錄沒有時用 SteamCMD 的副本：測試設 PZ_WORKSHOP_DIR、--ack 帶 --source，兩者指同一個根目錄，先確認該處 appworkshop_108600.acf 的 timeupdated 等於 Steam API 的 time_updated）。MSP_MapLootTables 在 OnPostDistributionMerge 把 SuburbsDistributions 的 Bianpao、Duanzao、baizi、lingyin、qinxiang、xingye、yegong 設成 nil，房內容器改用原版 all 房的同類容器表（服主 2026-12-27 選「拿掉，改成一般掉落」）。baizi、lingyin、qinxiang、xingye、yegong 只在隨機地下室（media/binmap 的 nettle2、nettle10），Duanzao 地上與地下室（nettle3）都有。更新後跑 lua scripts/test_map_loot_tables.lua --mutants：前提要成立的是上游 mod.info 的 id 還是 Nettle Township B42 version、碰 Distributions 的檔都在 server/items/、上游加的鍵就是這 7 張房表、不改原版既有的鍵、7 張都只有 all、上游 server/items/ 的檔不註冊事件。同一個項目的 Nettle Township B42 version(items part) 正式服不裝，要裝時重評。前提 FAIL：id 改了就一起改補丁與測試 MAPS 的 id、這一筆的 mod_id、突變原文、smoke_harness 情境九、十的 id；房名改了、多了新的自訂房表或改結構，問服主新表要不要也拿掉，再改補丁與測試的清單。地圖（common/media/maps/Nettle Township 的 .lotheader，加上 common/media/binmap 的 .pzby，兩邊都要看）有改時，重算自訂房的位置與容器種類：2026-12-28 是 Bianpao 1 間 31 個容器；Duanzao 地上 3 間（同一棟樓層 0、1、2）45 個、地下室 1 間 69 個；其他 5 種各 2 間，nettle2 合計 25 個、nettle10 合計 70 個；多了 militarylocker 這類 all 房會出槍的容器就回報服主。上游自己刪掉這些房表，本補丁退場。",
-      "watch_files": [],
-      "watch_hashes": [
-        "mods/Nettle Township/common/media/lua/server/items/BianpaoDistributions.lua",
-        "mods/Nettle Township/common/media/lua/server/items/DuanzaoDistributions.lua",
-        "mods/Nettle Township/common/media/lua/server/items/baiziDistributions.lua",
-        "mods/Nettle Township/common/media/lua/server/items/lingyinDistributions.lua",
-        "mods/Nettle Township/common/media/lua/server/items/qinxiangDistributions.lua",
-        "mods/Nettle Township/common/media/lua/server/items/xingyeDistributions.lua",
-        "mods/Nettle Township/common/media/lua/server/items/yegongDistributions.lua"
-      ],
-      "acked_time_updated": 1795012654,
-      "acked_title": "Nettle Township B42 version"
     }
   ]
 }
