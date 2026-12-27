@@ -24,6 +24,12 @@
 
 > 技術要點：需要 that DAMN Library v0.9906b 以上（Steam 會自動更新）。伺服器啟動時不再印 `repair tarp fix`、`welding gun battery fix`、`welding gun charge fix`、`craft result sync fix` 這 4 行，其他 that DAMN Library 的修正與驗證照舊。
 
+### 修正
+
+- **用 Mirage Wardrobe（幻裝衣櫥）把外觀換成有度數的眼鏡後，喊叫、打殭屍或被打時畫面不再突然變模糊**：角色沒有近視、只是外觀戴眼鏡時會遇到；有近視、真的戴著眼鏡但外觀把眼鏡藏起來時也一樣。視力現在只看身上真正戴的眼鏡：有近視卻沒戴眼鏡，或沒近視卻真的戴了度數眼鏡，照原版還是會模糊。
+
+> 技術要點：Mirage Wardrobe 這項只在客戶端執行（單機與多人），沒裝 Mirage Wardrobe 時沒有作用；啟用時客戶端印一行 `[MirageWardrobe42] vision refresh installed`。
+
 ## [42.23.0-0.6.25] - 2026-12-27
 
 ### 修正
