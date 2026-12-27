@@ -688,6 +688,44 @@ local vfixLog = table.concat(vfix.lines, "\n")
 check(#vfix.lines == 30 and select(2, vfixLog:gsub("%[VehicleFixes%] skip ", "")) == 30 and not vfixLog:find(": failed ", 1, true) and not vfix.handler,
     "30 項各印一行 skip、沒有 Lua 錯誤，不掛事件")
 
+-- M923 軍卡駕駛室碰撞箱（shared/Patches/83amgeneralM923/MSP_M923GateClearance.lua）：上游真檔差分與突變在
+-- scripts/test_m923_gate_clearance.lua；這裡守住安裝條件，以及專用伺服器不碰物理引擎。
+local function loadM923(mods, server)
+    local set, out = {}, { lines = {}, sent = 0 }
+    for _, id in ipairs(mods) do set[id] = true end
+    function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+    local function vec(x, y, z)
+        local v = { x, y, z }
+        return { x = function() return v[1] end, y = function() return v[2] end, z = function() return v[3] end, set = function(_, a, b, c) v = { a, b, c } end }
+    end
+    local at, size, turn = vec(0, 1.77417, 1.11996), vec(1.81998, 0.73998, 1.42002), vec(0, 0, 0)
+    local cab = { getTypeString = function() return "box" end, getOffset = function() return at end, getExtents = function() return size end, getRotate = function() return turn end }
+    function getScriptManager()
+        return { getVehicle = function(_, full)
+            return { getFullName = function() return full end, getPhysicsShapeCount = function() return 2 end,
+                getPhysicsShape = function() return cab end, toBullet = function() out.sent = out.sent + 1 end }
+        end }
+    end
+    local realPrint, realServer = print, isServer
+    function isServer() return server end
+    print = function(...) out.lines[#out.lines + 1] = table.concat({ ... }, " ") end
+    local ok, err = pcall(dofile, MEDIA .. "/shared/Patches/83amgeneralM923/MSP_M923GateClearance.lua")
+    print, isServer = realPrint, realServer
+    if not ok then error(err) end
+    out.top = at:y() + size:y() / 2
+    return out
+end
+
+print("情境六之六：83amgeneralM923 在場，駕駛室碰撞箱壓低；專用伺服器不碰物理引擎")
+local m923 = loadM923({ "\\83amgeneralM923", "MinidoracatServerPatchFor42" }, false)
+check(m923.sent == 1 and math.abs(m923.top - 1.84) < 1e-9 and #m923.lines == 1 and m923.lines[1]:find("cab collision lowered", 1, true), "客戶端：壓低、送物理引擎一次、印一行")
+m923 = loadM923({ "\\83amgeneralM923", "MinidoracatServerPatchFor42" }, true)
+check(m923.sent == 0 and math.abs(m923.top - 1.84) < 1e-9 and #m923.lines == 1, "專用伺服器：數值一樣、不呼叫 toBullet")
+
+print("情境六之七：83amgeneralM923 缺席＝碰撞箱補丁零行為")
+m923 = loadM923({ "damnlib", "MinidoracatServerPatchFor42" }, false)
+check(m923.sent == 0 and m923.top > 2.14 and #m923.lines == 0, "不改、不送、不印 log")
+
 -- Machinery 地圖砂輪機（shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua）：包 Machinery.Registry.getEntityScriptName。
 -- 上游真檔差分與突變在 scripts/test_machinery_world_grinder.lua；這裡守住安裝條件與 installed log。
 local GRINDER = MEDIA .. "/shared/Patches/Machinery/MSP_MachineryWorldGrinder.lua"
