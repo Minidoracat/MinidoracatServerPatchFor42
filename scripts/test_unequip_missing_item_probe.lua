@@ -803,6 +803,20 @@ local function suite()
         check("C 原函式裡又開始的動作：外層不算、裡面那個算", miss(W, p, 700) == "last=Base.A#" .. a.id ..
             " lastHeavy=false lastStartAgoMs=200 lastDoneAgoMs=100")
     end
+    for _, b in ipairs({ { 7, 37000 }, { 5, 117000 } }) do -- 正式服看過的兩串連續失敗：次數與總長，間隔取平均
+        local W = newWorld()
+        local p = newPlayer("uma")
+        W.unequip(p, newItem("Base.A", p.inv), 0, 1000)
+        local good = 0
+        for i = 1, b[1] do
+            local ms = math.floor(b[2] * (i - 1) / (b[1] - 1))
+            local tail = miss(W, p, 1000 + ms)
+            if count(W, MISSING) == i and has(last(W, MISSING), "n=" .. i .. " ") and has(tail, "last=Base.A#") and
+                tail:sub(-#("lastDoneAgoMs=" .. ms)) == "lastDoneAgoMs=" .. ms then good = good + 1 end
+        end
+        check("C " .. b[2] / 1000 .. " 秒內連續缺件 " .. b[1] .. " 次：每次各一行、同一筆 last、間隔遞增",
+            good == b[1] and W.env.MSP_UnequipMissingItemProbe.stats.suppressed == 0)
+    end
     do
         -- 換角色、離線、額滿清掉
         local W = newWorld()
