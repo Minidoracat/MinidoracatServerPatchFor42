@@ -14,7 +14,7 @@ import se.krka.kahlua.vm.KahluaThread;
 import se.krka.kahlua.vm.KahluaUtil;
 
 // 用遊戲本體的 Kahlua 跑離線測試：Kahlua 的字串是 UTF-16 code unit、gsub 回呼規則也和標準 Lua 不同，
-// 標準 Lua 測不出這些差異（scripts/test_srj_ledger_json.lua 用它）。
+// 標準 Lua 測不出這些差異。
 // 用法：java -cp <遊戲>/projectzomboid.jar scripts/KahluaRun.java <遊戲目錄> <測試.lua> [參數…]
 // 測試檔拿得到：KAHLUA_RUN = true、arg（參數表）、loadstring、stdout(s)（遊戲的 print 不寫到終端機）、readFile(path)（UTF-8，讀不到回 nil）、
 // writeFileUtf8(path, s)（會建上層資料夾）。測試檔回傳失敗數，0 才以 0 結束。

@@ -12,6 +12,14 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 變更
+
+- **Skill Recovery Journal（技能日誌）的中文等非英文名字存讀，改由它自己處理**：它在 12 月 29 日的更新修好了這一項，本 MOD 不再重複補。經本 MOD 修補存下的紀錄照樣讀得回；更早以前就存壞的名字，兩邊都救不回來。
+
+> 技術要點：需要 Skill Recovery Journal 2026-12-29 起的版本（Steam 會自動更新）。伺服器啟動時不再印 `[SkillRecoveryJournal] ledger JSON fix` 那一行。
+
 ## [42.23.0-0.6.27] - 2026-12-28
 
 ### 修正

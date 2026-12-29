@@ -984,11 +984,9 @@ do
     end
 end
 
--- Skill Recovery Journal 帳本 JSON（server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua）、Neat Building 玻璃牆送新物件
--- （server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua）：上游真檔差分在 scripts/test_srj_ledger_json.lua（遊戲 Kahlua）
--- 與 scripts/test_neat_building_replace.lua；這裡守住安裝條件，Neat Building 另用假上游跑一次「送出新窗」。
+-- Neat Building 玻璃牆送新物件（server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua）：上游真檔差分在
+-- scripts/test_neat_building_replace.lua；這裡守住安裝條件，另用假上游跑一次「送出新窗」。
 do
-    local SRJ = MEDIA .. "/server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua"
     local NB = MEDIA .. "/server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
     local JEEP = MEDIA .. "/server/Patches/tsarslib/MSP_JeepRoofLamps.lua"
     local function loadCompat(path, mods, client)
@@ -998,7 +996,7 @@ do
         local realIsServer = isServer
         function isClient() return client == true end
         function isServer() return client ~= true end
-        MSP_SrjLedgerJson, MSP_NeatBuildingReplaceObject = nil, nil
+        MSP_NeatBuildingReplaceObject = nil
         for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
         local out, realPrint = {}, print
         print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
@@ -1012,17 +1010,15 @@ do
         return out
     end
 
-    print("情境十八：Skill Recovery Journal、Neat Building 缺席或在 MP 客戶端＝零行為")
+    print("情境十八：Neat Building 缺席或在 MP 客戶端、Jeep 或 tsarslib 缺席＝零行為")
     for _, case in ipairs({
-        { "SRJ 缺席", SRJ, { "MinidoracatServerPatchFor42" }, false },
-        { "SRJ 在 MP 客戶端", SRJ, { "SkillRecoveryJournal" }, true },
         { "Neat Building 缺席", NB, { "MinidoracatServerPatchFor42" }, false },
         { "Neat Building 在 MP 客戶端", NB, { "Neat_Building" }, true },
         { "Jeep 缺席", JEEP, { "tsarslib" }, false },
         { "tsarslib 缺席", JEEP, { "ATA_Jeep" }, false },
     }) do
         local out = loadCompat(case[2], case[3], case[4])
-        check(#initModDataHandlers == 0 and #out == 0 and MSP_SrjLedgerJson == nil and MSP_NeatBuildingReplaceObject == nil,
+        check(#initModDataHandlers == 0 and #out == 0 and MSP_NeatBuildingReplaceObject == nil,
             case[1] .. "：不註冊、不設全域表、不印 log")
     end
 

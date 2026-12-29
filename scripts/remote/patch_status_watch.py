@@ -60,7 +60,6 @@ import urllib.error
 import urllib.request
 
 EXPECTED = [
-    ("SkillRecoveryJournal", "[MinidoracatServerPatchFor42][SkillRecoveryJournal] ledger JSON fix"),
     ("Neat_Building", "[MinidoracatServerPatchFor42][Neat_Building] window wall fix"),
 ]
 SELF_MOD_ID = "MinidoracatServerPatchFor42"

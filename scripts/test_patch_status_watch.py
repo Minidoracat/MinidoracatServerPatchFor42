@@ -36,14 +36,12 @@ OTHER_PATCH_LINE = (
 )
 STARTED_LINE = "LOG  : Network      f:0 st:789,727,897> *** SERVER STARTED ****"
 
+# 判定、排序與去重要有兩個上游才測得到；SRJ 補丁已退場，這裡只借它當第二個樣本（setUp 塞進 EXPECTED）
 SRJ_PREFIX = "[MinidoracatServerPatchFor42][SkillRecoveryJournal] ledger JSON fix"
 NEAT_PREFIX = "[MinidoracatServerPatchFor42][Neat_Building] window wall fix"
 
+REAL_EXPECTED = watch.EXPECTED
 PATCH_FILES = {
-    "SkillRecoveryJournal": (
-        "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42"
-        "/42/media/lua/server/Patches/SkillRecoveryJournal/MSP_SrjLedgerJson.lua"
-    ),
     "Neat_Building": (
         "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42"
         "/42/media/lua/server/Patches/Neat_Building/MSP_NeatBuildingReplaceObject.lua"
@@ -68,6 +66,9 @@ def _iter_json_strings(obj):
 
 class PatchStatusWatchTest(unittest.TestCase):
     def setUp(self):
+        patcher = mock.patch.object(watch, "EXPECTED", [("SkillRecoveryJournal", SRJ_PREFIX), *REAL_EXPECTED])
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.tmpdir = tempfile.TemporaryDirectory()
         self.root = self.tmpdir.name
         self.console_path = os.path.join(self.root, "server-console.txt")
@@ -504,7 +505,8 @@ class PatchStatusWatchTest(unittest.TestCase):
             upstream_data = json.load(fh)
         all_upstream_strings = list(_iter_json_strings(upstream_data))
 
-        for mod_id, prefix in watch.EXPECTED:
+        self.assertTrue(REAL_EXPECTED, "EXPECTED 是空的，監控什麼都不會查")
+        for mod_id, prefix in REAL_EXPECTED:
             with self.subTest(mod_id=mod_id):
                 self.assertIn(mod_id, PATCH_FILES, f"PATCH_FILES 缺少 {mod_id} 的對照路徑")
                 self.assertTrue(
@@ -790,6 +792,21 @@ class PatchStatusWatchTest(unittest.TestCase):
             rc, _, _ = self._run(sender=raising_sender)
         self.assertEqual(rc, 1)
         self.assertNotIn(secret, self._read_log())
+
+    def test_31_retired_patch_is_not_checked_with_real_expected(self):
+        # SRJ 仍在 Mods=、本 MOD 不再印它的狀態行：正式設定下不能發卡
+        self._write_console([
+            BOOT_LINE_1,
+            VERSION_LINE,
+            OTHER_PATCH_LINE,
+            f"LOG  : Lua          f:0 st:789,710,100> {NEAT_PREFIX} installed (ok)",
+            STARTED_LINE,
+        ])
+        with mock.patch.object(watch, "EXPECTED", REAL_EXPECTED):
+            rc, calls, _ = self._run(status_code=204)
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertIn(f"共檢查 {len(REAL_EXPECTED)} 項", self._read_log())
 
 
 if __name__ == "__main__":
