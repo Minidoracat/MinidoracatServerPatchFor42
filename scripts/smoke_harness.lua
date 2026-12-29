@@ -1069,6 +1069,7 @@ end
 -- 這裡守住安裝條件、installed log、找不到物品時記一行且不動動作。
 do
     local PROBE = MEDIA .. "/server/Patches/MirageWardrobe42/MSP_UnequipMissingItemProbe.lua"
+    local vanillaComplete
     local realPrint, savedModData, savedInstanceof = print, ModData, instanceof
     function instanceof(o, class) return type(o) == "table" and o.class == class end
     local function loadProbe(mods, server)
@@ -1084,6 +1085,8 @@ do
         function ISUnequipAction:new(character, item, maxTimeInit, reason)
             return setmetatable({ character = character, item = item, maxTimeInit = maxTimeInit, reason = reason }, self)
         end
+        function ISUnequipAction:complete() return true end
+        vanillaComplete = ISUnequipAction.complete
         local out = {}
         print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
         local ok, err = pcall(dofile, PROBE)
@@ -1092,8 +1095,9 @@ do
         if not ok then error(err) end
         return out
     end
-    local worn = { size = function() return 0 end }
+    local worn = { size = function() return 0 end, getLocation = function() return nil end }
     local player = { class = "IsoPlayer", getUsername = function() return "smoke" end, getID = function() return 7 end,
+        getOnlineID = function() return 0 end,
         getPrimaryHandItem = function() return nil end, getSecondaryHandItem = function() return nil end,
         isAsleep = function() return false end, getWornItems = function() return worn end, getInventory = function() return {} end }
 
@@ -1107,12 +1111,24 @@ do
         and out[2]:find("unequip item missing: player=smoke n=1 maxTime=50 reason=nil outcome=:118", 1, true) ~= nil
         and action.item == nil and action.maxTimeInit == 50 and rawget(action, "serverStart") == nil,
         "印一行 installed、記一行缺件、動作欄位不變")
+    local corpse = { getID = function() return 11 end, getFullType = function() return "Base.CorpseAnimal" end,
+        isForceDropHeavyItem = function() return true end }
+    local drop = ISUnequipAction:new(player, corpse, 50, nil)
+    print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+    drop:serverStart()
+    local result = drop:complete()
+    ISUnequipAction:new(player, nil, 50, nil):serverStart()
+    print = realPrint
+    check(result == true and out[2]:find("last=none", 1, true) ~= nil
+        and out[#out]:find("last=Base.CorpseAnimal#11 lastHeavy=true lastStartAgoMs=", 1, true) ~= nil,
+        "成功放下後的缺件行帶上一筆；沒有上一筆時印 last=none")
 
     print("情境二十二：Mirage Wardrobe 缺席、或不是伺服器＝探針零行為")
     for _, case in ipairs({ { "上游缺席", { "MinidoracatServerPatchFor42" }, true }, { "單機／客戶端", { "MirageWardrobe42" }, false } }) do
         out = loadProbe(case[2], case[3])
-        check(rawget(ISUnequipAction, "serverStart") == nil and MSP_UnequipMissingItemProbe == nil and #out == 0,
-            case[1] .. "：不加 serverStart、不設全域表、不印 log")
+        check(rawget(ISUnequipAction, "serverStart") == nil and ISUnequipAction.complete == vanillaComplete
+            and MSP_UnequipMissingItemProbe == nil and #out == 0,
+            case[1] .. "：不加 serverStart、不包 complete、不設全域表、不印 log")
     end
     ModData, instanceof = savedModData, savedInstanceof
 end
