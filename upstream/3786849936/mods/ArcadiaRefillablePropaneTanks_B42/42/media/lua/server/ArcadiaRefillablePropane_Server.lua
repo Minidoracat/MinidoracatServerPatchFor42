@@ -17,12 +17,22 @@ end
 local function findPlayerItem(player, itemId)
     local requestedId = tonumber(itemId)
     if not requestedId then return nil end
-    local items = player:getInventory():getAllEvalRecurse(function(item)
-        return item and item:getID() == requestedId
-    end)
-    if not items or items:isEmpty() then return nil end
-    local item = items:get(0)
-    if not player:getInventory():containsRecursive(item) then return nil end
+    local inventory = player:getInventory()
+    -- Native B42 lookup stops at the first matching ID, including nested bags.
+    -- The caller still validates ownership and all transfer rules.
+    if not requestedId or requestedId < -2147483648 or requestedId > 2147483647
+        or requestedId ~= math.floor(requestedId) then return nil end
+    local item
+    if inventory.getItemWithIDRecursiv then
+        item = inventory:getItemWithIDRecursiv(requestedId)
+    else
+        local items = inventory:getAllEvalRecurse(function(candidate)
+            return candidate and candidate:getID() == requestedId
+        end)
+        item = items and not items:isEmpty() and items:get(0) or nil
+    end
+    if not item or item:getID() ~= requestedId then return nil end
+    if not inventory:containsRecursive(item) then return nil end
     return item
 end
 
