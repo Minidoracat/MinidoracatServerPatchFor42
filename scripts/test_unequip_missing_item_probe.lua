@@ -5,7 +5,8 @@
 -- 照伺服器接受請求的順序先 new、再沿類別找 serverStart 呼叫（NetTimedAction.start），和沒裝探針建出的動作比對。
 -- Mirage 摘要另載入本機 Steam 訂閱、未修改的
 -- shared/MirageWardrobeNetwork.lua，跑它的伺服器 Update 指令寫存檔，再讓探針讀；前提另檢查連帽部位名單與 mod id。
--- 假伺服器只提供 new 與記錄會碰到的引擎函式。
+-- 假伺服器只提供 new、complete 與記錄會碰到的引擎函式。最後另用遊戲的 Kahlua 跑 test_unequip_missing_item_probe_kahlua.lua
+-- （不定數量的參數與回傳值、錯誤物件；要 PATH 上的 JDK，遊戲目錄同 PZ_GAME_DIR）。
 local PATCH = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/MirageWardrobe42/MSP_UnequipMissingItemProbe.lua"
 local VANILLA = (os.getenv("PZ_GAME_LUA_DIR") or "D:/SteamLibrary/steamapps/common/ProjectZomboid/media/lua") .. "/shared/"
 local WS = os.getenv("PZ_WORKSHOP_DIR") or "D:/SteamLibrary/steamapps/workshop/content/108600"
@@ -57,13 +58,38 @@ local function newItem(fullType, container)
     nextId = nextId + 1
     return { fullType = fullType, id = nextId, container = container,
         getFullType = function(self) return self.fullType end, getID = function(self) return self.id end,
-        getContainer = function(self) return self.container end, getClothingItem = function() return nil end }
+        getContainer = function(self) return self.container end, getClothingItem = function() return nil end,
+        isTwoHandWeapon = function(self) return self.twoHand == true end,
+        isRequiresEquippedBothHands = function(self) return self.heavy == true end,
+        isForceDropHeavyItem = function(self)
+            if self.heavyBroken then error("heavy broken") end
+            return self.heavy == true
+        end }
 end
 
 -- 假玩家：worn 的元素是 { item, location }，WornItems.get(i) 回 WornItem（getItem／getLocation／isBandageOrWound）
 local function newPlayer(name)
     nextId = nextId + 1
-    local p = { isPlayer = true, name = name, oid = nextId, usernameCalls = 0, inv = { inventory = name }, worn = {} }
+    local p = { isPlayer = true, name = name, oid = nextId, slot = nextId, slotCalls = 0, usernameCalls = 0,
+        inv = { inventory = name }, worn = {} }
+    function p.inv:Remove(item) p.log("Remove " .. item.fullType) end
+    function p.log() end
+    function p:getOnlineID()
+        self.slotCalls = self.slotCalls + 1
+        if self.slotBroken then error("slot broken") end
+        return self.slot
+    end
+    function p:removeWornItem(item)
+        self.log("removeWornItem " .. tostring(item and item.fullType))
+        for i = #self.worn, 1, -1 do if self.worn[i].item == item then table.remove(self.worn, i) end end
+    end
+    function p:setPrimaryHandItem(item) self.log("primary " .. tostring(item)); self.primary = item end
+    function p:setSecondaryHandItem(item) self.log("secondary " .. tostring(item)); self.secondary = item end
+    function p:getCurrentSquare()
+        return { AddWorldInventoryItem = function(_, item, x, y, z)
+            p.log(string.format("AddWorldInventoryItem %s %g %g %g", item.fullType, x, y, z))
+        end }
+    end
     local list = {}
     function list:size() return #p.worn end
     function list:get(i)
@@ -97,7 +123,8 @@ end
 
 -- opts: server（預設 true）、client（多人客戶端：isClient 真、isServer 假）、mirage（預設 true）、
 --       modId（getActivatedMods 裡的 id，預設 MirageWardrobe42）、moddata（ModData 內容）、noUnequip、loads（補丁載入次數，預設 1）、
---       ownStart（載入前 ISUnequipAction 自己的 serverStart）、baseStart（載入後才加的 ISBaseTimedAction.serverStart）
+--       ownStart（載入前 ISUnequipAction 自己的 serverStart）、baseStart（載入後才加的 ISBaseTimedAction.serverStart）、
+--       completeBefore（收原版 complete、回傳載入前要換上的那支）、noComplete（載入前拿掉 ISUnequipAction 自己的 complete）
 local function newWorld(opts)
     opts = opts or {}
     local W = { printed = {}, now = 0, moddata = opts.moddata, moddataCalls = {} }
@@ -114,6 +141,15 @@ local function newWorld(opts)
     env.instanceof = function(o, cls) return cls == "IsoPlayer" and type(o) == "table" and o.isPlayer == true end
     env.getTimestampMs = function() return W.now end
     env.getPlayerHotbar = function() return nil end
+    W.online, W.tenMinutes, W.log = {}, {}, {}
+    local function log(text) W.log[#W.log + 1] = text end
+    env.getPlayerByOnlineID = function(slot) return W.online[slot] end
+    env.Events = { EveryTenMinutes = { Add = function(fn) W.tenMinutes[#W.tenMinutes + 1] = fn end } }
+    env.sendEquip = function() log("sendEquip") end
+    env.triggerEvent = function(name) log("triggerEvent " .. name) end
+    env.isForceDropHeavyItem = function(item) return item ~= nil and item:isForceDropHeavyItem() end
+    env.sendRemoveItemFromContainer = function(_, item) log("sendRemove " .. item.fullType) end
+    env.ISTransferAction = { GetDropItemOffset = function() return 0.25, 0.5, 0 end }
     env.ModData = {
         get = function(k) W.moddataCalls[#W.moddataCalls + 1] = "get"; return W.moddata and W.moddata[k] end,
         getOrCreate = function(k)
@@ -131,8 +167,12 @@ local function newWorld(opts)
     if opts.noUnequip then env.ISUnequipAction = nil end
     if opts.ownStart then env.ISUnequipAction.serverStart = opts.ownStart end
     if opts.baseBefore then env.ISBaseTimedAction.serverStart = opts.baseBefore end
+    if opts.completeBefore then env.ISUnequipAction.complete = opts.completeBefore(env.ISUnequipAction.complete) end
+    if opts.noComplete then env.ISUnequipAction.complete = nil end
     W.original = env.ISUnequipAction and env.ISUnequipAction.new
-    for _ = 1, opts.loads or 1 do assert(load(patched(PATCH_SRC), "@MSP_UnequipMissingItemProbe.lua", "t", env))() end
+    W.originalComplete = env.ISUnequipAction and env.ISUnequipAction.complete
+    function W.load() assert(load(patched(PATCH_SRC), "@MSP_UnequipMissingItemProbe.lua", "t", env))() end
+    for _ = 1, opts.loads or 1 do W.load() end
     if opts.baseStart then env.ISBaseTimedAction.serverStart = opts.baseStart end
     W.env = env
     -- 引擎接受請求後：rawget("serverStart") 沿 metatable 找（KahluaTableImpl.java:100），有就呼叫
@@ -146,6 +186,18 @@ local function newWorld(opts)
     end
     function W.orig(character, item, maxTimeInit, reason)
         return W.original(env.ISUnequipAction, character, item, maxTimeInit, reason)
+    end
+    -- 動作時間到：呼叫 complete，成功且第一個回傳值是布林 true 才算完成（NetTimedAction.java:131-139）
+    function W.perform(o)
+        local ok, v = pcall(o.complete, o)
+        return ok and v == true, v
+    end
+    -- 在 startAt 開始、doneAt 完成一次脫下
+    function W.unequip(character, item, startAt, doneAt, reason)
+        W.now = startAt
+        local o = W.new(character, item, 50, reason)
+        W.now = doneAt
+        return W.perform(o)
     end
     return W
 end
@@ -557,6 +609,286 @@ local function suite()
         check("F 停用說明保留較長的錯誤訊息", has(last(L, "logging disabled"), long))
     end
 
+    -- C：缺件行最後帶同一個角色上一次成功的脫下
+    local function lastPart(W) return last(W, MISSING):match("%] (last=.*)$") end
+    local function miss(W, p, now)
+        W.now = now or W.now
+        W.new(p, nil, 50)
+        return lastPart(W)
+    end
+    do
+        local W = newWorld()
+        local p, other = newPlayer("nora"), newPlayer("omar")
+        check("C 沒有成功過 → last=none", miss(W, other, 0) == "last=none")
+        local corpse = newItem("Base.CorpseAnimal", p.inv)
+        corpse.heavy = true
+        p.primary, p.secondary = corpse, corpse
+        local before = #W.printed
+        local ok = W.unequip(p, corpse, 1000, 1797)
+        local quietDone = #W.printed == before
+        local expect = "last=Base.CorpseAnimal#" .. corpse.id .. " lastHeavy=true lastStartAgoMs=802 lastDoneAgoMs=5"
+        check("C 重物放下成功後第一次缺件：型別、編號、重物、距開始 802、距完成 5；平常不印",
+            ok and quietDone and miss(W, p, 1802) == expect)
+        check("C 別人的缺件不會拿到這一筆", miss(W, other) == "last=none")
+        local shirt = p:wear("Base.Tshirt\n", "base:tshirt")
+        W.unequip(p, shirt, 5000, 6000)
+        check("C 只留最近一筆；不是重物；型別去掉控制字元；同一毫秒是 0",
+            miss(W, p, 6000) == "last=Base.Tshirt?#" .. shirt.id .. " lastHeavy=false lastStartAgoMs=1000 lastDoneAgoMs=0")
+        check("C 完成之後時鐘倒退 → clock-backward", has(miss(W, p, 5999), "lastStartAgoMs=clock-backward lastDoneAgoMs=clock-backward"))
+        W.unequip(p, shirt, 9000, 8000)
+        check("C 開始到完成之間時鐘倒退 → clock-backward", has(miss(W, p, 9500), "lastStartAgoMs=clock-backward lastDoneAgoMs=clock-backward"))
+    end
+    do
+        -- 沒成功的不算，也不蓋掉前一筆
+        local p = newPlayer("pete")
+        for _, c in ipairs({ { "只開始、沒完成" }, { "false", function() return false end }, { "沒有回傳值", function() end },
+            { "nil", function() return nil end },
+            { "1", function() return 1 end }, { "字串", function() return "true" end }, { "nil, true", function() return nil, true end },
+            { "丟錯", function() error("inner broken") end },
+            { "原函式換掉物品", function(self) self.item = newItem("Base.C", p.inv); return true end },
+            { "原函式清掉物品", function(self) self.item = nil; return true end } }) do
+            local mode
+            local W = newWorld({ completeBefore = function(orig)
+                return function(self) if mode then return mode(self) end return orig(self) end
+            end })
+            local a = newItem("Base.A", p.inv)
+            W.unequip(p, a, 100, 200)
+            mode = c[2]
+            W.now = 500
+            local o = W.new(p, newItem("Base.B", p.inv), 50)
+            if mode then W.perform(o) end
+            check("C 不算成功、前一筆還在：" .. c[1], miss(W, p, 1000) == "last=Base.A#" .. a.id ..
+                " lastHeavy=false lastStartAgoMs=900 lastDoneAgoMs=800" and count(W, "logging disabled") == 0)
+        end
+    end
+    do
+        local mode, levels = nil, {}
+        local W = newWorld({ completeBefore = function(orig)
+            return function(self, ...)
+                levels[#levels + 1] = debug.getinfo(2, "S").source
+                if mode then return mode(self, ...) end
+                return orig(self, ...)
+            end
+        end })
+        local p = newPlayer("quin")
+        local a = newItem("Base.A", p.inv)
+        W.unequip(p, a, 0, 10)
+        local before = #levels
+        local e118 = W.new(p, nil, 50)
+        local ok1, m1 = W.perform(e118)
+        p.primary = newItem("Base.Hammer", p.inv)
+        local ok2, m2 = W.perform(W.new(p, nil, 50))
+        p.secondary = p.primary
+        local ok3 = W.perform(W.new(p, nil, 50))
+        p.primary, p.secondary = nil, nil
+        mode = function() return true end
+        local ok4 = W.perform(W.new(p, nil, 50))
+        mode = nil
+        local direct = true
+        for i = before + 1, #levels do direct = direct and levels[i] ~= "@MSP_UnequipMissingItemProbe.lua" end
+        check("C 缺件的結果照原版：:118／:124 出錯、雙手都有與別的 MOD 直接回 true 照樣完成",
+            not ok1 and has(tostring(m1), "ISUnequipAction.lua:118:") and not ok2 and has(tostring(m2), "ISUnequipAction.lua:124:") and
+            ok3 and ok4)
+        check("C 缺件時原函式的呼叫者不是探針（不多一層堆疊）", #levels == before + 4 and direct)
+        check("C 缺件的完成不算成功、不蓋掉前一筆", has(miss(W, p, 20), "last=Base.A#" .. a.id .. " "))
+
+        -- 參數、回傳值、錯誤原樣
+        local got, marker, calls = nil, {}, 0
+        mode = function(self, ...) calls = calls + 1; got = table.pack(self, ...); return true, nil, marker, nil end
+        W.now = 100
+        local o = W.new(p, a, 50)
+        local r = table.pack(o:complete(nil, marker, nil))
+        check("C 參數與回傳值的數量、內容原樣，只呼叫一次", calls == 1 and got.n == 4 and got[1] == o and got[2] == nil and got[3] == marker and
+            r.n == 4 and r[1] == true and r[2] == nil and r[3] == marker and r[4] == nil)
+        mode = function() end
+        check("C 沒有回傳值就是沒有", select("#", W.new(p, a, 50):complete()) == 0)
+        mode = function() error(marker) end
+        local okE, err = pcall(o.complete, W.new(p, a, 50))
+        check("C 原函式的錯誤是同一個物件、沒有進記錄", not okE and err == marker and count(W, "logging disabled") == 0)
+    end
+    do
+        -- 有裝、沒裝：真原版 complete 的呼叫順序與最後狀態一樣
+        local function run(opts)
+            local W = newWorld(opts)
+            local p = newPlayer("ruth")
+            p.log = function(text) W.log[#W.log + 1] = (text:gsub("table: %S+", "item")) end
+            local results = {}
+            local function go(item, reason)
+                results[#results + 1] = tostring(W.perform(W.new(p, item, 50, reason)))
+                results[#results + 1] = tostring(p.primary and p.primary.fullType) .. "/" .. tostring(p.secondary and p.secondary.fullType) ..
+                    "/" .. #p.worn
+            end
+            go(p:wear("Base.Tshirt", "base:tshirt"))
+            for _, reason in ipairs({ "none", "drop", "place" }) do
+                local heavy = newItem("Base.CorpseAnimal", p.inv)
+                heavy.heavy = true
+                p.primary, p.secondary = heavy, heavy
+                go(heavy, reason)
+                go(nil, reason)
+            end
+            local axe, torch = newItem("Base.Axe", p.inv), newItem("Base.Torch", p.inv)
+            axe.twoHand = true
+            p.primary, p.secondary = axe, axe
+            go(axe)
+            p.primary, p.secondary = newItem("Base.Hammer", p.inv), torch
+            go(torch)
+            go(nil)
+            return table.concat(W.log, "|") .. "||" .. table.concat(results, "|")
+        end
+        local with, without = run(), run({ mirage = false })
+        check("C 有裝與沒裝：移除、同步、事件、落地的順序與雙手、穿戴的最後狀態一樣",
+            with == without and has(with, "AddWorldInventoryItem Base.CorpseAnimal 0.25 0.5 0"))
+    end
+    do
+        -- 只認同一個動作
+        local nested, broken
+        local W = newWorld({ completeBefore = function(orig)
+            return function(self)
+                if broken then error("inner broken") end
+                if nested then local n = nested; nested = nil; n() end
+                return orig(self)
+            end
+        end })
+        local p = newPlayer("sara")
+        local a, b = newItem("Base.A", p.inv), newItem("Base.B", p.inv)
+        W.orig(p, a, 50):complete()
+        check("C 沒經過 serverStart 的直接呼叫不算", miss(W, p, 10) == "last=none")
+        W.new(p, a, 50) -- 取消
+        W.orig(p, a, 50):complete()
+        check("C 同一件物品、不同動作的直接呼叫不算", miss(W, p, 20) == "last=none")
+        W.now = 100
+        local o = W.new(p, a, 50)
+        W.now = 200
+        o:complete()
+        W.now = 300
+        o:complete()
+        check("C 同一個動作只算第一次完成", has(miss(W, p, 400), "lastStartAgoMs=300 lastDoneAgoMs=200"))
+        broken = true
+        local failed = W.new(p, b, 50)
+        W.perform(failed)
+        broken = false
+        failed:complete()
+        check("C 出錯過的動作再直接呼叫不算", has(miss(W, p, 400), "last=Base.A#"))
+        local again = W.new(p, b, 50)
+        nested = function() W.new(p, b, 50) end
+        again:complete()
+        check("C 原函式裡又開始同一件物品的動作：外層不算", has(miss(W, p, 400), "last=Base.A#"))
+        local old = W.new(p, b, 50)
+        W.new(p, a, 50)
+        old:complete()
+        check("C 被下一個請求取代的動作不算", has(miss(W, p, 400), "last=Base.A#"))
+        local cancelled = W.new(p, b, 50)
+        W.new(p, nil, 50)
+        cancelled:complete()
+        check("C 被缺件請求取代的動作也不算", has(miss(W, p, 400), "last=Base.A#"))
+        local inner
+        p = newPlayer("sid") -- 換人：前面已用掉這位玩家的 8 行
+        W.now = 500
+        local outer = W.new(p, b, 50)
+        nested = function() inner = W.new(p, a, 50) end
+        outer:complete()
+        W.now = 600
+        inner:complete()
+        check("C 原函式裡又開始的動作：外層不算、裡面那個算", miss(W, p, 700) == "last=Base.A#" .. a.id ..
+            " lastHeavy=false lastStartAgoMs=200 lastDoneAgoMs=100")
+    end
+    do
+        -- 換角色、離線、額滿清掉
+        local W = newWorld()
+        local p = newPlayer("tina")
+        local a = newItem("Base.A", p.inv)
+        W.unequip(p, a, 0, 10)
+        local back = newPlayer("tina")
+        back.slot = p.slot
+        check("C 同一個位置換了角色 → last=none", miss(W, back, 20) == "last=none")
+        W.unequip(back, a, 21, 22)
+        check("C 換上的角色自己放下的照記", has(miss(W, back, 23), "last=Base.A#"))
+        W.unequip(p, a, 30, 40)
+        W.online[p.slot] = p
+        W.tenMinutes[1]()
+        local kept = miss(W, p, 50)
+        W.online[p.slot] = back
+        W.tenMinutes[1]()
+        local swapped = miss(W, p, 60)
+        W.unequip(p, a, 70, 80)
+        W.online[p.slot] = nil
+        W.tenMinutes[1]()
+        check("C 定時清理：在線的留著，位置換人或離線的清掉", has(kept, "last=Base.A#") and swapped == "last=none" and
+            miss(W, p, 90) == "last=none" and #W.tenMinutes == 1)
+        local weak = setmetatable({}, { __mode = "k" })
+        weak[W.new(p, a, 50)] = true
+        W.tenMinutes[1]()
+        collectgarbage()
+        collectgarbage()
+        check("C 取消後離線：不留著動作表", next(weak) == nil)
+
+        local H = newWorld()
+        local q = newPlayer("uma")
+        H.unequip(q, newItem("Base.A", q.inv), 0, 10)
+        for i = 1, 7 do local x = newPlayer("x" .. i); for _ = 1, 8 do H.new(x, nil, 50) end end
+        for _ = 1, 4 do H.new(q, nil, 50) end
+        local lastLine = lastPart(H)
+        local late = newPlayer("late")
+        local okLate = H.unequip(late, newItem("Base.A", late.inv), 20, 30)
+        check("C 第 60 行仍帶前一筆；之後照常脫下、不再讀位置", count(H, MISSING) == 60 and has(lastLine, "last=Base.A#") and
+            okLate and late.slotCalls == 0)
+        weak = setmetatable({}, { __mode = "k" })
+        H = newWorld()
+        for i = 1, 7 do local x = newPlayer("y" .. i); for _ = 1, 8 do H.new(x, nil, 50) end end
+        weak[H.new(q, newItem("Base.A", q.inv), 50)] = true
+        for _ = 1, 4 do H.new(late, nil, 50) end
+        collectgarbage()
+        collectgarbage()
+        check("C 印完第 60 行：進行中的動作表也放掉", next(weak) == nil)
+    end
+    do
+        -- 記錄出錯：動作照常完成、結果一樣、說明一次、之後停用
+        for _, field in ipairs({ "slotBroken", "heavyBroken" }) do
+            local W = newWorld()
+            local p = newPlayer("vera")
+            local shirt = p:wear("Base.Tshirt", "base:tshirt")
+            if field == "slotBroken" then p.slotBroken = true else shirt.heavyBroken = true end
+            -- 原版自己也讀 isForceDropHeavyItem，這裡只讓探針那次出錯
+            W.env.isForceDropHeavyItem = function() return false end
+            local okStart, o = pcall(W.new, p, shirt, 50)
+            local ok = okStart and W.perform(o)
+            check("C 記錄出錯（" .. field .. "）：照常脫下、說明一次、停用", ok and #p.worn == 0 and
+                count(W, "logging disabled") == 1 and W.env.MSP_UnequipMissingItemProbe.stats.disabled == true)
+        end
+    end
+    do
+        -- 和別的 MOD 共存、重複載入、還原、沒有自己的 complete
+        local W = newWorld()
+        local probe, action = W.env.MSP_UnequipMissingItemProbe, W.env.ISUnequipAction
+        local p = newPlayer("walt")
+        local a = newItem("Base.A", p.inv)
+        local outerCalls = 0
+        local outer = function(self, ...) outerCalls = outerCalls + 1; return probe.complete(self, ...) end
+        local outerStart = function(self) return probe.serverStart(self) end
+        action.complete, action.serverStart = outer, outerStart
+        W.load()
+        W.unequip(p, a, 0, 10)
+        check("C 別的 MOD 又包在外面後重複載入：不重裝、不搶回，記錄照常", action.complete == outer and action.serverStart == outerStart and
+            W.env.MSP_UnequipMissingItemProbe == probe and #W.tenMinutes == 1 and outerCalls == 1 and
+            count(W, "unequip probe installed") == 1 and has(miss(W, p, 20), "lastStartAgoMs=20 lastDoneAgoMs=10"))
+        check("C 缺件探針公開的還原值就是原本那支", probe.previousComplete == W.originalComplete and probe.previous == nil and
+            probe.complete ~= W.originalComplete)
+        action.serverStart, action.complete = probe.previous, probe.previousComplete
+        local n = #W.printed
+        W.unequip(p, a, 30, 40)
+        W.new(p, nil, 50)
+        check("C 兩支都還原：不再記", #W.printed == n)
+
+        local N = newWorld({ noComplete = true })
+        N.new(p, a, 50)
+        check("C ISUnequipAction 沒有自己的 complete：不加，缺件照記 last=none", rawget(N.env.ISUnequipAction, "complete") == nil and
+            #N.tenMinutes == 0 and miss(N, p, 10) == "last=none")
+        local A = newWorld({ mirage = false })
+        local S = newWorld({ client = true })
+        check("C 上游缺席、客戶端：complete 沒動、不註冊事件", A.env.ISUnequipAction.complete == A.originalComplete and #A.tenMinutes == 0 and
+            S.env.ISUnequipAction.complete == S.originalComplete and #S.tenMinutes == 0)
+    end
+
     -- D：同一環境重複載入不疊
     do
         local W = newWorld({ loads = 2 })
@@ -568,6 +900,12 @@ local function suite()
 end
 
 suite()
+do
+    local game = os.getenv("PZ_GAME_DIR") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"
+    local r = os.execute(string.format('java -Dstdout.encoding=UTF-8 -cp "%s/projectzomboid.jar" scripts/KahluaRun.java "%s" ' ..
+        'scripts/test_unequip_missing_item_probe_kahlua.lua "%s"', game, game, PATCH))
+    check("K 遊戲的 Kahlua：參數、回傳值、錯誤原樣（上面 KAHLUA 開頭的各項）", r == true or r == 0)
+end
 local baseFail = fail
 print(string.format("\n%d passed, %d failed", pass, fail))
 
@@ -597,21 +935,23 @@ if arg and arg[1] == "--mutants" then
         { name = "找到行不算每人額度", from = "    if not allow(state, now, \"foundLines\") then return end\n    local location", to = "    local location" },
         { name = "找到行用缺件額度", from = [[allow(state, now, "foundLines")]], to = [[allow(state, now, "lines")]] },
         { name = "不比角色物件", from = "tostring(state.characterId == character:getID())", to = "tostring(true)" },
-        { name = "印完第 60 行不丟玩家狀態", from = "    if stats.printed >= SESSION_LINES then players, pending = {}, 0 end", to = "" },
+        { name = "印完第 60 行不丟玩家狀態", from = "    if stats.printed >= SESSION_LINES then forget() end", to = "" },
         { name = "舊格式當成沒有對照", from = "stringPairs(s.transmogTable == nil and s or s.transmogTable,", to = "stringPairs(s.transmogTable," },
         { name = "不照上游跳過不安全的字串", from = "if safeText(k, maxBytes) and safeText(v, maxBytes) then n = n + 1 end", to = "n = n + 1" },
         { name = "不照上游的掃描上限", from = "        if scanned > limit then break end\n", to = "" },
         { name = "不照上游的長度上限", from = " and #v <= maxBytes", to = "" },
         { name = "部位對照不照上游算", from = "local slot = stringPairs(s.slotTransmogTable, core.MAX_STATE_SLOT_TRANSMOG_ENTRIES or 128, maxBytes)",
           to = "local slot = size(s.slotTransmogTable)" },
-        { name = "自有欄位改用一般索引", from = "local own\nfor k, v in pairs(ISUnequipAction) do\n    if k == \"serverStart\" then own = v end\nend",
-          to = "local own = ISUnequipAction.serverStart" },
+        { name = "自有欄位改用一般索引", from = "local own, ownComplete\nfor k, v in pairs(ISUnequipAction) do\n" ..
+          "    if k == \"serverStart\" then own = v elseif k == \"complete\" then ownComplete = v end\nend",
+          to = "local own, ownComplete = ISUnequipAction.serverStart, ISUnequipAction.complete" },
         { name = "額滿後缺件照建玩家狀態", from = "    if capReached() then\n        stats.suppressed = stats.suppressed + 1\n        return\n    end\n", to = "" },
         { name = "Mirage 不分 idle", from = "    if not cleanOn and not hide and t + slot + hidden + override == 0 then return \"idle\" end\n", to = "" },
         { name = "記錄出錯後不停用", from = "        stats.disabled = true\n", to = "" },
         { name = "停用後仍記錄", from = "    if stats.disabled then return end\n", to = "" },
         { name = "說明不包 pcall", from = "pcall(notice, err)", to = "notice(err)" },
-        { name = "拿掉重複載入守衛", from = "if previous and ISUnequipAction.serverStart == previous.serverStart then return end\n", to = "" },
+        { name = "拿掉重複載入守衛", from = "if previous and previous.class == ISUnequipAction then return end", to = "" },
+        { name = "重複載入只比函式", from = "previous.class == ISUnequipAction then", to = "ISUnequipAction.serverStart == previous.serverStart then" },
         { name = "每行都列完整清單", from = "local full = not state.listed", to = "local full = true" },
         { name = "新視窗不重列完整清單", from = "state.windowStart, state.lines, state.foundLines, state.listed = now, 0, 0, false",
           to = "state.windowStart, state.lines, state.foundLines = now, 0, 0" },
@@ -619,6 +959,40 @@ if arg and arg[1] == "--mutants" then
         { name = "繃帶算進不在主背包", from = "if entry:isBandageOrWound() then", to = "if false then" },
         { name = "非玩家也記", from = "local function onMissing(character, maxTimeInit, reason)\n    if not instanceof(character, \"IsoPlayer\") then return end",
           to = "local function onMissing(character, maxTimeInit, reason)" },
+        { name = "完成不記", from = "    guarded(onDone, r, action, (...))\n", to = "" },
+        { name = "完成時間用開始時間", from = "r.lastStartAt, r.doneAt = r.startAt, getTimestampMs()", to = "r.lastStartAt, r.doneAt = r.startAt, r.startAt" },
+        { name = "開始時間用完成時間", from = "r.lastStartAt, r.doneAt = r.startAt, getTimestampMs()",
+          to = "r.lastStartAt, r.doneAt = getTimestampMs(), getTimestampMs()" },
+        { name = "只要像真的就算成功", from = "if result ~= true or item == nil", to = "if not result or item == nil" },
+        { name = "不看結果", from = "if result ~= true or item == nil", to = "if item == nil" },
+        { name = "不比物品", from = "item:getID() ~= r.itemId or ", to = "" },
+        { name = "不查物品被清掉", from = "if result ~= true or item == nil or", to = "if result ~= true or" },
+        { name = "只回第一個值", from = "    guarded(onDone, r, action, (...))\n    return ...", to = "    guarded(onDone, r, action, (...))\n    return (...)" },
+        { name = "丟掉額外參數", from = "return finish(r, action, ownComplete(...))", to = "return finish(r, action, ownComplete(action))" },
+        { name = "吞掉原函式的錯誤", from = "return finish(r, action, ownComplete(...))",
+          to = "return finish(r, action, select(2, pcall(ownComplete, ...)))" },
+        { name = "原函式跑兩次", from = "return finish(r, action, ownComplete(...))", to = "ownComplete(...) return finish(r, action, ownComplete(...))" },
+        { name = "缺件多一層堆疊", from = "if not r then return ownComplete(...) end", to = "if not r then return (ownComplete(...)) end" },
+        { name = "同一個動作可重複算", from = "    running[action] = nil\n    return finish", to = "    return finish" },
+        { name = "取代的動作仍算", from = "        running[r.action] = nil\n        r.action = nil\n", to = "" },
+        { name = "不查裡面又開始別的", from = "    if r.action ~= action then return end -- 原函式裡又開始了別的\n", to = "" },
+        { name = "換角色仍沿用", from = "    if not r or r.characterId ~= characterId then\n", to = "    if not r then\n" },
+        { name = "印的時候不比角色", from = " or r.characterId ~= character:getID() then return \"last=none\" end", to = " then return \"last=none\" end" },
+        { name = "時鐘倒退照減", from = "if r.lastStartAt <= r.doneAt and r.doneAt <= now then", to = "if true then" },
+        { name = "只查完成後的倒退", from = "if r.lastStartAt <= r.doneAt and r.doneAt <= now then", to = "if r.doneAt <= now then" },
+        { name = "型別不清控制字元", from = "clean(r.type), r.id", to = "r.type, r.id" },
+        { name = "重物寫死", from = "tostring(r.heavy)", to = "tostring(true)" },
+        { name = "額滿後照記開始", from = "if stats.printed >= SESSION_LINES or not instanceof(character", to = "if not instanceof(character" },
+        { name = "清完才取前一筆", from = "    local lastDone = lastText(character, now) -- 先取：allow 印到第 60 行會清掉\n    if not allow(state, now, \"lines\") then return end\n",
+          to = "    if not allow(state, now, \"lines\") then return end\n    local lastDone = lastText(character, now)\n" },
+        { name = "離線不清", from = "            recent[slot] = nil\n", to = "" },
+        { name = "離線不放掉動作表", from = "            if r.action then running[r.action] = nil end\n", to = "" },
+        { name = "定時清理不比角色", from = "if not character or character:getID() ~= r.characterId then\n            if", to = "if not character then\n            if" },
+        { name = "定時全部清掉", from = "if not character or character:getID() ~= r.characterId then\n            if", to = "if true then\n            if" },
+        { name = "開始不包 pcall", from = "guarded(onStart, self, nil, nil)", to = "onStart(self)" },
+        { name = "完成不包 pcall", from = "guarded(onDone, r, action, (...))", to = "onDone(r, action, (...))" },
+        { name = "沒有 complete 也註冊", from = "if ownComplete then\n    ISUnequipAction.complete = complete", to = "do\n    ISUnequipAction.complete = complete" },
+        { name = "還原值給錯", from = "previousComplete = ownComplete,", to = "previousComplete = complete," },
     }
     local caught, broken = 0, 0
     quiet = true
