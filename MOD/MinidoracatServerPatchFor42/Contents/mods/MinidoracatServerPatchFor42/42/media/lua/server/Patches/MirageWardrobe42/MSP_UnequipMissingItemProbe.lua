@@ -313,8 +313,9 @@ local function guarded(fn, a, b, c)
 end
 
 local function serverStart(self)
-    local base = own or ISBaseTimedAction.serverStart
-    if base then base(self) end
+    local base = own
+    if base == nil then base = ISBaseTimedAction.serverStart end
+    if type(base) == "function" then base(self) end -- 不是函式的引擎也不會執行（同上面的 wraps）
     if wraps then guarded(onStart, self, nil, nil) end
     if self.item == nil then
         guarded(onMissing, self.character, self.maxTimeInit, self.reason)

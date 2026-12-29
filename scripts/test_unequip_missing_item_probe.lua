@@ -165,7 +165,7 @@ local function newWorld(opts)
     if opts.mirage ~= false then env.MirageWardrobeCore = { APPEARANCE_MODDATA_KEY = "MirageWardrobeTransmogData" } end
     for _, f in ipairs(VANILLA_FILES) do assert(load(VANILLA_SRC[f], "@" .. f, "t", env))() end
     if opts.noUnequip then env.ISUnequipAction = nil end
-    if opts.ownStart then env.ISUnequipAction.serverStart = opts.ownStart end
+    if opts.ownStart ~= nil then env.ISUnequipAction.serverStart = opts.ownStart end
     if opts.baseBefore then env.ISBaseTimedAction.serverStart = opts.baseBefore end
     if opts.completeBefore then env.ISUnequipAction.complete = opts.completeBefore(env.ISUnequipAction.complete) end
     if opts.noComplete then env.ISUnequipAction.complete = nil end
@@ -327,6 +327,15 @@ local function suite()
         P.new(newPlayer("pia"), nil, 50)
         check("I 載入前父類別就有、之後被換掉：跑換上的那支、不跑舊的，previous 是 nil",
             aCalls == 0 and bCalls == 1 and P.env.MSP_UnequipMissingItemProbe.previous == nil and count(P, MISSING) == 1)
+        local ran = 0
+        local callable = setmetatable({}, { __call = function() ran = ran + 1 end })
+        local count1 = function() ran = ran + 1 end
+        for _, c in ipairs({ { "自己的是帶 __call 的表", { ownStart = callable, baseStart = count1 } },
+            { "自己的是 false", { ownStart = false, baseStart = count1 } }, { "父類別的是帶 __call 的表", { baseStart = callable } } }) do
+            local T = newWorld(c[2])
+            T.new(newPlayer("tess"), nil, 50)
+            check("I serverStart " .. c[1] .. "（引擎不會執行）：不替它跑、也不改跑父類別的，照記", ran == 0 and count(T, MISSING) == 1)
+        end
         local X = newWorld({ baseStart = function() error("base broken") end })
         check("I 原本的 serverStart 丟錯照樣丟、不記", pcall(X.new, newPlayer("xena"), nil, 50) == false and count(X, MISSING) == 0)
     end
@@ -947,9 +956,11 @@ if arg and arg[1] == "--mutants" then
         { name = "拿掉 isServer 閘門", from = "if not isServer() then return end\n", to = "" },
         { name = "拿掉上游閘門", from = [[if not (mods:contains("MirageWardrobe42") or mods:contains("\\MirageWardrobe42")) then return end
 ]], to = "" },
-        { name = "不跑原本的 serverStart", from = "    if base then base(self) end\n", to = "" },
-        { name = "吞掉原本 serverStart 的錯誤", from = "if base then base(self) end", to = "if base then pcall(base, self) end" },
-        { name = "只在載入時查父類別", from = "local base = own or ISBaseTimedAction.serverStart", to = "local base = own" },
+        { name = "不跑原本的 serverStart", from = "then base(self) end", to = "then end" },
+        { name = "吞掉原本 serverStart 的錯誤", from = "then base(self) end", to = "then pcall(base, self) end" },
+        { name = "只在載入時查父類別", from = "    if base == nil then base = ISBaseTimedAction.serverStart end\n", to = "" },
+        { name = "自己的是 false 也改跑父類別", from = "if base == nil then base", to = "if not base then base" },
+        { name = "不是函式的 serverStart 也跑", from = [[if type(base) == "function" then base]], to = "if base then base" },
         { name = "記錄不包 pcall", from = "guarded(onMissing, self.character, self.maxTimeInit, self.reason)",
           to = "onMissing(self.character, self.maxTimeInit, self.reason)" },
         { name = "找到不包 pcall", from = "guarded(onFound, self.character, self.item, nil)", to = "onFound(self.character, self.item)" },
