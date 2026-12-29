@@ -28,16 +28,18 @@ item 是 nil 時印一行 log，記玩家名、時間長度、原因分類、雙
 結果。客戶端送來的 reason 只印分類、時間長度只印範圍內的整數。每位玩家每 10 分鐘缺件行、找到行各最多 8 行，
 每次開服兩種合計最多 60 行，印完第 60 行就丟掉所有玩家狀態。記錄在 pcall 裡，第一次出錯印一行說明後停用記錄。
 
-【上一次成功的脫下】缺件行最後另印同一個角色上一次成功的脫下／放下，平常不印：
+【上一次成功的脫下】缺件行最後另印同一個角色最近一次探針看到成功的脫下／放下，平常不印：
   last=<類型>#<編號> lastHeavy=<是不是會強制落地的重物> lastStartAgoMs=<ms> lastDoneAgoMs=<ms>；沒看到就 last=none。
 lastStartAgoMs 是上一次「開始」到這次缺件開始（和找到行的 afterMs 同基準），lastDoneAgoMs 是上一次「完成」到這次缺件
-開始；系統時鐘倒退時兩欄都印 clock-backward。「成功」是 complete 的第一個回傳值為 true，引擎也只認這個
+開始；系統時鐘倒退時兩欄都印 clock-backward。「成功」是本檔包住的 complete 第一個回傳值為 true，引擎也只認這個
 （NetTimedAction.java:131-139、KahluaThread.java:1305-1323）；取消、失敗、出錯的不算，也不蓋掉前一筆。
 所以多包一層 complete：serverStart 記下「這個動作開始了」，complete 認得同一個動作才在原函式回傳後記一筆，參數、
-回傳值、錯誤照原樣傳；缺件或沒有對應 serverStart 的呼叫直接尾呼叫原函式，不多一層堆疊。
-每個連線位置只留一筆，換角色就換掉，離線的每 10 遊戲分鐘清一次，印完第 60 行或記錄出錯後不再記。
+回傳值、錯誤照原樣傳；開始時就缺件或沒有對應 serverStart 的呼叫直接尾呼叫原函式，不多一層堆疊。
+每個連線位置只留一筆，換角色就清掉，離線的每 10 遊戲分鐘清一次，印完第 60 行或記錄出錯後不再記。成功的那筆只存
+文字與數字；取消的動作表會留到同一人下次脫下或離線清理，每人最多一張。
 它不能證明：缺的就是前一筆那件（伺服器收到時已經是空的，PZNetKahluaTableImpl.java:516-521）；lastHeavy=true 不代表
-那次真的落地（reason 是 drop／place 時由別的動作放）；last=none 是「沒看到」，別的 MOD 整支換掉 complete 時也會這樣。
+那次真的落地（reason 是 drop／place 時由別的動作放）；別的 MOD 又包在外面時，它改掉的結果、或整支不呼叫本檔的那次都
+看不到，所以 last=none 是「沒看到」，印出來的也可能不是真正最近的一次。
 
 【為什麼不改上游】這是查原因用的記錄，不修行為；原版與 Mirage 的檔都不碰。
 
@@ -47,7 +49,8 @@ ISUnequipAction 不在就印 NOT installed。
 【退場】找到觸發原因並修好後移除本檔（open-issues.md「脫下時伺服器找不到物品」）。
 
 【E2E】網路負對照：把 ISUnequipAction.serverStart 設回 MSP_UnequipMissingItemProbe.previous（原版是 nil）、
-ISUnequipAction.complete 設回 previousComplete，下一個請求就生效。
+ISUnequipAction.complete 設回 previousComplete，下一個請求就生效。外面還有別的 MOD 包著時不能這樣還原（會一起拿掉它的）；
+定時清理仍掛著，只清本檔自己的表。
 
 【上游更新時要重核】見 upstream.json Mirage Wardrobe 那筆的 recheck；
 離線測試 scripts/test_unequip_missing_item_probe.lua 的「前提」FAIL＝上游或原版改了。
@@ -72,14 +75,16 @@ local own, ownComplete
 for k, v in pairs(ISUnequipAction) do
     if k == "serverStart" then own = v elseif k == "complete" then ownComplete = v end
 end
+-- 只包真的函式：引擎不呼叫帶 __call 的表（KahluaThread.java:1406-1424），包起來反而會跑到它
+local wraps = type(ownComplete) == "function"
 local PLAYER_LINES, WINDOW_MS, SESSION_LINES = 8, 600000, 60
 local HOODS = { ["base:jackethat_bulky"] = true, ["base:sweaterhat"] = true, ["base:jackethat"] = true }
 
 local stats = { missing = 0, printed = 0, suppressed = 0 }
 -- 名字 → { missing, lines, foundLines, windowStart, listed, streak, lastAt, characterId }；streak > 0 的人數記在 pending
 local players, pending = {}, 0
--- 連線位置（onlineID）→ { characterId, action, itemId, startAt（進行中的）; type, id, heavy, lastStartAt, doneAt（上一次成功的）}；
--- running：進行中的動作表 → 同一筆，每位玩家最多一個
+-- recent：連線位置（onlineID）→ { characterId, current, type, id, heavy, lastStartAt, doneAt }，後五個是上一次成功的；
+-- running：進行中的動作表 → { r, action, itemId, startAt }，就是那一筆的 current，每位玩家最多一個
 local recent, running = {}, {}
 
 local function forget()
@@ -201,31 +206,37 @@ local function onStart(action)
     if stats.printed >= SESSION_LINES or not instanceof(character, "IsoPlayer") then return end
     local slot, characterId = character:getOnlineID(), character:getID()
     local r = recent[slot]
-    if r and r.action then
-        running[r.action] = nil
-        r.action = nil
+    if r and r.current then
+        if r.current.action then running[r.current.action] = nil end
+        r.current = nil
+    end
+    if r and r.characterId ~= characterId then
+        r = nil
+        recent[slot] = nil
     end
     if item == nil then return end
-    if not r or r.characterId ~= characterId then
+    if not r then
         r = { characterId = characterId }
         recent[slot] = r
     end
-    r.itemId, r.startAt, r.action = item:getID(), getTimestampMs(), action
-    running[action] = r
+    r.current = { r = r, action = action, itemId = item:getID(), startAt = getTimestampMs() }
+    running[action] = r.current
 end
 
-local function onDone(r, action, result)
-    if r.action ~= action then return end -- 原函式裡又開始了別的
-    r.action = nil
-    local item = action.item
-    if result ~= true or item == nil or item:getID() ~= r.itemId or action.character:getID() ~= r.characterId then return end
-    r.type, r.id, r.heavy = item:getFullType(), r.itemId, item:isForceDropHeavyItem()
-    r.lastStartAt, r.doneAt = r.startAt, getTimestampMs()
+local function onDone(c, action, result)
+    local r = c.r
+    if r.current ~= c then return end -- 原函式裡又開始了別的
+    r.current = nil
+    local character, item = action.character, action.item
+    if result ~= true or item == nil or character == nil then return end
+    if item:getID() ~= c.itemId or character:getID() ~= r.characterId then return end
+    r.type, r.id, r.heavy = item:getFullType(), c.itemId, item:isForceDropHeavyItem()
+    r.lastStartAt, r.doneAt = c.startAt, getTimestampMs()
 end
 
 local function lastText(character, now)
-    local r = recent[character:getOnlineID()]
-    if not r or not r.doneAt or r.characterId ~= character:getID() then return "last=none" end
+    local r = recent[character:getOnlineID()] -- 一定是這個角色的：onStart 剛清掉別人的
+    if not r or not r.doneAt then return "last=none" end
     local started, done = "clock-backward", "clock-backward"
     if r.lastStartAt <= r.doneAt and r.doneAt <= now then
         started, done = string.format("%d", now - r.lastStartAt), string.format("%d", now - r.doneAt)
@@ -238,7 +249,7 @@ local function dropOffline()
     for slot, r in pairs(recent) do
         local character = getPlayerByOnlineID(slot)
         if not character or character:getID() ~= r.characterId then
-            if r.action then running[r.action] = nil end
+            if r.current and r.current.action then running[r.current.action] = nil end
             recent[slot] = nil
         end
     end
@@ -304,7 +315,7 @@ end
 local function serverStart(self)
     local base = own or ISBaseTimedAction.serverStart
     if base then base(self) end
-    if ownComplete then guarded(onStart, self, nil, nil) end
+    if wraps then guarded(onStart, self, nil, nil) end
     if self.item == nil then
         guarded(onMissing, self.character, self.maxTimeInit, self.reason)
     elseif pending > 0 then
@@ -312,23 +323,23 @@ local function serverStart(self)
     end
 end
 
-local function finish(r, action, ...)
-    guarded(onDone, r, action, (...))
+local function finish(c, action, ...)
+    guarded(onDone, c, action, (...))
     return ...
 end
 
 local function complete(...)
     local action = (...)
-    local r = running[action]
-    if not r then return ownComplete(...) end
-    running[action] = nil
-    return finish(r, action, ownComplete(...)) -- 不用 pcall：原函式丟錯就照原樣往上丟，不進 finish
+    local c = running[action]
+    if not c then return ownComplete(...) end
+    running[action], c.action = nil, nil -- 先放掉動作表：原函式丟錯就照原樣往上丟（不用 pcall），不會進 finish
+    return finish(c, action, ownComplete(...))
 end
 
 MSP_UnequipMissingItemProbe = { class = ISUnequipAction, previous = own, serverStart = serverStart, stats = stats,
-    previousComplete = ownComplete, complete = ownComplete and complete }
+    previousComplete = ownComplete, complete = wraps and complete or nil }
 ISUnequipAction.serverStart = serverStart
-if ownComplete then
+if wraps then
     ISUnequipAction.complete = complete
     Events.EveryTenMinutes.Add(function() guarded(dropOffline, nil, nil, nil) end)
 end

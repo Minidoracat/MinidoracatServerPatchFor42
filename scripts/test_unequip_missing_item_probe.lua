@@ -646,7 +646,9 @@ local function suite()
             { "1", function() return 1 end }, { "字串", function() return "true" end }, { "nil, true", function() return nil, true end },
             { "丟錯", function() error("inner broken") end },
             { "原函式換掉物品", function(self) self.item = newItem("Base.C", p.inv); return true end },
-            { "原函式清掉物品", function(self) self.item = nil; return true end } }) do
+            { "原函式清掉物品", function(self) self.item = nil; return true end },
+            { "原函式換掉角色", function(self) self.character = newPlayer("other"); return true end },
+            { "原函式清掉角色", function(self) self.character = nil; return true end } }) do
             local mode
             local W = newWorld({ completeBefore = function(orig)
                 return function(self) if mode then return mode(self) end return orig(self) end
@@ -719,12 +721,12 @@ local function suite()
                     "/" .. #p.worn
             end
             go(p:wear("Base.Tshirt", "base:tshirt"))
-            for _, reason in ipairs({ "none", "drop", "place" }) do
+            for _, reason in ipairs({ false, "drop", "place" }) do
                 local heavy = newItem("Base.CorpseAnimal", p.inv)
                 heavy.heavy = true
                 p.primary, p.secondary = heavy, heavy
-                go(heavy, reason)
-                go(nil, reason)
+                go(heavy, reason or nil)
+                go(nil, reason or nil)
             end
             local axe, torch = newItem("Base.Axe", p.inv), newItem("Base.Torch", p.inv)
             axe.twoHand = true
@@ -803,6 +805,11 @@ local function suite()
         check("C 同一個位置換了角色 → last=none", miss(W, back, 20) == "last=none")
         W.unequip(back, a, 21, 22)
         check("C 換上的角色自己放下的照記", has(miss(W, back, 23), "last=Base.A#"))
+        local first, second = newPlayer("tom"), newPlayer("tom")
+        second.slot = first.slot
+        W.unequip(first, a, 24, 25)
+        miss(W, second, 26)
+        check("C 換上的角色第一次就缺件：舊的那筆當場清掉", miss(W, first, 27) == "last=none")
         W.unequip(p, a, 30, 40)
         W.online[p.slot] = p
         W.tenMinutes[1]()
@@ -821,6 +828,27 @@ local function suite()
         collectgarbage()
         collectgarbage()
         check("C 取消後離線：不留著動作表", next(weak) == nil)
+        for _, c in ipairs({ { "完成", function() return true end }, { "回 false", function() return false end },
+            { "丟錯", function() error("inner broken") end } }) do
+            local V = newWorld({ completeBefore = function() return c[2] end })
+            weak[V.new(p, a, 50)] = true
+            V.perform(next(weak))
+            collectgarbage()
+            collectgarbage()
+            check("C 還在線、" .. c[1] .. "之後：不留著動作表", next(weak) == nil)
+        end
+        local X = newWorld()
+        weak[X.new(p, a, 50)] = true
+        local broken = newPlayer("xavi")
+        broken.slotBroken = true
+        X.new(broken, a, 50)
+        collectgarbage()
+        collectgarbage()
+        check("C 記錄出錯停用：別人進行中的動作表也放掉", X.env.MSP_UnequipMissingItemProbe.stats.disabled == true and next(weak) == nil)
+        local Y = newWorld()
+        Y.new(p, a, 50)
+        Y.env.getPlayerByOnlineID = function() error("lookup broken") end
+        check("C 定時清理出錯不往外丟、停用", pcall(Y.tenMinutes[1]) and Y.env.MSP_UnequipMissingItemProbe.stats.disabled == true)
 
         local H = newWorld()
         local q = newPlayer("uma")
@@ -880,9 +908,14 @@ local function suite()
         check("C 兩支都還原：不再記", #W.printed == n)
 
         local N = newWorld({ noComplete = true })
+        local slotCalls = p.slotCalls
         N.new(p, a, 50)
-        check("C ISUnequipAction 沒有自己的 complete：不加，缺件照記 last=none", rawget(N.env.ISUnequipAction, "complete") == nil and
-            #N.tenMinutes == 0 and miss(N, p, 10) == "last=none")
+        check("C ISUnequipAction 沒有自己的 complete：不加、不留狀態，缺件照記 last=none", rawget(N.env.ISUnequipAction, "complete") == nil and
+            #N.tenMinutes == 0 and p.slotCalls == slotCalls and miss(N, p, 10) == "last=none")
+        local callable = setmetatable({}, { __call = function() return true end })
+        local T = newWorld({ completeBefore = function() return callable end })
+        check("C complete 是帶 __call 的表（引擎不會呼叫）：不包", T.env.ISUnequipAction.complete == callable and #T.tenMinutes == 0 and
+            T.env.MSP_UnequipMissingItemProbe.complete == nil and T.env.MSP_UnequipMissingItemProbe.previousComplete == callable)
         local A = newWorld({ mirage = false })
         local S = newWorld({ client = true })
         check("C 上游缺席、客戶端：complete 沒動、不註冊事件", A.env.ISUnequipAction.complete == A.originalComplete and #A.tenMinutes == 0 and
@@ -959,25 +992,31 @@ if arg and arg[1] == "--mutants" then
         { name = "繃帶算進不在主背包", from = "if entry:isBandageOrWound() then", to = "if false then" },
         { name = "非玩家也記", from = "local function onMissing(character, maxTimeInit, reason)\n    if not instanceof(character, \"IsoPlayer\") then return end",
           to = "local function onMissing(character, maxTimeInit, reason)" },
-        { name = "完成不記", from = "    guarded(onDone, r, action, (...))\n", to = "" },
-        { name = "完成時間用開始時間", from = "r.lastStartAt, r.doneAt = r.startAt, getTimestampMs()", to = "r.lastStartAt, r.doneAt = r.startAt, r.startAt" },
-        { name = "開始時間用完成時間", from = "r.lastStartAt, r.doneAt = r.startAt, getTimestampMs()",
+        { name = "完成不記", from = "    guarded(onDone, c, action, (...))\n", to = "" },
+        { name = "完成時間用開始時間", from = "r.lastStartAt, r.doneAt = c.startAt, getTimestampMs()", to = "r.lastStartAt, r.doneAt = c.startAt, c.startAt" },
+        { name = "開始時間用完成時間", from = "r.lastStartAt, r.doneAt = c.startAt, getTimestampMs()",
           to = "r.lastStartAt, r.doneAt = getTimestampMs(), getTimestampMs()" },
         { name = "只要像真的就算成功", from = "if result ~= true or item == nil", to = "if not result or item == nil" },
         { name = "不看結果", from = "if result ~= true or item == nil", to = "if item == nil" },
-        { name = "不比物品", from = "item:getID() ~= r.itemId or ", to = "" },
+        { name = "不比物品", from = "item:getID() ~= c.itemId or ", to = "" },
+        { name = "完成時不比角色", from = " or character:getID() ~= r.characterId then return end\n    r.type", to = " then return end\n    r.type" },
         { name = "不查物品被清掉", from = "if result ~= true or item == nil or", to = "if result ~= true or" },
-        { name = "只回第一個值", from = "    guarded(onDone, r, action, (...))\n    return ...", to = "    guarded(onDone, r, action, (...))\n    return (...)" },
-        { name = "丟掉額外參數", from = "return finish(r, action, ownComplete(...))", to = "return finish(r, action, ownComplete(action))" },
-        { name = "吞掉原函式的錯誤", from = "return finish(r, action, ownComplete(...))",
-          to = "return finish(r, action, select(2, pcall(ownComplete, ...)))" },
-        { name = "原函式跑兩次", from = "return finish(r, action, ownComplete(...))", to = "ownComplete(...) return finish(r, action, ownComplete(...))" },
-        { name = "缺件多一層堆疊", from = "if not r then return ownComplete(...) end", to = "if not r then return (ownComplete(...)) end" },
-        { name = "同一個動作可重複算", from = "    running[action] = nil\n    return finish", to = "    return finish" },
-        { name = "取代的動作仍算", from = "        running[r.action] = nil\n        r.action = nil\n", to = "" },
-        { name = "不查裡面又開始別的", from = "    if r.action ~= action then return end -- 原函式裡又開始了別的\n", to = "" },
-        { name = "換角色仍沿用", from = "    if not r or r.characterId ~= characterId then\n", to = "    if not r then\n" },
-        { name = "印的時候不比角色", from = " or r.characterId ~= character:getID() then return \"last=none\" end", to = " then return \"last=none\" end" },
+        { name = "不查角色被清掉", from = " or item == nil or character == nil then", to = " or item == nil then" },
+        { name = "只回第一個值", from = "    guarded(onDone, c, action, (...))\n    return ...", to = "    guarded(onDone, c, action, (...))\n    return (...)" },
+        { name = "丟掉額外參數", from = "return finish(c, action, ownComplete(...))", to = "return finish(c, action, ownComplete(action))" },
+        { name = "吞掉原函式的錯誤", from = "return finish(c, action, ownComplete(...))",
+          to = "return finish(c, action, select(2, pcall(ownComplete, ...)))" },
+        { name = "原函式跑兩次", from = "return finish(c, action, ownComplete(...))", to = "ownComplete(...) return finish(c, action, ownComplete(...))" },
+        { name = "缺件多一層堆疊", from = "if not c then return ownComplete(...) end", to = "if not c then return (ownComplete(...)) end" },
+        { name = "同一個動作可重複算", from = "running[action], c.action = nil, nil", to = "c.action = nil" },
+        { name = "出錯後留著動作表", from = "running[action], c.action = nil, nil", to = "running[action] = nil" },
+        { name = "取代的動作仍算", from = "        if r.current.action then running[r.current.action] = nil end\n        r.current = nil\n", to = "" },
+        { name = "不查裡面又開始別的", from = "    if r.current ~= c then return end -- 原函式裡又開始了別的\n", to = "" },
+        { name = "換角色仍沿用", from = "    if r and r.characterId ~= characterId then\n", to = "    if false then\n" },
+        { name = "換角色缺件時不清", from = "    if r and r.characterId ~= characterId then\n", to = "    if item and r and r.characterId ~= characterId then\n" },
+        { name = "帶 __call 的表也包", from = [[type(ownComplete) == "function"]], to = "ownComplete ~= nil" },
+        { name = "出錯停用不放掉狀態", from = "        stats.disabled = true\n        forget()\n", to = "        stats.disabled = true\n" },
+        { name = "定時清理不包 pcall", from = "guarded(dropOffline, nil, nil, nil)", to = "dropOffline()" },
         { name = "時鐘倒退照減", from = "if r.lastStartAt <= r.doneAt and r.doneAt <= now then", to = "if true then" },
         { name = "只查完成後的倒退", from = "if r.lastStartAt <= r.doneAt and r.doneAt <= now then", to = "if r.doneAt <= now then" },
         { name = "型別不清控制字元", from = "clean(r.type), r.id", to = "r.type, r.id" },
@@ -986,12 +1025,13 @@ if arg and arg[1] == "--mutants" then
         { name = "清完才取前一筆", from = "    local lastDone = lastText(character, now) -- 先取：allow 印到第 60 行會清掉\n    if not allow(state, now, \"lines\") then return end\n",
           to = "    if not allow(state, now, \"lines\") then return end\n    local lastDone = lastText(character, now)\n" },
         { name = "離線不清", from = "            recent[slot] = nil\n", to = "" },
-        { name = "離線不放掉動作表", from = "            if r.action then running[r.action] = nil end\n", to = "" },
+        { name = "離線不放掉動作表", from = "            if r.current and r.current.action then running[r.current.action] = nil end\n", to = "" },
         { name = "定時清理不比角色", from = "if not character or character:getID() ~= r.characterId then\n            if", to = "if not character then\n            if" },
         { name = "定時全部清掉", from = "if not character or character:getID() ~= r.characterId then\n            if", to = "if true then\n            if" },
         { name = "開始不包 pcall", from = "guarded(onStart, self, nil, nil)", to = "onStart(self)" },
-        { name = "完成不包 pcall", from = "guarded(onDone, r, action, (...))", to = "onDone(r, action, (...))" },
-        { name = "沒有 complete 也註冊", from = "if ownComplete then\n    ISUnequipAction.complete = complete", to = "do\n    ISUnequipAction.complete = complete" },
+        { name = "完成不包 pcall", from = "guarded(onDone, c, action, (...))", to = "onDone(c, action, (...))" },
+        { name = "沒有 complete 也註冊", from = "if wraps then\n    ISUnequipAction.complete = complete", to = "do\n    ISUnequipAction.complete = complete" },
+        { name = "沒有 complete 也記開始", from = "if wraps then guarded(onStart", to = "if true then guarded(onStart" },
         { name = "還原值給錯", from = "previousComplete = ownComplete,", to = "previousComplete = complete," },
     }
     local caught, broken = 0, 0
