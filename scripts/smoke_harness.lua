@@ -1348,6 +1348,36 @@ do
     ItemPickerJava, ProceduralDistributions, getModFileReader = nil, nil, realReader
 end
 
+do
+    -- 真的上游要本機訂閱，規則由 scripts/test_arcadia_built_tank.lua 驗；這裡只驗不裝的兩種情形
+    local function loadTank(mods, upstream)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        ArcadiaRefillablePropane = upstream
+        for i = #initModDataHandlers, 1, -1 do initModDataHandlers[i] = nil end
+        local out, realPrint = {}, print
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            dofile(MEDIA .. "/shared/Patches/ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaBuiltTank.lua")
+            for _, fn in ipairs(initModDataHandlers) do fn(false) end
+        end)
+        print = realPrint
+        if not ok then error(err) end
+        return out
+    end
+
+    print("情境二十九：Arcadia 丙烷儲罐缺席＝自建儲罐補丁零行為；形狀不符＝不裝、印一行")
+    local out = loadTank({ "MinidoracatServerPatchFor42" })
+    check(#initModDataHandlers == 0 and #out == 0 and MSP_ArcadiaBuiltTank == nil, "缺席：不註冊、不印 log")
+    local get = function() end
+    local upstream = { getSpriteName = get }
+    out = loadTank({ "ArcadiaRefillablePropaneTanks_B42" }, upstream)
+    check(#out == 1 and out[1]:find("built tank check NOT installed", 1, true) ~= nil and MSP_ArcadiaBuiltTank == nil
+        and upstream.getSpriteName == get, "形狀不符：印一行 NOT installed、上游的函式沒換")
+    ArcadiaRefillablePropane = nil
+end
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
