@@ -1,0 +1,159 @@
+--[[
+MSP_SweeperCommandGuard — 93 Ford CF8000 Elgin 掃街車四個指令的伺服器端驗證；「收物品」改由伺服器自己收
+
+【上游】93 Ford CF8000 Elgin Street Sweeper（Workshop 2969343830，mod id 93fordElgin，作者 KI5／bikinihorst；
+42.23.0 載入 `42.20/`）。upstream.json 有登記。
+
+【缺陷】42.20/media/lua/server/93fordElginSweeper_server.lua 的四個處理器（moveItemsToTrunk、clearTrunk、
+removeBloodOnSquare、syncBrushes）缺少伺服器端驗證。細節不寫在公開檔。
+
+【修法】在 OnInitGlobalModData 換掉 `CF8K.Sweeper.ServerHandlers` 的四個欄位（處理器在呼叫當下從表上查，上游同檔最後的
+OnClientCommand，換欄位就生效）。
+- clearTrunk、removeBloodOnSquare、syncBrushes：先檢查送的人、車與內容，不合格的整筆不交給上游。
+- moveItemsToTrunk：不再呼叫上游。玩家端補丁（client/Patches/93fordElgin/MSP_SweeperCollect.lua）只送格子與物品編號，
+  伺服器在自己的地圖上找到那一件、拿掉，再放進後車廂；其他寫法一律不收，所以「收雜物」「收屍體」在多人不會有東西進後車廂。
+判斷規則與理由寫在本 repo 不公開的維護文件。拒絕時每個玩家第 1、10、100…次各印一行。
+只在 isServer()（專用服、合作主機）安裝：單機的指令在本機觸發，沒有別的玩家，照上游原樣。
+四個處理器有缺就只換還在的，並印出缺哪幾個；已經是本補丁的包裝就不再包。
+API（42.23.0）：IsoGridSquare.transmitRemoveItemFromSquare 在伺服器走 GameServer.RemoveItemFromMap，送給所有看得到那格的人；
+SafeHouse.isSafehouseAllowLoot（原版伺服器撿東西的同一個檢查，TransactionManager.java:109）；ItemContainer.hasRoomFor、containsID、
+AddItem；sendAddItemToContainer。順序照原版 Transaction.java：先從地上拿掉，再放進容器。
+
+【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換表上的四個欄位。
+
+【軟依賴】不 require 上游。不是伺服器、或 getActivatedMods() 沒有 93fordElgin（含 `\` 前綴寫法）就直接 return：
+不註冊事件、不印 log。
+
+【E2E】MSP_SweeperCommandGuard.original 是上游的處理器；負對照把它們放回 CF8K.Sweeper.ServerHandlers。
+
+【上游更新時要重核】見 upstream.json 這一筆的 recheck；離線測試 scripts/test_sweeper.lua 的「前提」FAIL＝上游改了。
+]]
+
+local PREFIX = "[MinidoracatServerPatchFor42][93fordElgin]"
+
+if not isServer() then return end
+local mods = getActivatedMods()
+if not (mods:contains("93fordElgin") or mods:contains("\\93fordElgin")) then return end
+
+local CARS = { ["Base.93fordElgin"] = true, ["Base.93fordElginSpec"] = true }
+local TRUNK, BRUSHES = "CF8KTrunk", "CF8KBrushes"
+local BLOOD_FAR, ITEM_FAR = 50, 30 -- 格；開車時伺服器上的車位會落後
+
+local function isPowerOfTen(n)
+    local p = 1
+    while p < n do p = p * 10 end
+    return p == n
+end
+
+local function sweeper(v) return v ~= nil and CARS[v:getScript():getFullName()] == true end
+local function allowed(kind) return (SandboxVars.CF8KSweeper or {})["Allow" .. kind] == true end
+
+-- 不是數字、NaN 都不算在附近
+local function near(v, x, y, far)
+    return type(x) == "number" and type(y) == "number" and math.abs(x - v:getX()) <= far and math.abs(y - v:getY()) <= far
+end
+
+-- 送的人坐著的那台掃街車；第二個回傳值是拒絕原因
+local function trunkOf(player, args)
+    local v = player:getVehicle()
+    if not sweeper(v) or args.vehicleId ~= v:getId() then return nil, "not in that sweeper" end
+    if args.container ~= TRUNK then return nil, "not the sweeper trunk" end
+    return v
+end
+
+-- 收一件。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是正常情況，不收也不算拒絕：東西留在地上，玩家端晚點會再要一次
+local function collect(player, v, trunk, d)
+    if type(d) ~= "table" or not near(v, d.x, d.y, ITEM_FAR) then return "bad item" end
+    if d.vehicleId ~= v:getId() then return end
+    local square = getCell():getGridSquare(d.x, d.y, 0)
+    if not square then return end
+    local objects, worldItem, before = square:getObjects(), nil, 0
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if instanceof(o, "IsoWorldInventoryObject") then
+            if o:getItem() and o:getItem():getID() == d.id then
+                worldItem = o
+                break
+            end
+        elseif not instanceof(o, "IsoRadio") then
+            before = before + 1
+        end
+    end
+    -- 移除的通知只帶「這格第幾個」：玩家端這格的地形物件和伺服器不同時，照送會拿錯東西
+    if not worldItem or before ~= d.before then return end
+    if not SafeHouse.isSafehouseAllowLoot(square, player) then return end
+    local item = worldItem:getItem()
+    if trunk:containsID(d.id) or not trunk:hasRoomFor(nil, item) then return end
+    if instanceof(item, "Clothing") then item:flushWetness() end
+    square:transmitRemoveItemFromSquare(worldItem)
+    item:setWorldItem(nil)
+    trunk:AddItem(item)
+    sendAddItemToContainer(trunk, item)
+end
+
+-- 每個規則回傳拒絕原因；nil＝已處理
+local RULES = {
+    moveItemsToTrunk = function(player, args)
+        local v, why = trunkOf(player, args)
+        if not v then return why end
+        if not allowed("Items") then return "collecting items is off" end
+        if type(args.items) ~= "table" then return "no items" end
+        local part = v:getPartById(TRUNK)
+        local trunk = part:getItemContainer()
+        for _, d in ipairs(args.items) do why = collect(player, v, trunk, d) or why end
+        part:setContainerContentAmount(trunk:getCapacityWeight())
+        return why
+    end,
+    -- 駕駛與乘客都有這個選單，不限駕駛
+    clearTrunk = function(player, args, original)
+        local v, why = trunkOf(player, args)
+        if not v then return why end
+        original(player, args)
+    end,
+    removeBloodOnSquare = function(player, args, original)
+        local v = player:getVehicle()
+        if not sweeper(v) then return "not in a sweeper" end
+        if not allowed("Blood") then return "cleaning blood is off" end
+        if args.z ~= 0 or not near(v, args.x, args.y, BLOOD_FAR) then return "bad square" end
+        original(player, args)
+    end,
+    -- 關刷子是下車當下送的，不看人在不在車上
+    syncBrushes = function(player, args, original)
+        local v = type(args.vehicleId) == "number" and getVehicleById(args.vehicleId) or nil
+        if not sweeper(v) or args.brushesPartId ~= BRUSHES or type(args.state) ~= "boolean" then return "not sweeper brushes" end
+        if args.state and player:getVehicle() ~= v then return "not in that sweeper" end
+        original(player, { vehicleId = args.vehicleId, brushesPartId = BRUSHES, state = args.state })
+    end,
+}
+local NAMES = { "moveItemsToTrunk", "clearTrunk", "removeBloodOnSquare", "syncBrushes" }
+
+local function install()
+    local handlers = CF8K and CF8K.Sweeper and CF8K.Sweeper.ServerHandlers
+    local guard = MSP_SweeperCommandGuard or { original = {}, wrapper = {}, rejected = {} }
+    MSP_SweeperCommandGuard = guard
+    local missing = {}
+    for _, name in ipairs(NAMES) do
+        local original = type(handlers) == "table" and handlers[name]
+        if type(original) ~= "function" then
+            missing[#missing + 1] = name
+        elseif original ~= guard.wrapper[name] then
+            guard.original[name] = original
+            guard.wrapper[name] = function(player, args)
+                local why = "no args"
+                if type(args) == "table" then why = RULES[name](player, args, original) end
+                if not why then return end
+                local who = tostring(player:getUsername())
+                local n = (guard.rejected[who] or 0) + 1
+                guard.rejected[who] = n
+                if isPowerOfTen(n) then
+                    print(PREFIX .. " command guard: " .. name .. " from " .. who .. ": refused, " .. why .. " (" .. n .. " total)")
+                end
+            end
+            handlers[name] = guard.wrapper[name]
+        end
+    end
+    print(PREFIX .. " command guard " .. (#missing == 0 and "installed"
+        or "NOT complete, missing " .. table.concat(missing, " ") .. "; re-check upstream.json recheck notes"))
+end
+
+Events.OnInitGlobalModData.Add(install)

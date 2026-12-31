@@ -205,6 +205,78 @@ local function loadDamn(file, mods, damn)
 end
 local function noop() end
 
+-- 掃街車（server/、client/Patches/93fordElgin/ 三支）：上游真檔、假網路與突變在 scripts/test_sweeper.lua；這裡守住安裝條件，
+-- 以及「不在車上清空拒絕、車上照收」「按否不清空」。
+do
+    local SERVER = MEDIA .. "/server/Patches/93fordElgin/MSP_SweeperCommandGuard.lua"
+    local COLLECT = MEDIA .. "/client/Patches/93fordElgin/MSP_SweeperCollect.lua"
+    local CONFIRM = MEDIA .. "/client/Patches/93fordElgin/MSP_SweeperEmptyConfirm.lua"
+    local HANDLERS = { "moveItemsToTrunk", "clearTrunk", "removeBloodOnSquare", "syncBrushes" }
+    local METHODS = { "getSpaceRemaining", "removeWorldItem", "worldItemIsValid", "typeIsAllowed", "allowAutoRemoveBtn", "removeAshes" }
+    local realServer, realClient, realEvents = isServer, isClient, Events
+    local cleared, startHandlers
+    local function loadSweeper(mods, server)
+        local set = {}
+        for _, id in ipairs(mods) do set[id] = true end
+        function getActivatedMods() return { contains = function(_, id) return set[id] == true end } end
+        isServer = function() return server end
+        isClient = function() return not server end
+        MSP_SweeperCommandGuard, MSP_SweeperCollect, MSP_SweeperEmptyConfirm = nil, nil, nil
+        cleared, startHandlers = 0, {}
+        local function clear() cleared = cleared + 1 end
+        CF8K = { Sweeper = { ServerHandlers = {}, clearTrunk = clear, currentVehicle = {} } }
+        for _, n in ipairs(HANDLERS) do CF8K.Sweeper.ServerHandlers[n] = clear end
+        for _, n in ipairs(METHODS) do CF8K.Sweeper[n] = clear end
+        DAMN = { VehicleMenu = { conditionalSlices = { toggle_SweeperFunctions = function(menu) menu:addSlice("IGUI_StreetSweeper_EmptyTrunk", "tex", clear) end } } }
+        for _, list in ipairs({ initModDataHandlers, gameBootHandlers }) do for i = #list, 1, -1 do list[i] = nil end end
+        Events = setmetatable({ OnGameStart = { Add = function(fn) startHandlers[#startHandlers + 1] = fn end } }, { __index = realEvents })
+        local out, realPrint = {}, print
+        print = function(...) out[#out + 1] = table.concat({ ... }, " ") end
+        local ok, err = pcall(function()
+            for _, f in ipairs({ SERVER, COLLECT, CONFIRM }) do dofile(f) end
+            for _, list in ipairs({ initModDataHandlers, gameBootHandlers, startHandlers }) do for _, fn in ipairs(list) do fn() end end
+        end)
+        print = realPrint
+        if not ok then error(err) end
+        return table.concat(out, "\n"), #out
+    end
+
+    print("情境四之九甲：掃街車在場，伺服器換四個處理器、玩家端換收東西與確認視窗")
+    local out, n = loadSweeper({ "\\93fordElgin", "\\damnlib" }, true)
+    check(n == 2 and out:find("[93fordElgin] command guard installed", 1, true) ~= nil and MSP_SweeperCollect == nil
+        and CF8K.Sweeper.ServerHandlers.clearTrunk == MSP_SweeperCommandGuard.wrapper.clearTrunk, "伺服器：四個處理器換上包裝、不換收東西的函式")
+    local car = { getId = function() return 7 end, getScript = function() return { getFullName = function() return "Base.93fordElgin" end } end }
+    local seat
+    local rider = { getUsername = function() return "smoke" end, getVehicle = function() return seat end }
+    local realPrint = print
+    print = function() end
+    CF8K.Sweeper.ServerHandlers.clearTrunk(rider, { vehicleId = 7, container = "CF8KTrunk" })
+    local outside = cleared
+    seat = car
+    CF8K.Sweeper.ServerHandlers.clearTrunk(rider, { vehicleId = 7, container = "CF8KTrunk" })
+    print = realPrint
+    check(outside == 0 and cleared == 1, "不在車上清空拒絕、坐在車上照做")
+    out, n = loadSweeper({ "93fordElgin", "damnlib" }, false)
+    check(n == 2 and out:find("collect via server installed", 1, true) ~= nil and out:find("empty trunk confirm fix installed", 1, true) ~= nil
+        and MSP_SweeperCommandGuard == nil and CF8K.Sweeper.removeWorldItem == MSP_SweeperCollect.wrapper.removeWorldItem, "玩家端：換上收東西與確認視窗")
+    local action, onclick
+    ISModalDialog = { new = function(_, _, _, _, _, _, _, _, fn) onclick = fn return { initialise = function() end, addToUIManager = function() end } end }
+    DAMN.VehicleMenu.conditionalSlices.toggle_SweeperFunctions({ addSlice = function(_, _, _, fn) action = fn end }, { getPlayerNum = function() return 0 end }, car, "")
+    action()
+    onclick(nil, { internal = "NO" })
+    local afterNo = cleared
+    onclick(nil, { internal = "YES" })
+    check(afterNo == 0 and cleared == 1, "按「否」不清空、按「是」清空")
+
+    print("情境四之九乙：掃街車缺席＝三支補丁零行為")
+    for _, server in ipairs({ true, false }) do
+        out, n = loadSweeper({ "damnlib", "MinidoracatServerPatchFor42" }, server)
+        check(n == 0 and #initModDataHandlers + #gameBootHandlers + #startHandlers == 0 and MSP_SweeperCommandGuard == nil
+            and MSP_SweeperCollect == nil and MSP_SweeperEmptyConfirm == nil, (server and "伺服器" or "玩家端") .. "：不註冊、不設全域表、不印 log")
+    end
+    isServer, isClient, Events, CF8K, ISModalDialog = realServer, realClient, realEvents, nil, nil
+end
+
 -- Lock-Mart M577 砲塔（client/Patches/lockMartM577/MSP_M577Turret.lua）：輪盤 slice 的動作換成原版開關門。上游真檔差分在
 -- scripts/test_m577_turret.lua；這裡守住安裝條件（兩個 MOD 都在才裝）與 installed log。
 local M577 = MEDIA .. "/client/Patches/lockMartM577/MSP_M577Turret.lua"
