@@ -1,22 +1,19 @@
--- 離線測試：LoadGridsquare 瘦身三補丁（Arcadia／damnlib／rSemiTruck）。載入「未修改的」上游檔（本機 Steam 訂閱副本），
+-- 離線測試：LoadGridsquare 瘦身兩補丁（damnlib／rSemiTruck）。載入「未修改的」上游檔（本機 Steam 訂閱副本），
 -- 以同一批 chunk 各跑一次「開關關閉＝上游原樣」與「開關開啟＝補丁」，逐項比對所有副作用，並證明非目標格子不進上游。
 --   lua scripts/test_loadgridsquare_slim.lua             行為等價、邊界、隨機差分
 --   lua scripts/test_loadgridsquare_slim.lua --mutants   另對分派器／索引／上游檔核對植入錯誤，確認差分或回退比對抓得到
 --   lua scripts/test_loadgridsquare_slim.lua --bench     另跑離線每 chunk 成本比較（標準 Lua，非 Kahlua、非實機）
 -- 引擎模擬依 IsoChunk.doLoadGridsquare（IsoChunk.java:3695-3970）：z＝minLevel..maxLevel、x、y 走訪，只處理非 nil 且
--- 有物件的格子，先 MapObjects.loadGridSquare（MapObjects.java:184-218，跳過地上物品）再依註冊順序觸發 LoadGridsquare
--- （Event.java:52-64，每個 callback 各自 protectedCall）；整個 chunk 走完後觸發一次 LoadChunk（:3969）。
+-- 有物件的格子，依註冊順序觸發 LoadGridsquare（Event.java:52-64，每個 callback 各自 protectedCall；這兩個上游不用
+-- MapObjects 圖塊分派，不模擬）；整個 chunk 走完後觸發一次 LoadChunk（:3969）。
 
 local WS = "D:/SteamLibrary/steamapps/workshop/content/108600/"
 local UP = {
-    arcadiaShared = WS .. "3786849936/mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/shared/ArcadiaRefillablePropane_Shared.lua",
-    arcadiaServer = WS .. "3786849936/mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/server/ArcadiaRefillablePropane_Server.lua",
     damn = WS .. "3171167894/mods/damnlib/42.20/media/lua/server/DAMN_Spawns.lua",
     semi = WS .. "3409472393/mods/rSemiTruck/common/media/lua/server/rSemiTruck.GuaranteedSpawns_mil.lua",
 }
 local PATCHES = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/server/Patches/"
 local PATCH = {
-    arcadia = PATCHES .. "ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaDepotSpriteLoad.lua",
     damn = PATCHES .. "damnlib/MSP_DamnSpawnIndex.lua",
     semi = PATCHES .. "rSemiTruck/MSP_SemiTruckSpawnIndex.lua",
     dispatch = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/shared/Patches/MSP_ChunkSquareDispatch.lua",
@@ -102,7 +99,7 @@ local function printedMatching(text)
     return n
 end
 
-local effects, rngState, rngBetweenState, modDataStore, activeMods, spriteCallbacks, counters
+local effects, rngState, rngBetweenState, modDataStore, activeMods, counters
 local function log(line) effects[#effects + 1] = line end
 local function count(name) counters[name] = (counters[name] or 0) + 1 end
 
@@ -139,8 +136,8 @@ local function javaList(items)
 end
 
 local function resetEnv(modList)
-    effects, printed, modDataStore, spriteCallbacks = {}, {}, {}, {}
-    counters = { vehicleContainer = 0, getObjects = 0 }
+    effects, printed, modDataStore = {}, {}, {}
+    counters = { getObjects = 0 }
     rngState, rngBetweenState = 12345, 777
     damnFile = nil
     activeMods = {}
@@ -150,7 +147,6 @@ local function resetEnv(modList)
         log = function() end, printList = function() end,
         itemIsInArray = function(_, arr, value) for _, v in ipairs(arr) do if v == value then return true end end return false end,
     }
-    ArcadiaRefillablePropane, ArcadiaRefillablePropaneServer = nil, nil
     MSP_ChunkSquareDispatch = nil
     SandboxVars = { DAMN = { AllowB = true }, rSemiTruck = {} }
 end
@@ -186,28 +182,7 @@ function addVehicleDebug(script, dir, skin, square)
         square.z, square.id))
     return {}
 end
-MapObjects = {
-    OnLoadWithSprite = function(names, fn)
-        for _, name in ipairs(names) do
-            spriteCallbacks[name] = spriteCallbacks[name] or {}
-            table.insert(spriteCallbacks[name], fn)
-        end
-    end,
-}
-local function newObject(sprite, opts)
-    opts = opts or {}
-    local object = { sprite = sprite, worldItem = opts.worldItem, modData = {}, transmits = 0 }
-    function object:getSprite()
-        if not self.sprite then return nil end
-        -- 專用伺服器上地上物品的 sprite 是空殼，沒有名稱（IsoWorldInventoryObject.java:95,381,418）
-        local name = not self.worldItem and self.sprite or nil
-        return { getName = function() return name end }
-    end
-    function object:getModData() return self.modData end
-    function object:transmitModData() self.transmits = self.transmits + 1 end
-    function object:getObjectIndex() return 0 end
-    return object
-end
+local function newObject(sprite) return { sprite = sprite } end
 
 local nextSquareId = 0
 local function newSquare(x, y, z, objects, opts)
@@ -220,8 +195,6 @@ local function newSquare(x, y, z, objects, opts)
     function square:getZ() return self.z end
     function square:getObjects() counters.getObjects = counters.getObjects + 1; return javaList(self.objects) end
     function square:isVehicleIntersecting() count("isVehicleIntersecting"); return self.intersecting == true end
-    function square:getVehicleContainer() counters.vehicleContainer = counters.vehicleContainer + 1; return opts.vehicle end
-    for _, object in ipairs(objects) do object.getSquare = function() return square end end
     return square
 end
 
@@ -248,13 +221,6 @@ end
 -- IsoChunk.doLoadGridsquare 的一格
 local function loadSquare(square)
     if #square.objects == 0 then return end
-    local snapshot = {}
-    for i, object in ipairs(square.objects) do snapshot[i] = object end
-    for _, object in ipairs(snapshot) do
-        if not object.worldItem and object.sprite then
-            for _, fn in ipairs(spriteCallbacks[object.sprite] or {}) do fn(object) end
-        end
-    end
     trigger(Events.LoadGridsquare, square)
 end
 
@@ -282,7 +248,7 @@ local function chunkOf(square)
     return makeChunk(square.x // 8, square.y // 8, math.min(0, square.z), math.max(0, square.z), { square })
 end
 
--- 依伺服器載入順序：shared → server（Mods= 順序 damnlib #3、rSemiTruck #68、Arcadia #112、本 MOD #118）
+-- 依伺服器載入順序：shared → server（Mods= 順序 damnlib #3、rSemiTruck #68、本 MOD #118）
 local function boot(modList, toggles, opts)
     opts = opts or {}
     resetEnv(modList)
@@ -290,22 +256,18 @@ local function boot(modList, toggles, opts)
     local present = {}
     for _, id in ipairs(modList) do present[id] = true end
     function require(name)
-        if name == "ArcadiaRefillablePropane_Shared" then return ArcadiaRefillablePropane end
         if name == "Patches/MSP_ChunkSquareDispatch" then
             if opts.noDispatchModule then return nil end
             return loadPatch(PATCH.dispatch)
         end
         error("unexpected require " .. name)
     end
-    if present.ArcadiaRefillablePropaneTanks_B42 then dofile(UP.arcadiaShared) end
     local upstreamOrder = opts.semiUpstreamFirst and { "rSemiTruck", "damnlib" } or { "damnlib", "rSemiTruck" }
     for _, id in ipairs(upstreamOrder) do
         if present[id] then dofile(id == "damnlib" and UP.damn or UP.semi) end
     end
-    if present.ArcadiaRefillablePropaneTanks_B42 then dofile(UP.arcadiaServer) end
     if opts.beforePatches then opts.beforePatches() end
     if not opts.noPatches then
-        loadPatch(PATCH.arcadia)
         if opts.semiPatchFirst then loadPatch(PATCH.semi); loadPatch(PATCH.damn) else loadPatch(PATCH.damn); loadPatch(PATCH.semi) end
     end
     SandboxVars.MinidoracatServerPatchFor42 = toggles
@@ -314,9 +276,9 @@ local function boot(modList, toggles, opts)
     trigger(Events.OnInitGlobalModData, false)
 end
 
-local ALL = { "damnlib", "rSemiTruck", "ArcadiaRefillablePropaneTanks_B42", "RavenCreekB42" }
-local ON = { SlimArcadiaLoad = true, SlimDamnlibLoad = true, SlimSemiTruckLoad = true }
-local OFF = { SlimArcadiaLoad = false, SlimDamnlibLoad = false, SlimSemiTruckLoad = false }
+local ALL = { "damnlib", "rSemiTruck", "RavenCreekB42" }
+local ON = { SlimDamnlibLoad = true, SlimSemiTruckLoad = true }
+local OFF = { SlimDamnlibLoad = false, SlimSemiTruckLoad = false }
 
 local function addDamnSpawns()
     if not (DAMN and DAMN.Spawns and DAMN.Spawns.add) then return end
@@ -327,7 +289,6 @@ local function addDamnSpawns()
 end
 
 -- 同一批格子：全部目標、z=1 同座標、鄰格、同 x 異 y、重載、阻擋，外加大量非目標格子
-local anchorSprite, bodySprite = "industry_02_64", "industry_02_65"
 local function buildWorld(nonTargets)
     local squares = {}
     local function add(sq) squares[#squares + 1] = sq end
@@ -343,11 +304,6 @@ local function buildWorld(nonTargets)
     add(newSquare(8200, 9100, 0, plain())) -- 同點重載，這次不阻擋
     add(newSquare(10670, 10411, 0, plain())) -- 已生成過的點重載
     add(newSquare(12449, 4261, 0, {})) -- 目標座標但沒有物件：引擎不觸發
-    add(newSquare(500, 500, 0, { newObject(anchorSprite), newObject(bodySprite), newObject("industry_03_105") }))
-    add(newSquare(501, 500, 0, { newObject(anchorSprite, { worldItem = true }) }))
-    add(newSquare(502, 500, 0, { newObject("location_shop_gas2go_01_65"), newObject(nil) }))
-    add(newSquare(503, 500, 0, { newObject("floors_01_1") }, { vehicle = { getScriptName = function() return "Base.Van" end } }))
-    add(newSquare(500, 500, 0, { newObject(anchorSprite) })) -- 補充站格重載（新物件）
     for i = 1, nonTargets do
         local x, y = 20000 + (i * 7919) % 3000, 20000 + (i * 104729) % 3000
         local objects = {}
@@ -373,18 +329,7 @@ local function run(toggles, modList, world, afterBoot)
         if i == 13 and DAMN.Spawns and DAMN.Spawns.add then DAMN.Spawns:add("Base.Late", 7777, 7777, { chance = 100 }) end
         loadChunk(chunkOf(square))
     end
-    local depots = {}
-    for _, square in ipairs(world) do
-        for _, object in ipairs(square.objects) do
-            local md = object.modData
-            if md.ArcadiaRefillablePropane ~= nil then
-                depots[#depots + 1] = string.format("%d,%d %s amount=%s ver=%s rev=%s tx=%d", square.x, square.y,
-                    object.sprite, tostring(md.ArcadiaRefillablePropaneAmount), tostring(md.ArcadiaRefillablePropaneVersion),
-                    tostring(md.ArcadiaRefillablePropaneRevision), object.transmits)
-            end
-        end
-    end
-    return { effects = effects, depots = depots, store = storeOf() }
+    return { effects = effects, store = storeOf() }
 end
 
 local function same(a, b)
@@ -588,24 +533,22 @@ local function differential(seed)
     return problems, spec
 end
 
--- 1. 行為等價：同一批格子，上游原樣 vs 三補丁全開
+-- 1. 行為等價：同一批格子，上游原樣 vs 兩補丁全開
 rawPrint("情境一：行為等價（上游原樣 vs 補丁）")
 local base = run(OFF, ALL, freshWorld(300))
 local patched = run(ON, ALL, freshWorld(300))
 check("有生成車輛（情境有效）", #base.effects >= 5)
 check("生成車輛與 ModData 傳送序列相同", same(base.effects, patched.effects))
 check("全域 ModData 內容相同", same(base.store, patched.store))
-check("補充站 modData 與傳送次數相同", #base.depots >= 4 and same(base.depots, patched.depots))
-check("三補丁各印一行 installed", printedMatching("installed (") == 3 and printedMatching("spawn index installed") == 2
+check("兩補丁各印一行 installed", printedMatching("installed (") == 2 and printedMatching("spawn index installed") == 2
     and printedMatching("chunk dispatch installed") == 1)
 check("damnlib／rSemiTruck 不再有逐格 LoadGridsquare、改由兩個 LoadChunk 回呼處理",
     #Events.LoadGridsquare.list == 0 and #Events.LoadChunk.list == 2)
 for _, line in ipairs(base.effects) do rawPrint("        base: " .. line) end
-for _, line in ipairs(base.depots) do rawPrint("        depot: " .. line) end
 
 -- 2. 非目標格子不進上游
 rawPrint("情境二：非目標格子不進上游")
-local SPECIAL = 23 -- buildWorld 前 23 格是目標／邊界格，之後全是非目標格子
+local SPECIAL = 18 -- buildWorld 前 18 格是目標／邊界格，之後全是非目標格子
 local function coordCalls(world)
     local x, y = 0, 0
     for i, sq in ipairs(world) do if i > SPECIAL then x = x + sq.xCalls; y = y + sq.yCalls end end
@@ -631,26 +574,14 @@ check("rSemiTruck：非目標 chunk 不進上游、零 LoadGridsquare 分派", y
     and (counters["dispatch:LoadGridsquare"] or 0) == 0)
 check("rSemiTruck：探針拿到 11＋2（Raven Creek）筆", printedMatching("(13 guaranteed spawn locations") == 1)
 
-run(OFF, { "ArcadiaRefillablePropaneTanks_B42" }, freshWorld(500))
-local objectsBase, vehicleBase = counters.getObjects, counters.vehicleContainer
-run(ON, { "ArcadiaRefillablePropaneTanks_B42" }, freshWorld(500))
-check("Arcadia：不再逐格 getObjects／找車", objectsBase >= 500 and vehicleBase >= 500
-    and counters.getObjects == 0 and counters.vehicleContainer == 0)
-check("Arcadia：上游 LoadGridsquare 已移除、無其他 LoadGridsquare", #Events.LoadGridsquare.list == 0)
-
 -- 3. 開關與軟依賴
 rawPrint("情境三：開關、軟依賴、形狀不符、攔截失敗")
 boot({}, ON)
-check("三個上游都沒裝：零註冊、零 log", #Events.OnGameBoot.list == 0 and #Events.LoadGridsquare.list == 0
+check("兩個上游都沒裝：零註冊、零 log", #Events.OnGameBoot.list == 0 and #Events.LoadGridsquare.list == 0
     and #Events.LoadChunk.list == 0 and #printed == 0)
 boot(ALL, OFF, { beforePatches = addDamnSpawns })
-check("開關全關：三行 disabled、上游逐格註冊原樣、無 LoadChunk", printedMatching("disabled by sandbox option") == 3
-    and #Events.LoadGridsquare.list == 3 and #Events.LoadChunk.list == 0)
-for _, truckMod in ipairs({ "B42FRUsedCarsAnimAlpha", "RVs_HeavyDuty_Trailers" }) do -- Filibuster、Arcadia F700
-    boot({ "ArcadiaRefillablePropaneTanks_B42", truckMod }, ON)
-    check("丙烷車 MOD " .. truckMod .. " 啟用：Arcadia 補丁不裝、上游原樣",
-        printedMatching("propane truck mod is active") == 1 and #Events.LoadGridsquare.list == 1)
-end
+check("開關全關：兩行 disabled、上游逐格註冊原樣、無 LoadChunk", printedMatching("disabled by sandbox option") == 2
+    and #Events.LoadGridsquare.list == 2 and #Events.LoadChunk.list == 0)
 boot({ "rSemiTruck" }, ON)
 check("rSemiTruck：Add 在 OnInitGlobalModData 後換回、上游改走 LoadChunk", #Events.LoadGridsquare.list == 0
     and #Events.LoadChunk.list == 1)
@@ -861,7 +792,7 @@ local function fullChunk(wx, wy)
 end
 local function callsPerChunk(toggles, noPatches)
     boot({ "damnlib", "rSemiTruck", "RavenCreekB42" }, toggles, { beforePatches = addDamnSpawns, noPatches = noPatches })
-    counters = { vehicleContainer = 0, getObjects = 0 }
+    counters = { getObjects = 0 }
     for i = 1, 10 do loadChunk(fullChunk(4000 + i, 4000)) end
     local c = {}
     for k, v in pairs(counters) do c[k] = v / 10 end
@@ -963,10 +894,9 @@ if arg and arg[1] == "--bench" then
         local upstream, slim = timed(modList, nil, true) - floor, timed(modList, ON) - floor
         rawPrint(string.format("  %-10s 上游 %8.0f ns/chunk → 補丁 %8.0f ns/chunk", label, upstream, slim))
     end
-    bench("Arcadia", { "ArcadiaRefillablePropaneTanks_B42" })
     bench("damnlib", { "damnlib" })
     bench("rSemiTruck", SEMI_MODS)
-    bench("三者合計", ALL)
+    bench("兩者合計", ALL)
 end
 
 rawPrint(string.format("\n%d passed, %d failed", pass, fail))

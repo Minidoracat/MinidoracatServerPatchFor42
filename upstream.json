@@ -87,11 +87,9 @@
       "wid": "3786849936",
       "mod_id": "ArcadiaRefillablePropaneTanks_B42",
       "name": "Arcadia Refillable Propane Tanks",
-      "acked_time_updated": 1798463576,
-      "patches": [
-        "server/Patches/ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaDepotSpriteLoad.lua"
-      ],
-      "recheck": "核對檔 sha256 前 12 碼：Server.lua 70be0d8e6352（1.9.9，onLoadGridSquare 在 :441-457；補丁檔頭寫的是舊行號）、Shared.lua 3df90e57bb7b。Server.onLoadGridSquare 是否仍只做兩件事（對 PERSISTENT_ANCHOR_SPRITES 且 isSpriteCategoryEnabled 的物件呼叫 ensureDepot；getVehicleContainer 找丙烷車交給 initializeFilibusterTankTwo 做 Tank 2 初始化）且仍以 Events.LoadGridsquare.Add(Server.onLoadGridSquare) 註冊；若新增其他逐格工作或改用匿名函式註冊，本補丁要跟著改或退場；PERSISTENT_ANCHOR_SPRITES 是否仍在 shared 載入時建完（OnGameBoot 取快照）；getFilibusterPropanePart 是否仍經 getPropaneVehicleProfile 以車種 MOD 啟用為前置（1.9.2 有兩種：isFilibusterModActive、isArcadiaPropaneVehicleModActive）；新增車種或改了 MOD 判定，要把它加進補丁的不安裝條件；若新增高於 42 的版本目錄要改看那一份；作者若自己改用 MapObjects 或過濾，本補丁退場",
+      "acked_time_updated": 1798688621,
+      "patches": [],
+      "recheck": "目前沒有補丁用這個上游：MSP_ArcadiaDepotSpriteLoad 在 42.23.0-0.6.30 退場，因為上游 2026-12-31 版（版號仍 1.9.9；Server.lua sha256 前 12 碼 0bd2aec97758，Shared.lua 3df90e57bb7b 沒變）自己改用 MapObjects.OnLoadWithSprite（:457-475，優先度 27893），只有讀不到模組清單、清單裡沒有自己，或丙烷車 MOD（Filibuster、Arcadia F700）啟用時才逐格找車（:477-489）。還留著追蹤，是因為卡 #860 還沒併回 main 的補丁要用這份快照；那張卡決定不做時，這一筆和 upstream/3786849936* 一起刪。在那之前有更新：看沒有丙烷車 MOD 時是否仍不掛 Events.LoadGridsquare、補充站存量是否仍由 ensureDepot 建；又改回逐格掃描，就從 git 歷史取回退場的補丁和測試。",
       "watch_files": [
         "mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/server/ArcadiaRefillablePropane_Server.lua",
         "mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/shared/ArcadiaRefillablePropane_Shared.lua",

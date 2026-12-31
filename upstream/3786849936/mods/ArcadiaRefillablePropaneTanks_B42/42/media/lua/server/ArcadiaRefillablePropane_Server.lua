@@ -452,8 +452,41 @@ function Server.onLoadGridSquare(square)
     if vehicle then Server.initializeFilibusterTankTwo(vehicle) end
 end
 
+-- B42 dispatches the actual world object on both new and reloaded squares.
+-- Recheck category and sprite at dispatch, preserving dynamic sandbox settings.
+local function loadDepotAnchor(object)
+    if Depot.isPersistentAnchorObject(object) then Server.ensureDepot(object) end
+end
+
+local function loadTruck(square)
+    local vehicle = square and square.getVehicleContainer and square:getVehicleContainer()
+    if vehicle then Server.initializeFilibusterTankTwo(vehicle) end
+end
+
+local function registerAnchors()
+    if not MapObjects or not MapObjects.OnLoadWithSprite then return false end
+    for name, enabled in pairs(Depot.PERSISTENT_ANCHOR_SPRITES) do
+        if enabled then
+            local ok = pcall(MapObjects.OnLoadWithSprite, name, loadDepotAnchor, 27893)
+            if not ok then return false end
+        end
+    end
+    return true
+end
+
 if Events and Events.LoadGridsquare then
-    Events.LoadGridsquare.Add(Server.onLoadGridSquare)
+    if not registerAnchors() then
+        -- Compatibility fallback, including older builds without MapObjects.
+        Events.LoadGridsquare.Add(Server.onLoadGridSquare)
+    else
+        -- Leave vehicle detection active if the mod list is unavailable or
+        -- incomplete. Either supported truck provider can own Tank 2.
+        local mods = getActivatedMods and getActivatedMods()
+        if not mods or not mods.contains or not mods:contains("ArcadiaRefillablePropaneTanks_B42")
+                or Depot.isFilibusterModActive() or Depot.isArcadiaPropaneVehicleModActive() then
+            Events.LoadGridsquare.Add(loadTruck)
+        end
+    end
 end
 
 return Server

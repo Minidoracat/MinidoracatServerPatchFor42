@@ -12,6 +12,14 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 變更
+
+- **Arcadia Refillable Propane Tanks（可補充丙烷罐）載入新區域時的額外檢查，改由它自己減少**：它在 12 月 31 日的更新做了同一件事，本 MOD 不再重複做。補充站的位置、存量和用法都沒有變。
+
+> 技術要點：需要 Arcadia Refillable Propane Tanks 2026-12-31 起的版本（Steam 會自動更新）。沙盒選項「減輕區域載入負擔：Arcadia 丙烷補充站」（`SlimArcadiaLoad`）跟著拿掉，設定檔裡留著舊值沒有影響。伺服器啟動時不再印 `[ArcadiaRefillablePropaneTanks_B42] sprite load` 開頭的那一行。
+
 ## [42.23.0-0.6.29] - 2026-12-30
 
 ### 變更
