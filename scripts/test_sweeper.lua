@@ -574,6 +574,15 @@ local function suite()
     local _, notes = table.concat(a.me.halo, "|"):gsub("TrunkFull", "")
     check("放不下的旁邊有更輕的：同一秒內照收，幾種重量放不下也只提示一次", s:trunkIds() == "3" and notes == 1, notes .. " 次")
 
+    -- 滿了之後後車廂清出空間：不用等滿一秒
+    s, a = game({ world = pile(1, 2), capacity = 2 })
+    for _, side in ipairs({ s, a }) do side:trunk().items = { newItem({ id = 90, weight = 2 }) } end
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(200)
+    local held = s:trunkIds()
+    send("driver", "clearTrunk", { vehicleId = 7, container = "CF8KTrunk" })
+    advance(500)
+    check("滿了之後清空：半秒內就繼續收", held == "90" and s:trunkIds() == "1", s:trunkIds())
+
     -- 重的（裝了東西的包）：看實際重量，不看顯示的重量
     s, a = game({ world = { ["100,100"] = { { id = 1, weight = 20, shown = 1 } } }, capacity = 10 })
     board(a, 7) a.G.CF8K.Sweeper:start() advance(3000)
@@ -890,13 +899,14 @@ if arg and arg[1] == "--mutants" then
         { "換車後還等舊車的", "collect", { "a.car == S.currentVehicle and ", "" } },
         { "放不下的擋住後面的", "collect", { "            self:trunkFull()\n        end\n        return false", "            self:trunkFull()\n        end\n        return true" } },
         { "每次更新都提示", "collect", { "if now >= fullTill then", "if true then" } },
-        { "放不下的每件每次都問", "collect", { "if now < fullTill and weight >= tooHeavy then return false end", "" } },
+        { "放不下的每件每次都問", "collect", { "if now < fullTill and size == fullSize and weight >= tooHeavy then return false end", "" } },
         { "放不下一件就都不問", "collect", { " and weight >= tooHeavy then", " then" } },
+        { "清出空間也等滿一秒", "collect", { " and size == fullSize", "" } },
         { "剩餘空間自己比", "collect", { "if trunk:hasRoomFor(nil, pendingWeight() + weight) then", "if self:getSpaceRemaining() >= weight then" } },
         { "停掃不送剩下的", "collect", { "            CF8K:flushItemMoveBuffer()\n", "" } },
         { "逾時不放手", "collect", { "and getTimestampMs() < a.till", "" } },
         { "不扣等回覆的重量", "collect", { "        return weight\n", "        return 0\n" } },
-        { "用顯示的重量", "collect", { "local weight, now = item:getUnequippedWeight()", "local weight, now = item:getWeight()" } },
+        { "用顯示的重量", "collect", { "now, size = item:getUnequippedWeight()", "now, size = item:getWeight()" } },
         { "玩家端不看安全屋", "collect", { "SafeHouse.isSafehouseAllowLoot(worldItem:getSquare(), CF8K:getPlayer())", "true" } },
         { "玩家端不看收不收得了", "collect", { "not trunk:isItemAllowed(item)", "false" } },
         { "雜物照上游收", "collect", { 'kind ~= "Tiles" and ', "" } },

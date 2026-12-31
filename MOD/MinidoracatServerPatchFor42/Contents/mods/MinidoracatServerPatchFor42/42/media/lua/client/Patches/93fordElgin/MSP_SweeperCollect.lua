@@ -44,7 +44,7 @@ local function install()
     if MSP_SweeperCollect and S.removeWorldItem == MSP_SweeperCollect.wrapper.removeWorldItem then return end
 
     local asked = {} -- 等回覆中，[物品編號] = { item, weight, car, till }；換了車就不等舊車的
-    local tooHeavy, fullTill = 0, 0 -- 這一秒內已知放不下的最輕重量
+    local tooHeavy, fullTill, fullSize = 0, 0, 0 -- 這一秒內、後車廂還是這麼多件時，已知放不下的最輕重量
     local function waiting(item)
         local a = asked[item:getID()]
         return a ~= nil and a.car == S.currentVehicle and getTimestampMs() < a.till and a.item:getWorldItem() ~= nil
@@ -85,10 +85,10 @@ local function install()
             or not SafeHouse.isSafehouseAllowLoot(worldItem:getSquare(), CF8K:getPlayer())
             or not original.worldItemIsValid(self, worldItem, x, y) then return false end
         -- 放不下時每次更新都會把旁邊每一件問一遍，hasRoomFor 又會加總整個後車廂：一秒內一樣重或更重的不再問，提示也一秒一次
-        local weight, now = item:getUnequippedWeight(), getTimestampMs()
-        if now < fullTill and weight >= tooHeavy then return false end
+        local weight, now, size = item:getUnequippedWeight(), getTimestampMs(), trunk:getItems():size()
+        if now < fullTill and size == fullSize and weight >= tooHeavy then return false end
         if trunk:hasRoomFor(nil, pendingWeight() + weight) then return true end
-        tooHeavy = weight
+        tooHeavy, fullSize = weight, size
         if now >= fullTill then
             fullTill = now + 1000
             self:trunkFull()
