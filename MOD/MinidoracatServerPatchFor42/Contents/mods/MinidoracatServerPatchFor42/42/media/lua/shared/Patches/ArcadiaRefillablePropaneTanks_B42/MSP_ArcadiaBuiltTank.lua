@@ -69,7 +69,8 @@ local function nothing() end
 local function routed(Depot)
     local original, name, asked = Depot.getSpriteName, "industry_02_64", false
     local probe = { getSprite = nothing, getSquare = nothing, transmitModData = nothing, getModData = function() return {} end }
-    Depot.getSpriteName = function()
+    Depot.getSpriteName = function(object)
+        if object ~= probe then return nil end -- 上游若改成 Depot:getSpriteName(物件)，第一個參數就不是物件
         asked = true
         return name
     end

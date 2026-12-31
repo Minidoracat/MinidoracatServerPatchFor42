@@ -26,8 +26,9 @@
   - 照配方蓋出來的儲罐只用 Machinery 自己的丙烷儲存，右鍵選單不再出現丙烷補充站的選項。
   - Machinery 的丙烷儲存功能不變，地圖原有的工業丙烷儲罐照舊。
   - 已經當成補充站在用的自建儲罐照舊能用，存量不變。
+  - 伺服器和玩家都更新、伺服器重新啟動後生效。
 
-> 技術要點：伺服器與客戶端都要更新，伺服器重新啟動後生效。兩端各印一行 `[ArcadiaRefillablePropaneTanks_B42] built tank check installed`；印 `built tank check NOT installed` 表示丙烷罐 MOD 改版了，這一項自動停用。沒裝 Arcadia Refillable Propane Tanks 時沒有作用。
+> 技術要點：兩端各印一行 `[ArcadiaRefillablePropaneTanks_B42] built tank check installed`；印 `built tank check NOT installed` 表示丙烷罐 MOD 改版了，這一項自動停用。沒裝 Arcadia Refillable Propane Tanks 時沒有作用。
 
 ## [42.23.0-0.6.29] - 2026-12-30
 

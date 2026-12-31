@@ -6,8 +6,11 @@
 -- 載入一格先跑 MapObjects 的圖塊分派再觸發 LoadGridsquare（IsoChunk.java doLoadGridsquare）。
 
 local WS = "D:/SteamLibrary/steamapps/workshop/content/108600/"
-local ARCADIA = WS .. "3786849936/mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/"
-local TANK_SCRIPT = WS .. "3780027195/mods/Machinery/42/media/scripts/entities/machinery_propane_storage.txt"
+local U = dofile("scripts/lib_upstream_version.lua")
+local ARCADIA = WS .. "3786849936/mods/ArcadiaRefillablePropaneTanks_B42/"
+ARCADIA = ARCADIA .. U.pick(ARCADIA) .. "/media/lua/"
+local TANK_SCRIPT = WS .. "3780027195/mods/Machinery/"
+TANK_SCRIPT = TANK_SCRIPT .. U.pick(TANK_SCRIPT) .. "/media/scripts/entities/machinery_propane_storage.txt"
 local LUA = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/"
 local PATCH = LUA .. "shared/Patches/ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaBuiltTank.lua"
 local MOD = "ArcadiaRefillablePropaneTanks_B42"
@@ -62,7 +65,7 @@ for _, halves in pairs(HALVES) do
 end
 
 -- ===== 假引擎 =====
-local activeMods, client, server, spriteCallbacks, squares, extraLookups, rng, replies, menuShown
+local activeMods, client, server, spriteCallbacks, priorities, squares, extraLookups, rng, replies, menuShown
 
 local function newEvent()
     local list = {}
@@ -98,8 +101,12 @@ function getCell()
         return squares[x .. "," .. y .. "," .. z]
     end }
 end
-MapObjects = { OnLoadWithSprite = function(names, fn) -- 圖塊名收單一字串或一張表
-    for _, name in ipairs(type(names) == "string" and { names } or names) do spriteCallbacks[name] = spriteCallbacks[name] or {}; table.insert(spriteCallbacks[name], fn) end
+MapObjects = { OnLoadWithSprite = function(names, fn, priority) -- 圖塊名收單一字串或一張表
+    for _, name in ipairs(type(names) == "string" and { names } or names) do
+        spriteCallbacks[name] = spriteCallbacks[name] or {}
+        table.insert(spriteCallbacks[name], fn)
+        priorities[name] = priority
+    end
 end }
 ISWorldObjectContextMenu = { setTest = function() menuShown = true; return true end }
 ISBaseTimedAction = { derive = function(self) local t = setmetatable({}, { __index = self }); t.__index = t; return t end,
@@ -182,8 +189,9 @@ local function boot(opts)
     opts = opts or {}
     local mode = opts.mode or "server"
     client, server = mode == "client", mode == "server"
-    activeMods, spriteCallbacks, squares, printed, replies, extraLookups, rng = {}, {}, {}, {}, {}, 0, 12345
+    activeMods, spriteCallbacks, priorities, squares, printed, replies, extraLookups, rng = {}, {}, {}, {}, {}, {}, 0, 12345
     caughtErrors = 0
+    PLAYER = newPlayer(0, 0, {}) -- 沒有玩家時上游的選單直接 return，「沒有選單」的檢查會白過
     for _, prefix in ipairs(opts.ids or { "", "\\" }) do
         for _, id in ipairs(opts.mods or {}) do activeMods[prefix .. id] = true end
         if not opts.absent then activeMods[prefix .. MOD] = true end
@@ -280,6 +288,9 @@ local function suite()
         if (ArcadiaRefillablePropane.SHARED_TANK_ANCHORS[name] or name) ~= anchor then same = false end
     end
     check("前提：Machinery 四個朝向共 32 張圖，上游認其中 12 張、錨點分組相同", total == 32 and known == 12 and same)
+    -- 同圖塊同優先度時後登記的蓋掉先登記的（MapObjects.java:148-151）；test_machinery_command_guard.lua 用這個數字確認 Machinery 不會撞到
+    check("前提：上游載入登記的優先度仍是 27893", priorities.industry_02_64 == 27893 and priorities.industry_02_66 == 27893
+        and priorities.industry_02_281 == 27893)
 
     -- 2. 載入
     for _, l in ipairs(LOADERS) do
@@ -480,6 +491,13 @@ local function suite()
         { "283 改歸別的錨點", function(D) D.SHARED_TANK_ANCHORS.industry_02_283 = "industry_02_282" end },
         { "66 改歸 64", function(D) D.SHARED_TANK_ANCHORS.industry_02_66 = "industry_02_64" end },
         { "新增 285 並歸給 281", function(D) D.SPRITES.industry_02_285 = true; D.SHARED_TANK_ANCHORS.industry_02_285 = "industry_02_281" end },
+        { "getSpriteName 改成 Depot:getSpriteName(物件)", function(D)
+            local get = D.getSpriteName
+            D.getSpriteName = function(_, o) return get(o) end
+            D.isDepotObject = function(o) return D.SPRITES[D:getSpriteName(o) or ""] == true end
+            D.isPersistentAnchorObject = function(o) return D.PERSISTENT_ANCHOR_SPRITES[D:getSpriteName(o) or ""] == true end
+            D.resolveDepotObject = function(o) return D.isDepotObject(o) and o or nil end
+        end },
         { "isDepotObject 不見了", function(D) D.isDepotObject = nil end },
         { "isDepotObject 改成直接讀物件", function(D)
             local get = D.getSpriteName
@@ -521,6 +539,7 @@ local function suite()
     end
 end
 
+rawPrint("上游：" .. ARCADIA .. "\n      " .. TANK_SCRIPT)
 suite()
 rawPrint(string.format("%d passed, %d failed", pass, #failures))
 local failed = #failures > 0
@@ -545,6 +564,7 @@ if arg[1] == "--mutants" then
         { "不比錨點分組", "(anchors[name] or name) ~= (own[3] or name)", "false" },
         { "只比罐身的分組", "(anchors[name] or name) ~= (own[3] or name)", "own[3] and anchors[name] ~= own[3]" },
         { "不看 ensureDepot 有沒有查過", "ensureDepot(probe) and asked", "ensureDepot(probe)" },
+        { "不看問的是不是假物件", "if object ~= probe then return nil end", "" },
         { "假物件沒有方法", "local probe = { getSprite = nothing, getSquare = nothing, transmitModData = nothing, getModData = function() return {} end }", "local probe = {}" },
         { "不檢查 ensureDepot", "return isClient() or not ArcadiaRefillablePropaneServer.ensureDepot(probe) and asked", "return true" },
         { "不擋重複安裝", "if MSP_ArcadiaBuiltTank then return end", "" },
