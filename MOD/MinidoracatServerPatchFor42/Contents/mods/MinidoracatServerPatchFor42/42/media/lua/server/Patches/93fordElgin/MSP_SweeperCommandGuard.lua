@@ -38,7 +38,7 @@ if not (mods:contains("93fordElgin") or mods:contains("\\93fordElgin")) then ret
 local CARS = { ["Base.93fordElgin"] = true, ["Base.93fordElginSpec"] = true }
 local TRUNK, BRUSHES = "CF8KTrunk", "CF8KBrushes"
 local BLOOD_FAR, ITEM_FAR = 50, 30 -- 格；開車時伺服器上的車位會落後
-local MAX_ITEMS = 20 -- 一批最多幾件；上游的緩衝滿 5 件就送
+local MAX_ITEMS = 20 -- 一批最多收幾件；上游的緩衝滿 5 件就送
 
 local function isPowerOfTen(n)
     local p = 1
@@ -68,8 +68,9 @@ end
 
 -- 收一件。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是正常情況，不收也不算拒絕：東西留在地上，玩家端晚點會再要一次
 local function collect(player, v, trunk, d)
-    if type(d) ~= "table" or not near(v, d.x, d.y, ITEM_FAR) then return "bad item" end
+    if type(d) ~= "table" or type(d.vehicleId) ~= "number" then return "bad item" end
     if d.vehicleId ~= v:getId() then return end
+    if not near(v, d.x, d.y, ITEM_FAR) then return "bad item" end
     local square = getCell():getGridSquare(d.x, d.y, 0)
     if not square then return end
     local objects, worldItem, before = square:getObjects(), nil, 0

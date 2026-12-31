@@ -80,6 +80,7 @@ local function newContainer(capacity)
     function c:isItemAllowed(i) return i.class ~= "AnimalInventoryItem" end
     -- 物品或重量兩種寫法；引擎先把已裝的重量四捨五入到小數兩位再比（ItemContainer.java:156-159）
     function c:hasRoomFor(_, i)
+        self.asked = (self.asked or 0) + 1
         local w = type(i) == "number" and i or self:isItemAllowed(i) and i:getUnequippedWeight() or 1 / 0
         return math.floor(self:getCapacityWeight() * 100 + 0.5) / 100 + w <= self.capacity
     end
@@ -225,7 +226,7 @@ local function newSide(kind, opts)
             function p:getItemContainer() return container end
             function p:getDoor() return door end
             function p:getContainerCapacity() return container.capacity end
-            function p:setContainerContentAmount(n) self.content = n end
+            function p:setContainerContentAmount(n) self.content, self.updates = n, (self.updates or 0) + 1 end
             v.parts[pid] = p
         end
         part("CF8KTrunk", newContainer(opts.capacity or 400))
@@ -560,7 +561,18 @@ local function suite()
         and a:square(100, 100):ids() == s:square(100, 100):ids() and #s:square(100, 100):getWorldObjects().raw == 3 and refused(s) == 0)
     check("車廂滿時有提示", table.concat(a.me.halo, "|"):find("TrunkFull", 1, true) ~= nil)
     move("driver", { item(8), item(9), item(10) })
-    check("車廂滿了直接要：伺服器不收", #s:trunk().items == 7 and refused(s) == 0)
+    local updates = s.vehicles[7].parts.CF8KTrunk.updates
+    move("driver", { item(8) })
+    check("車廂滿了直接要：伺服器不收，也不重算車重", #s:trunk().items == 7 and refused(s) == 0 and s.vehicles[7].parts.CF8KTrunk.updates == updates)
+
+    -- 滿了停在一堆東西旁：一秒內一樣重的只問一次；比較輕的照收
+    s, a = game({ world = pile(100, 3), capacity = 2 })
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(3000)
+    check("滿了停在 100 件一樣重的東西旁 3 秒：最多問 4 次放不放得下", a:trunk().asked >= 2 and a:trunk().asked <= 4, a:trunk().asked .. " 次")
+    s, a = game({ world = { ["99,99"] = { { id = 1, weight = 9 } }, ["100,100"] = { { id = 2, weight = 3 }, { id = 3, weight = 1 } } }, capacity = 2 })
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(900)
+    local _, notes = table.concat(a.me.halo, "|"):gsub("TrunkFull", "")
+    check("放不下的旁邊有更輕的：同一秒內照收，幾種重量放不下也只提示一次", s:trunkIds() == "3" and notes == 1, notes .. " 次")
 
     -- 重的（裝了東西的包）：看實際重量，不看顯示的重量
     s, a = game({ world = { ["100,100"] = { { id = 1, weight = 20, shown = 1 } } }, capacity = 10 })
@@ -661,6 +673,8 @@ local function suite()
     move("driver", { item(1, 1, { x = 0 / 0 }) }) move("driver", { item(1, 1, { x = "100" }) }) move("driver", { item(1, 1, { x = 131 }) })
     move("driver", { item(1, 1, { y = 69 }) })
     check("座標不是數、超過 30 格：拒絕", refused(s) == 7)
+    move("driver", { item(1, 1, { vehicleId = 8, x = 500 }) })
+    check("上一台車留下的：再遠也不收、不算拒絕", refused(s) == 7 and s:trunkIds() == "")
     move("driver", { {} }) move("driver", "x") move("driver", nil)
     move("friend", { item(1) })
     local many = {}
@@ -779,9 +793,10 @@ local function suite()
         sides[1] = c
         loadModal(c)
         c.me.v = c.vehicles[7] c:fire("OnEnterVehicle", c.me)
+        c:trunk().items = { newItem({ id = 1, weight = 1 }) }
         slices(c).IGUI_StreetSweeper_EmptyTrunk.action()
         c.dialog.no:press()
-        check("對照：上游原樣按「否」會清空", commands.clearTrunk == 1)
+        check("對照：上游原樣按「否」會清空", commands.clearTrunk == 1 and #c:trunk().items == 0)
     end
 
     -- 選單其他片照上游；多人不顯示自動刪除
@@ -851,6 +866,8 @@ if arg and arg[1] == "--mutants" then
         { "清空後不更新重量", "guard", { "part:setContainerContentAmount(part:getItemContainer():getCapacityWeight())", "" } },
         { "收進來還指著地上", "guard", { "    item:setWorldItem(nil)\n", "" } },
         { "一批不限件數", "guard", { 'if #args.items > MAX_ITEMS then return "too many items" end', "" } },
+        { "沒收到也重算車重", "guard", { "if trunk:getItems():size() ~= n then", "if true then" } },
+        { "上一台車留下的算拒絕", "guard", { 'type(d.vehicleId) ~= "number" then', 'not near(v, d.x, d.y, ITEM_FAR) then' } },
         { "刷子的編號不核對", "guard", { "v:getId() ~= args.vehicleId or args.brushesPartId", "args.brushesPartId" } },
         { "帳號原樣印", "guard", { "clip(who)", "who" } },
         { "座標不檢查型別", "guard", { 'type(x) == "number" and type(y) == "number" and ', "" } },
@@ -872,12 +889,14 @@ if arg and arg[1] == "--mutants" then
         { "等回覆中照樣再要", "collect", { "if waiting(item) or not trunk", "if not trunk" } },
         { "換車後還等舊車的", "collect", { "a.car == S.currentVehicle and ", "" } },
         { "放不下的擋住後面的", "collect", { "            self:trunkFull()\n        end\n        return false", "            self:trunkFull()\n        end\n        return true" } },
-        { "每次更新都提示", "collect", { "if getTimestampMs() >= fullAt then", "if true then" } },
-        { "剩餘空間自己比", "collect", { "if trunk:hasRoomFor(nil, pendingWeight() + item:getUnequippedWeight()) then", "if self:getSpaceRemaining() >= item:getUnequippedWeight() then" } },
+        { "每次更新都提示", "collect", { "if now >= fullTill then", "if true then" } },
+        { "放不下的每件每次都問", "collect", { "if now < fullTill and weight >= tooHeavy then return false end", "" } },
+        { "放不下一件就都不問", "collect", { " and weight >= tooHeavy then", " then" } },
+        { "剩餘空間自己比", "collect", { "if trunk:hasRoomFor(nil, pendingWeight() + weight) then", "if self:getSpaceRemaining() >= weight then" } },
         { "停掃不送剩下的", "collect", { "            CF8K:flushItemMoveBuffer()\n", "" } },
         { "逾時不放手", "collect", { "and getTimestampMs() < a.till", "" } },
         { "不扣等回覆的重量", "collect", { "        return weight\n", "        return 0\n" } },
-        { "用顯示的重量", "collect", { "pendingWeight() + item:getUnequippedWeight()", "pendingWeight() + item:getWeight()" } },
+        { "用顯示的重量", "collect", { "local weight, now = item:getUnequippedWeight()", "local weight, now = item:getWeight()" } },
         { "玩家端不看安全屋", "collect", { "SafeHouse.isSafehouseAllowLoot(worldItem:getSquare(), CF8K:getPlayer())", "true" } },
         { "玩家端不看收不收得了", "collect", { "not trunk:isItemAllowed(item)", "false" } },
         { "雜物照上游收", "collect", { 'kind ~= "Tiles" and ', "" } },
