@@ -87,12 +87,11 @@
       "wid": "3786849936",
       "mod_id": "ArcadiaRefillablePropaneTanks_B42",
       "name": "Arcadia Refillable Propane Tanks",
-      "acked_time_updated": 1798463576,
+      "acked_time_updated": 1798688621,
       "patches": [
-        "server/Patches/ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaDepotSpriteLoad.lua",
         "shared/Patches/ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaBuiltTank.lua"
       ],
-      "recheck": "核對檔 sha256 前 12 碼：Server.lua 70be0d8e6352（1.9.9，onLoadGridSquare 在 :441-457；補丁檔頭寫的是舊行號）、Shared.lua 3df90e57bb7b。Server.onLoadGridSquare 是否仍只做兩件事（對 PERSISTENT_ANCHOR_SPRITES 且 isSpriteCategoryEnabled 的物件呼叫 ensureDepot；getVehicleContainer 找丙烷車交給 initializeFilibusterTankTwo 做 Tank 2 初始化）且仍以 Events.LoadGridsquare.Add(Server.onLoadGridSquare) 註冊；若新增其他逐格工作或改用匿名函式註冊，本補丁要跟著改或退場；PERSISTENT_ANCHOR_SPRITES 是否仍在 shared 載入時建完（OnGameBoot 取快照）；getFilibusterPropanePart 是否仍經 getPropaneVehicleProfile 以車種 MOD 啟用為前置（1.9.2 有兩種：isFilibusterModActive、isArcadiaPropaneVehicleModActive）；新增車種或改了 MOD 判定，要把它加進補丁的不安裝條件；若新增高於 42 的版本目錄要改看那一份；作者若自己改用 MapObjects 或過濾，本補丁退場。MSP_ArcadiaBuiltTank（shared，客戶端與伺服器都裝）包 Depot.getSpriteName，更新後跑 lua scripts/test_arcadia_built_tank.lua --mutants；FAIL 就照上游改補丁。測試不會自己發現的要人看：除了 Server.ensureDepot 有沒有新增別的起始存量入口；Server.completeTimedAction、completeItemToDepot、completeDepotToVehicle、completeVehicleToDepot 與 onLoadGridSquare 是否仍先 resolveDepotObject／ensureDepot 才動存量；有沒有新的檢查不經 getSpriteName 就認儲罐；SPRITES、PERSISTENT_ANCHOR_SPRITES 有沒有新增工業儲罐圖塊（要補進補丁的 OWN）。存量鍵 MODDATA_AMOUNT 或 SHARED_TANK_ANCHORS 裡 industry_02 的分組變了，補丁自己會停用。作者自己分得出自建與地圖儲罐，本補丁退場",
+      "recheck": "核對檔 sha256 前 12 碼：Server.lua 0bd2aec97758（2026-12-31 版，版號仍 1.9.9）、Shared.lua 3df90e57bb7b。MSP_ArcadiaBuiltTank（shared，客戶端與伺服器都裝）包 Depot.getSpriteName，更新後跑 lua scripts/test_arcadia_built_tank.lua --mutants；FAIL 就照上游改補丁。測試不會自己發現的要人看：載入時（loadDepotAnchor :457-459、退回用的 onLoadGridSquare）是否仍先經 Depot.isPersistentAnchorObject 才呼叫 ensureDepot；除了 Server.ensureDepot 有沒有新增別的起始存量入口；Server.completeTimedAction、completeItemToDepot、completeDepotToVehicle、completeVehicleToDepot 是否仍先 resolveDepotObject／ensureDepot 才動存量；有沒有新的檢查不經 getSpriteName 就認儲罐；SPRITES、PERSISTENT_ANCHOR_SPRITES 有沒有新增工業儲罐圖塊（要補進補丁的 OWN）。存量鍵 MODDATA_AMOUNT 或 SHARED_TANK_ANCHORS 裡 industry_02 的分組變了，補丁自己會停用。作者自己分得出自建與地圖儲罐，本補丁退場。載入瘦身 MSP_ArcadiaDepotSpriteLoad 在 42.23.0-0.6.30 退場，因為這一版自己改用 MapObjects.OnLoadWithSprite（:457-475，優先度 27893）；圖塊登記失敗時退回整格掃描，登記成功時只有讀不到模組清單、清單裡沒有自己，或丙烷車 MOD（Filibuster、Arcadia F700）啟用才逐格找車（:477-489）。沒有丙烷車 MOD 時又掛回 Events.LoadGridsquare，就從 git 歷史取回退場的補丁和測試。",
       "watch_files": [
         "mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/server/ArcadiaRefillablePropane_Server.lua",
         "mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/shared/ArcadiaRefillablePropane_Shared.lua",

@@ -10,7 +10,6 @@ local ARCADIA = WS .. "3786849936/mods/ArcadiaRefillablePropaneTanks_B42/42/medi
 local TANK_SCRIPT = WS .. "3780027195/mods/Machinery/42/media/scripts/entities/machinery_propane_storage.txt"
 local LUA = "MOD/MinidoracatServerPatchFor42/Contents/mods/MinidoracatServerPatchFor42/42/media/lua/"
 local PATCH = LUA .. "shared/Patches/ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaBuiltTank.lua"
-local SLIM = LUA .. "server/Patches/ArcadiaRefillablePropaneTanks_B42/MSP_ArcadiaDepotSpriteLoad.lua"
 local MOD = "ArcadiaRefillablePropaneTanks_B42"
 local CAP = 1000
 
@@ -177,7 +176,7 @@ function pcall(...)
     return table.unpack(r, 1, r.n)
 end
 
--- opts：patch（預設裝）、slim（SlimArcadiaLoad，預設開）、mods（額外啟用的 MOD）、mode（server／client／sp）、before（裝補丁前改上游）、
+-- opts：patch（預設裝）、scan（拿掉 MapObjects，上游退回逐格掃描）、mods（額外啟用的 MOD）、mode（server／client／sp）、before（裝補丁前改上游）、
 -- absent（上游沒啟用）、ids（MOD 清單怎麼寫 ID：預設裸的與帶反斜線的都有）
 local function boot(opts)
     opts = opts or {}
@@ -191,11 +190,13 @@ local function boot(opts)
     end
     Events = setmetatable({}, { __index = function(t, k) local e = newEvent(); rawset(t, k, e); return e end })
     ArcadiaRefillablePropane, ArcadiaRefillablePropaneServer, ArcadiaRefillablePropaneClient, MSP_ArcadiaBuiltTank = nil, nil, nil, nil
-    SandboxVars = { ArcadiaRefillablePropaneTanks = { Capacity = CAP }, MinidoracatServerPatchFor42 = { SlimArcadiaLoad = opts.slim ~= false } }
+    SandboxVars = { ArcadiaRefillablePropaneTanks = { Capacity = CAP } }
     function require() return ArcadiaRefillablePropane end
     local function loadServer()
+        local M = MapObjects
+        if opts.scan then MapObjects = nil end
         dofile(ARCADIA .. "server/ArcadiaRefillablePropane_Server.lua")
-        loadPatch(SLIM)
+        MapObjects = M
     end
     if not opts.absent then
         dofile(ARCADIA .. "shared/ArcadiaRefillablePropane_Shared.lua")
@@ -261,7 +262,7 @@ end
 
 local TRUCKS = { "B42FRUsedCarsAnimAlpha", "RVs_HeavyDuty_Trailers" }
 local LOADERS = {
-    { "SlimArcadiaLoad 開", {} }, { "SlimArcadiaLoad 關", { slim = false } },
+    { "圖塊分派", {} }, { "退回逐格掃描", { scan = true } },
     { "丙烷車 " .. TRUCKS[1], { mods = { TRUCKS[1] } } }, { "丙烷車 " .. TRUCKS[2], { mods = { TRUCKS[2] } } },
     { "單機", { mode = "sp" } },
 }
@@ -283,10 +284,9 @@ local function suite()
     -- 2. 載入
     for _, l in ipairs(LOADERS) do
         boot(l[2])
-        -- 瘦身補丁有沒有裝；沒裝時由上游自己載入（圖塊分派或 LoadGridsquare，看上游版本）
-        local slimmed = l[2].slim ~= false and not l[2].mods and not l[2].mode -- 單機的 server/ 晚於 OnGameBoot，瘦身補丁不裝
-        local loader = printedWith("sprite load installed") == (slimmed and 1 or 0)
-            and (printedWith("propane truck mod is active") == 1) == (l[2].mods ~= nil)
+        -- 真的走到要驗的那條路：圖塊登記或整格掃描；丙烷車 MOD 啟用時另外逐格找車
+        local loader = (next(spriteCallbacks) == nil) == (l[2].scan == true)
+            and #Events.LoadGridsquare.list == ((l[2].scan or l[2].mods) and 1 or 0)
         local W, E, N, S = tank("built", "W", 0, 0), tank("built", "E", 20, 0), tank("built", "N", 40, 0), tank("built", "S", 60, 0)
         local M, B = tank("map", "W", 80, 0), tank("brush", "E", 100, 0)
         loadAll()
@@ -507,7 +507,7 @@ local function suite()
     }
     for _, shape in ipairs(SHAPES) do
         local before, get
-        boot({ slim = false, before = function(D, S)
+        boot({ before = function(D, S)
             shape[2](D, S)
             before = {}
             for k, v in pairs(D) do before[k] = v end

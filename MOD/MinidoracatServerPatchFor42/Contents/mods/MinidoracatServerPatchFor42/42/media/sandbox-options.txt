@@ -1,13 +1,5 @@
 VERSION = 1,
 
-option MinidoracatServerPatchFor42.SlimArcadiaLoad
-{
-    type = boolean,
-    default = true,
-    page = MinidoracatServerPatchFor42,
-    translation = MinidoracatServerPatchFor42_SlimArcadiaLoad,
-}
-
 option MinidoracatServerPatchFor42.SlimDamnlibLoad
 {
     type = boolean,

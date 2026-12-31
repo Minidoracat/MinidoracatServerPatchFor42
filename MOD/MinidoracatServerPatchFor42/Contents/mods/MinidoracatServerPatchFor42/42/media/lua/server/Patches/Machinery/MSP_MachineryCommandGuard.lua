@@ -35,7 +35,7 @@ loadSprites／unresolved 是登記的圖塊數與找不到的 Machinery entity �
 
 local PREFIX = "[MinidoracatServerPatchFor42][Machinery]"
 local TAG = "MSP_MachineryCommandGuard"
--- 同圖塊、同優先度的註冊會互相蓋掉（MapObjects.java:148-151）：5 是 Arcadia 補丁、1 是槍架補丁
+-- 同圖塊、同優先度的註冊會互相蓋掉（MapObjects.java:148-151）：1 是槍架補丁、27893 是 Arcadia 丙烷 MOD 自己
 local LOAD_PRIORITY = 3
 -- 心跳每遊戲分鐘一次；裝補丁時和存檔的世界時間差超過這麼多，表示中間有一段沒有補丁，紀錄作廢
 local STALE_HOURS = 1

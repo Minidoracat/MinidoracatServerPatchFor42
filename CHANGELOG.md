@@ -12,7 +12,13 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
-## [未發布]
+## [Unreleased]
+
+### 變更
+
+- **Arcadia Refillable Propane Tanks（可補充丙烷罐）載入新區域時的額外檢查，改由它自己減少**：它在 12 月 31 日的更新做了同一件事，本 MOD 不再重複做。補充站的位置、存量和用法都沒有變。
+
+> 技術要點：要維持這項減輕，Arcadia Refillable Propane Tanks 要用 2026-12-31 起的版本（Steam 會自動更新）；用更早的版本也能玩，只是回到逐格檢查。沙盒選項「減輕區域載入負擔：Arcadia 丙烷補充站」（`SlimArcadiaLoad`）跟著拿掉，設定檔裡留著舊值沒有影響；舊存檔載入時可能多印一行 `unknown SandboxOption`，其他設定不受影響。伺服器啟動時不再印含有 `[ArcadiaRefillablePropaneTanks_B42] sprite load` 的那一行。
 
 ### 修正
 
@@ -21,7 +27,7 @@
   - Machinery 的丙烷儲存功能不變，地圖原有的工業丙烷儲罐照舊。
   - 已經當成補充站在用的自建儲罐照舊能用，存量不變。
 
-> 技術要點：伺服器與客戶端都要更新，伺服器重新啟動後生效。兩端各印一行 `[ArcadiaRefillablePropaneTanks_B42] built tank check installed`；印 `built tank check NOT installed` 表示丙烷罐 MOD 改版了，這一項自動停用。不受沙盒的 Arcadia 載入開關影響；沒裝 Arcadia Refillable Propane Tanks 時沒有作用。
+> 技術要點：伺服器與客戶端都要更新，伺服器重新啟動後生效。兩端各印一行 `[ArcadiaRefillablePropaneTanks_B42] built tank check installed`；印 `built tank check NOT installed` 表示丙烷罐 MOD 改版了，這一項自動停用。沒裝 Arcadia Refillable Propane Tanks 時沒有作用。
 
 ## [42.23.0-0.6.29] - 2026-12-30
 

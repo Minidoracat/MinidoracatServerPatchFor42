@@ -16,7 +16,7 @@ upstream.json 有登記，Workshop 更新時 Action 會開 issue。
 
 【軟依賴】不 require 上游。`getActivatedMods()` 沒有該 MOD 就直接 return，不註冊事件、不印 log。客戶端（選單）與伺服器（存量）
 都要裝。安裝時先確認上游的存量鍵、錨點分組沒變，也真的先經過 `getSpriteName`；不符就印一行 NOT installed，上游原樣運作。
-不看 `SlimArcadiaLoad`：那個補丁與上游逐格載入都呼叫 `Depot.isPersistentAnchorObject`，兩條路都會經過這裡。
+上游載入時的圖塊分派與退回用的逐格掃描都先問 `Depot.isPersistentAnchorObject`，兩條路都會經過這裡。
 
 【上游更新時要重核】見 upstream.json 的 recheck；離線測試 scripts/test_arcadia_built_tank.lua。
 ]]
