@@ -1122,10 +1122,12 @@ local function suite()
     check("13. 換上七個包裝、original 是原函式", wrapped and size(G.original) == 7)
     local reg = loadReg[GRINDER]
     local craftName = "craft_" .. scriptFor(GRINDER_ID) .. "_1"
-    check("13. 載入圖塊：地圖機器與 entity 腳本 SpriteConfig 的圖塊（含車床錨點、鋸台側面）都登記、優先度不是 5 或 1、entity 腳本都找得到",
+    check("13. 載入圖塊：地圖機器與 entity 腳本 SpriteConfig 的圖塊（含車床錨點、鋸台側面）都登記、優先度不是 5、1 或 27893、entity 腳本都找得到",
         reg and loadReg[craftName] and loadReg[LATHE_W[2]] and loadReg[LATHE_W[1]] and loadReg["machinery_table_saws_01_5"]
         and loadReg["craft_SomeOtherEntity_0"] == nil
-        and reg.priority ~= 5 and reg.priority ~= 1 and G.unresolved == 0 and G.loadSprites == size(loadReg))
+        and reg.priority ~= 5 and reg.priority ~= 1 and G.unresolved == 0 and G.loadSprites == size(loadReg)
+        -- 大型丙烷儲罐的圖塊 Arcadia 丙烷 MOD 也登記（優先度 27893），同優先度會蓋掉它的補充站
+        and loadReg["industry_02_64"] and loadReg["industry_02_66"] and loadReg["industry_02_281"] and reg.priority ~= 27893)
     check("13. 印一行 installed（含圖塊數、0 個找不到）",
         printedMatching(LOG .. "installed (" .. G.loadSprites .. " load sprites, 0 entity scripts unresolved)") == 1 and #printed == 1)
     check("13. 註冊區塊載入、移除、收到 GlobalModData 與心跳事件各一次",
@@ -1527,6 +1529,7 @@ if arg and arg[1] == "--mutants" then
         { "拿掉 pcall", { "local ok, a, b, c, d = pcall(O.execute, player, command, args)", "local ok, a, b, c, d = true, O.execute(player, command, args)" } },
         { "丟錯不帶堆疊", { "error(a, b or 0)", "error(a, 0)" } },
         { "優先度改 5", { "local LOAD_PRIORITY = 3", "local LOAD_PRIORITY = 5" } },
+        { "優先度改 27893", { "local LOAD_PRIORITY = 3", "local LOAD_PRIORITY = 27893" } },
         { "不拿掉移除的機器紀錄", { "keyOf(object, machine)\n        if key then store.obj[key] = nil end", "keyOf(object, machine)\n" } },
         { "拿起不認潛在機器格", { "rec, tracked = false, machineTile(object)", "rec, tracked = false, false" } },
         { "潛在機器格不清鏡像", { "                if not key then clearMirror(item) end\n", "" } },

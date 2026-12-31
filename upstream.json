@@ -89,7 +89,7 @@
       "name": "Arcadia Refillable Propane Tanks",
       "acked_time_updated": 1798688621,
       "patches": [],
-      "recheck": "目前沒有補丁用這個上游：MSP_ArcadiaDepotSpriteLoad 在 42.23.0-0.6.30 退場，因為上游 2026-12-31 版（版號仍 1.9.9；Server.lua sha256 前 12 碼 0bd2aec97758，Shared.lua 3df90e57bb7b 沒變）自己改用 MapObjects.OnLoadWithSprite（:457-475，優先度 27893），只有讀不到模組清單、清單裡沒有自己，或丙烷車 MOD（Filibuster、Arcadia F700）啟用時才逐格找車（:477-489）。還留著追蹤，是因為卡 #860 還沒併回 main 的補丁要用這份快照；那張卡決定不做時，這一筆和 upstream/3786849936* 一起刪。在那之前有更新：看沒有丙烷車 MOD 時是否仍不掛 Events.LoadGridsquare、補充站存量是否仍由 ensureDepot 建；又改回逐格掃描，就從 git 歷史取回退場的補丁和測試。",
+      "recheck": "目前沒有補丁用這個上游：MSP_ArcadiaDepotSpriteLoad 在 42.23.0-0.6.30 退場，因為上游 2026-12-31 版（版號仍 1.9.9；Server.lua sha256 前 12 碼 0bd2aec97758，Shared.lua 3df90e57bb7b 沒變）自己改用 MapObjects.OnLoadWithSprite（:457-475，優先度 27893）；圖塊登記失敗時退回原來的整格掃描，登記成功時只有讀不到模組清單、清單裡沒有自己，或丙烷車 MOD（Filibuster、Arcadia F700）啟用才逐格找車（:477-489）。還留著追蹤，是因為卡 #860 還沒併回 main 的補丁要用這份快照；那張卡決定不做時，這一筆和 upstream/3786849936* 一起刪。在那之前有更新：看沒有丙烷車 MOD 時是否仍不掛 Events.LoadGridsquare、補充站存量是否仍由 ensureDepot 建；又改回逐格掃描，就從 git 歷史取回退場的補丁和測試。",
       "watch_files": [
         "mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/server/ArcadiaRefillablePropane_Server.lua",
         "mods/ArcadiaRefillablePropaneTanks_B42/42/media/lua/shared/ArcadiaRefillablePropane_Shared.lua",

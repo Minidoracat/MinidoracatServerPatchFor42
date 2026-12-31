@@ -248,7 +248,7 @@ local function chunkOf(square)
     return makeChunk(square.x // 8, square.y // 8, math.min(0, square.z), math.max(0, square.z), { square })
 end
 
--- 依伺服器載入順序：shared → server（Mods= 順序 damnlib #3、rSemiTruck #68、本 MOD #118）
+-- 依伺服器載入順序：shared → server（Mods= 順序 damnlib、rSemiTruck、本 MOD）
 local function boot(modList, toggles, opts)
     opts = opts or {}
     resetEnv(modList)
@@ -780,7 +780,7 @@ do
     local hitIds = calls(r.trace, "damn", true)
     check("隨機世界有效（seed 7 damnlib 目標格子呼叫 " .. #hitIds .. " 次）", #hitIds >= 3)
 end
-check(string.format("隨機差分 %d 個世界、%d 次 chunk 載入：damnlib、rSemiTruck、三者同時皆等價%s", SEEDS, chunkCount,
+check(string.format("隨機差分 %d 個世界、%d 次 chunk 載入：damnlib、rSemiTruck、兩者加 Raven Creek 同時皆等價%s", SEEDS, chunkCount,
     first and ("；首個失敗 " .. first) or ""), failures == 0)
 
 -- 6. 每 chunk 的 Java 呼叫替身計數（全滿 64 格、單層、無目標：正式服絕大多數 chunk 的樣子）
