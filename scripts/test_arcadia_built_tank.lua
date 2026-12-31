@@ -99,8 +99,8 @@ function getCell()
         return squares[x .. "," .. y .. "," .. z]
     end }
 end
-MapObjects = { OnLoadWithSprite = function(names, fn)
-    for _, name in ipairs(names) do spriteCallbacks[name] = spriteCallbacks[name] or {}; table.insert(spriteCallbacks[name], fn) end
+MapObjects = { OnLoadWithSprite = function(names, fn) -- 圖塊名收單一字串或一張表
+    for _, name in ipairs(type(names) == "string" and { names } or names) do spriteCallbacks[name] = spriteCallbacks[name] or {}; table.insert(spriteCallbacks[name], fn) end
 end }
 ISWorldObjectContextMenu = { setTest = function() menuShown = true; return true end }
 ISBaseTimedAction = { derive = function(self) local t = setmetatable({}, { __index = self }); t.__index = t; return t end,
@@ -283,9 +283,9 @@ local function suite()
     -- 2. 載入
     for _, l in ipairs(LOADERS) do
         boot(l[2])
-        -- 逐格載入由誰接手：瘦身補丁（圖塊分派）或上游原樣（LoadGridsquare）
+        -- 瘦身補丁有沒有裝；沒裝時由上游自己載入（圖塊分派或 LoadGridsquare，看上游版本）
         local slimmed = l[2].slim ~= false and not l[2].mods and not l[2].mode -- 單機的 server/ 晚於 OnGameBoot，瘦身補丁不裝
-        local loader = (spriteCallbacks.industry_02_64 ~= nil) == slimmed and #Events.LoadGridsquare.list == (slimmed and 0 or 1)
+        local loader = printedWith("sprite load installed") == (slimmed and 1 or 0)
             and (printedWith("propane truck mod is active") == 1) == (l[2].mods ~= nil)
         local W, E, N, S = tank("built", "W", 0, 0), tank("built", "E", 20, 0), tank("built", "N", 40, 0), tank("built", "S", 60, 0)
         local M, B = tank("map", "W", 80, 0), tank("brush", "E", 100, 0)
