@@ -78,7 +78,11 @@ local function newContainer(capacity)
     function c:Remove(i) drop(self.items, i) end
     function c:getCapacityWeight() local w = 0 for _, i in ipairs(self.items) do w = w + i:getUnequippedWeight() end return w end
     function c:isItemAllowed(i) return i.class ~= "AnimalInventoryItem" end
-    function c:hasRoomFor(_, i) return self:isItemAllowed(i) and self:getCapacityWeight() + i:getUnequippedWeight() <= self.capacity end
+    -- 物品或重量兩種寫法；引擎先把已裝的重量四捨五入到小數兩位再比（ItemContainer.java:156-159）
+    function c:hasRoomFor(_, i)
+        local w = type(i) == "number" and i or self:isItemAllowed(i) and i:getUnequippedWeight() or 1 / 0
+        return math.floor(self:getCapacityWeight() * 100 + 0.5) / 100 + w <= self.capacity
+    end
     return c
 end
 
@@ -123,7 +127,7 @@ local function newSide(kind, opts)
     G.IsoUtils = { DistanceTo = function(a, b, c, d) return math.sqrt((a - c) ^ 2 + (b - d) ^ 2) end }
     G.luautils = { stringStarts = function(s, p) return s:sub(1, #p) == p end }
     G.ISInventoryPane = { sortItemsByWeight = function(_, t)
-        table.sort(t, function(a, b) return a:getWeight() < b:getWeight() end)
+        table.sort(t, function(a, b) return a:getUnequippedWeight() < b:getUnequippedWeight() end)
     end }
     G.ISMoveableSpriteProps = { new = function() return { isMoveable = false } end }
     G.ISVehicleMenu = {}
@@ -139,8 +143,7 @@ local function newSide(kind, opts)
             if def.sprite then
                 o = { class = "IsoObject", spriteName = def.sprite }
                 function o:getSprite() return self.spriteName and { getName = function() return self.spriteName end } end
-                -- 沒有圖的 sprite：引擎給一個沒名字的 IsoSprite
-                function o:setSpriteFromName() self.spriteName = nil end
+                function o:setSpriteFromName(name) self.spriteName = name end
                 function o:getAttachedAnimSprite() end
             else
                 local item = newItem(def)
@@ -166,7 +169,8 @@ local function newSide(kind, opts)
         function s:removeAt(i)
             local o = table.remove(self.objects, i)
             if o.class == "IsoWorldInventoryObject" then
-                o.item.world = nil
+                -- 玩家端收到移除通知才清物品的反向參照，伺服器端要自己清（RemoveItemFromSquarePacket.java）
+                if kind ~= "server" then o.item.world = nil end
                 for k, r in ipairs(self.objects) do if r.class == "IsoRadio" and r.of == o.item:getID() then table.remove(self.objects, k) break end end
             end
         end
@@ -246,7 +250,7 @@ local function newSide(kind, opts)
     newVehicle(7, "Base.93fordElgin", 100)
     newVehicle(8, "Base.93fordElginSpec", 104)
     newVehicle(9, "Base.CarNormal", 100)
-    function G.getVehicleById(id) return side.vehicles[id] end
+    function G.getVehicleById(id) return side.vehicles[math.floor(id)] end -- 引擎轉成整數再查
     function side:trunk(id) return self.vehicles[id or 7].parts.CF8KTrunk:getItemContainer() end
     function side:trunkIds(id)
         local t = {}
@@ -398,7 +402,8 @@ local function loadModal(client)
     function G.getSpecificPlayer() return client.me end
     G.UIManager = { setShowPausedMessage = function() end, getSpeedControls = function() end }
     G.MainScreen = {}
-    function G.setJoypadFocus() end
+    G.JoypadState = { players = {} }
+    function G.setJoypadFocus(_, ui) client.focus = ui if ui then ui:onGainJoypadFocus({}) end end
     G.string = setmetatable({ split = function(t) return { t } end }, { __index = string })
     string.split = string.split or function(t) return { t } end
     local panel = {}
@@ -465,7 +470,7 @@ local function shape(side) -- 每格依序是哪些東西；灰燼與汙漬的�
     local t = {}
     for x = 99, 101 do for y = 99, 101 do
         local s, row = side.squares[x .. "," .. y], {}
-        for _, o in ipairs(s.objects) do row[#row + 1] = o.item and o.item:getID() or o.of and "r" .. o.of or o.spriteName or "-" end
+        for _, o in ipairs(s.objects) do row[#row + 1] = o.item and o.item:getID() or o.of and "r" .. o.of or o.spriteName ~= "" and o.spriteName or "-" end
         t[#t + 1] = table.concat(row, " ")
     end end
     return table.concat(t, "|")
@@ -490,14 +495,35 @@ local function suite()
             and shape(s):find("trash_01_1", 1, true) ~= nil)
         check(n .. "屍體沒動、血跡清掉", #s:square(100, 100).bodies == 1 and #a:square(100, 100).bodies == 1 and not s:square(100, 100).blood)
         check(n .. "後車廂重量寫回零件", s.vehicles[7].parts.CF8KTrunk.content == s:trunk():getCapacityWeight())
-        local flushed = true
-        for _, i in ipairs(s:trunk().items) do if i.class == "Clothing" and not i.flushedOnGround then flushed = false end end
+        local flushed, onGround = true, 0
+        for _, i in ipairs(s:trunk().items) do
+            if i.class == "Clothing" and not i.flushedOnGround then flushed = false end
+            if i:getWorldItem() ~= nil then onGround = onGround + 1 end
+        end
         check(n .. "衣服先結算濕度再離地", flushed)
+        check(n .. "後車廂裡的東西不再指著地上", onGround == 0)
         a.G.CF8K.Sweeper:clearTrunk()
         leave(a)
         advance(1000)
         check(n .. "下車前清空、下車關刷子：0 次拒絕，朋友那邊刷子停", refused(s) == 0 and #s:trunk().items == 0
             and not b.vehicles[7].parts.CF8KBrushes:getDoor():isOpen())
+        check(n .. "清空後零件的重量也歸零", s.vehicles[7].parts.CF8KTrunk.content == 0)
+    end
+
+    -- 對照：同樣的地面，單機上游原樣收完的地上與後車廂，和多人補丁一樣
+    do
+        local only = { AllowItems = true, AllowBlood = true }
+        clock, wire, commands, sides = 1000000, {}, {}, { lag = 20 }
+        local plain = newClient("driver", { world = GROUND, sandbox = only, noPatch = true }, "sp")
+        sides[1] = plain
+        plain.me.v = plain.vehicles[7]
+        plain:fire("OnEnterVehicle", plain.me)
+        plain.G.CF8K.Sweeper:start()
+        advance(20000)
+        local s, a = game({ world = GROUND, sandbox = only })
+        board(a, 7) a.G.CF8K.Sweeper:start() advance(20000)
+        check("和單機上游原樣比：後車廂同樣 50 件、地面同樣剩下的東西", plain:trunkIds() == allIds(1, 50) and s:trunkIds() == plain:trunkIds()
+            and a:trunkIds() == plain:trunkIds() and shape(s) == shape(plain) and shape(a) == shape(plain))
     end
 
     local function pile(n, weight, from) -- 同一格 n 件
@@ -506,7 +532,7 @@ local function suite()
         return { ["100,100"] = sq }
     end
     local function item(id, before, extra)
-        local d = { vehicleId = 7, x = 100, y = 100, id = id, before = before or 1 }
+        local d = { vehicleId = 7, x = 100, y = 100, id = id, before = before or 1 } -- 要缺 before 就事後拿掉
         for k, v in pairs(extra or {}) do d[k] = v end
         return d
     end
@@ -540,6 +566,14 @@ local function suite()
     s, a = game({ world = { ["100,100"] = { { id = 1, weight = 20, shown = 1 } } }, capacity = 10 })
     board(a, 7) a.G.CF8K.Sweeper:start() advance(3000)
     check("裝滿東西的包放不下：不送請求，留在地上", commands.moveItemsToTrunk == nil and a:square(100, 100):ids() == "1")
+    check("放不下時一秒提示一次", #a.me.halo >= 2 and #a.me.halo <= 4, #a.me.halo .. " 次")
+    s, a = game({ world = { ["99,99"] = { { id = 1, weight = 20, shown = 1 } }, ["100,100"] = { { id = 2, weight = 1 }, blood = true } }, capacity = 10 })
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(3000)
+    check("前一格的包放不下：後面放得下的東西和血跡照清", s:trunkIds() == "2" and s:square(99, 99):ids() == "1" and not s:square(100, 100).blood)
+    s, a = game({ world = { ["100,100"] = { { id = 1, weight = 1.3, shown = 1 } } } })
+    for _, side in ipairs({ s, a }) do side:trunk().items = { newItem({ id = 90, weight = 398.70001 }) } end
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(3000)
+    check("剛好裝滿（398.7＋1.3）：照引擎的算法收", s:trunk():containsID(1) and s:square(100, 100):ids() == "")
 
     -- 送出的那筆沒被處理：東西留著、重量先扣，5 秒後再要一次
     s, a = game({ world = pile(1, 5) })
@@ -560,7 +594,7 @@ local function suite()
 
     s, a = game({ world = { ["100,100"] = { { sprite = "floors_exterior_01_1" }, { id = 1, weight = 1, class = "AnimalInventoryItem" }, { id = 2, weight = 2 } } } })
     board(a, 7) a.G.CF8K.Sweeper:start() advance(3000)
-    check("動物不收，同格其他東西照收", s:trunkIds() == "2" and s:square(100, 100):ids() == "1")
+    check("動物不收也不要，同格其他東西照收", s:trunkIds() == "2" and s:square(100, 100):ids() == "1" and a.G.CF8K.Sweeper:getSpaceRemaining() == 398)
 
     for _, weight in ipairs({ 1, 3 }) do -- 輕的先收：收音機先、收音機後
         s, a = game({ world = { ["100,100"] = { { sprite = "floors_exterior_01_1" }, { id = 1, weight = weight, radio = true }, { id = 2, weight = 2 } } } })
@@ -570,16 +604,20 @@ local function suite()
     end
 
     -- 物件順序兩邊不同：不收
-    s, a = game({ world = pile(3) })
+    s, a = game({ world = pile(4) })
     board(a, 7)
-    move("driver", { item(1, 0), item(2, 2), item(3, "1"), item(3, nil) })
-    check("這格的地形物件和伺服器不同：不收", s:trunkIds() == "3" and s:square(100, 100):ids() == "1,2")
+    local noBefore = item(4)
+    noBefore.before = nil
+    move("driver", { item(1, 0), item(2, 2), item(3, "1"), noBefore })
+    check("這格的地形物件和伺服器不同、數量是字串或沒帶：不收", s:trunkIds() == "" and s:square(100, 100):ids() == "1,2,3,4")
+    move("driver", { item(4) })
+    check("同一件數量對了就收", s:trunkIds() == "4")
 
     -- 灰燼清掉後，別人從這格拿走東西
     s, a = game({ world = { ["100,100"] = { { sprite = "floors_exterior_01_1" }, { sprite = "floors_burnt_01_1" }, { id = 1, weight = 1 }, { id = 2, weight = 1 } } },
         sandbox = { AllowAshes = true, AllowGrime = true, SpriteWhitelist = "" } })
     board(a, 7) a.G.CF8K.Sweeper:start() advance(500)
-    check("灰燼：開車的人看不到了、物件還在", a:square(100, 100).objects[2].spriteName == nil and #a:square(100, 100).objects == 4)
+    check("灰燼：開車的人看不到了、物件還在", a:square(100, 100).objects[2].spriteName == "" and #a:square(100, 100).objects == 4)
     s:square(100, 100):transmitRemoveItemFromSquare(s:square(100, 100).objects[3])
     advance(500)
     check("灰燼清掉後別人拿走第 1 件：開車的人看到的也是第 1 件不見", a:square(100, 100):ids() == "2")
@@ -592,6 +630,28 @@ local function suite()
     advance(1000)
     check("換車：上一台沒送完的不會進這一台", pending > 0 and s:trunkIds(8) == "" and s:square(100, 100):ids() == "1,2,3" and refused(s) == 0, "剩 " .. pending .. " 件")
 
+    -- 換車：舊車還在等的，不佔新車的空間、新車也能收
+    s, a = game({ world = { ["100,100"] = { { id = 1, weight = 2 } }, ["104,100"] = { { id = 2, weight = 1 } } }, capacity = 2 })
+    s.forbidden["100,100"] = true
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(400)
+    leave(a) board(a, 8) a.G.CF8K.Sweeper:start() advance(400)
+    check("換車後 1 秒內：新車旁邊的東西照收，不被舊車在等的擋住", s:trunkIds(8) == "2", "剩餘 " .. a.G.CF8K.Sweeper:getSpaceRemaining())
+    a.vehicles[8].x = 100 s.vehicles[8].x = 100
+    s.forbidden = {}
+    a:trunk(8).capacity = 9 s:trunk(8).capacity = 9
+    advance(400)
+    check("換車後：舊車沒收到的，新車馬上能收", s:trunkIds(8) == "1,2")
+
+    -- 停掃：最後不滿一批的先送出，下車時不會被當成不在車上
+    s, a = game({ world = pile(3) })
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(60)
+    pending = #a.G.CF8K.itemMoveBuffer
+    a.G.CF8K.Sweeper:stop()
+    advance(500)
+    leave(a)
+    advance(500)
+    check("停掃再下車：已經掃到的都收進後車廂、0 次拒絕", pending > 0 and #s:trunk().items == pending and refused(s) == 0, pending .. " 件")
+
     -- 收東西的反面
     s, a = game({ world = pile(4) }, { "driver", "friend" })
     board(a, 7)
@@ -603,17 +663,21 @@ local function suite()
     check("座標不是數、超過 30 格：拒絕", refused(s) == 7)
     move("driver", { {} }) move("driver", "x") move("driver", nil)
     move("friend", { item(1) })
+    local many = {}
+    for i = 1, 21 do many[i] = item(i) end
+    move("driver", many)
+    check("一批超過 20 件：整批拒絕", refused(s) == 12 and s:trunkIds() == "")
     send("driver", "moveItemsToTrunk", { vehicleId = 7, container = "GloveBox", items = { item(1) } })
     move("driver", { item(1, 1, { vehicleId = 8 }) }, 8)
-    check("不在車上、別的車、別的容器、沒帶東西：都拒絕，什麼都沒動", refused(s) == 13 and s:trunkIds() == "" and s:trunkIds(8) == ""
+    check("不在車上、別的車、別的容器、沒帶東西：都拒絕，什麼都沒動", refused(s) == 14 and s:trunkIds() == "" and s:trunkIds(8) == ""
         and #s.vehicles[7].parts.GloveBox:getItemContainer().items == 0 and s:square(100, 100):ids() == "1,2,3,4")
     s.vehicles[7].x = 130
     move("driver", { item(1) })
-    check("車位落後 30 格以內：照收", s:trunkIds() == "1" and refused(s) == 13)
+    check("車位落後 30 格以內：照收", s:trunkIds() == "1" and refused(s) == 14)
     s.G.SandboxVars.CF8KSweeper = { AllowItems = false }
     s.vehicles[7].x = 100
     move("driver", { item(2) })
-    check("收物品關著：拒絕", s:trunkIds() == "1" and refused(s) == 14)
+    check("收物品關著：拒絕", s:trunkIds() == "1" and refused(s) == 15)
 
     -- 其他三個指令
     s, a = game({ world = { ["100,100"] = { blood = true } } }, { "driver", "friend" })
@@ -655,11 +719,16 @@ local function suite()
     local none = true
     for _, args in ipairs({ { vehicleId = 9, brushesPartId = "CF8KBrushes", state = false }, { vehicleId = 7, brushesPartId = "GloveBox", state = false },
         { vehicleId = 7, brushesPartId = "CF8KBrushes" }, { vehicleId = "7", brushesPartId = "CF8KBrushes", state = false },
-        { vehicleId = 99, brushesPartId = "CF8KBrushes", state = false } }) do if brushes("driver", args) then none = false end end
-    check("刷子：別的車種、別的零件、沒帶狀態、沒有這台車都不轉送", none and refused(s) == 18)
+        { vehicleId = 99, brushesPartId = "CF8KBrushes", state = false }, { vehicleId = 7.5, brushesPartId = "CF8KBrushes", state = false } }) do
+        if brushes("driver", args) then none = false end
+    end
+    check("刷子：別的車種、別的零件、沒帶狀態、沒有這台車、編號不是整數都不轉送", none and refused(s) == 19)
     local ok = true
     for _, name in ipairs({ "clearTrunk", "removeBloodOnSquare", "syncBrushes", "moveItemsToTrunk" }) do ok = pcall(send, "driver", name, nil) and ok end
-    check("沒帶內容：不丟錯、算拒絕", ok and refused(s) == 22)
+    check("沒帶內容：不丟錯、算拒絕", ok and refused(s) == 23)
+    s.printed = {}
+    send("a\nb", "clearTrunk", {})
+    check("帳號有換行：log 仍是一行", #s.printed == 1 and s.printed[1]:find("from a?b: refused", 1, true) ~= nil)
     s.printed = {}
     for _ = 1, 1000 do send("spammer", "clearTrunk", {}) end
     check("同一人連續 1,000 次拒絕只印 4 行", #s.printed == 4 and s.printed[1]:find("clearTrunk from spammer: refused, not in that sweeper (1 total)", 1, true) ~= nil)
@@ -680,8 +749,13 @@ local function suite()
         home:trunk().items = { newItem({ id = 1, weight = 1 }) }
         local d = open()
         check(n .. "：視窗內容照上游", d and d.text == "IGUI_StreetSweeper_EmptyTrunk_Confirm" and d.yesno == true and d.player == 0)
+        check(n .. "：沒用手把時不搶焦點", c.focus == nil)
         d.no:press()
-        d = open() d:onGainJoypadFocus({}) d.b:press()
+        c.G.JoypadState.players[1] = {}
+        d = open()
+        check(n .. "：用手把時焦點在視窗上", c.focus == d)
+        d.b:press()
+        c.G.JoypadState.players[1] = nil
         d = open() d.removeIfJoypadDeactivated = true d:onJoypadBeforeDeactivate({})
         d = open() d:destroy()
         advance(200)
@@ -692,6 +766,22 @@ local function suite()
         d = open()
         c.me.v = nil c:fire("OnExitVehicle", c.me)
         check(n .. "：視窗開著時下車，按「是」不出錯、不清空", pcall(d.yes.press, d.yes) and commands.clearTrunk == 1)
+        c.me.v = c.vehicles[7] c:fire("OnEnterVehicle", c.me)
+        d = open()
+        c.me.v = nil c:fire("OnExitVehicle", c.me)
+        c.me.v = c.vehicles[8] c:fire("OnEnterVehicle", c.me)
+        d.yes:press()
+        check(n .. "：視窗開著時換到另一台，按「是」不清空", commands.clearTrunk == 1)
+    end
+    do -- 對照：上游原樣按「否」也清空；這項 FAIL＝上游自己修好了，確認視窗補丁可以退場
+        clock, wire, commands, sides = 1000000, {}, {}, { lag = 20 }
+        local c = newClient("driver", { noPatch = true }, "sp")
+        sides[1] = c
+        loadModal(c)
+        c.me.v = c.vehicles[7] c:fire("OnEnterVehicle", c.me)
+        slices(c).IGUI_StreetSweeper_EmptyTrunk.action()
+        c.dialog.no:press()
+        check("對照：上游原樣按「否」會清空", commands.clearTrunk == 1)
     end
 
     -- 選單其他片照上游；多人不顯示自動刪除
@@ -757,7 +847,12 @@ if arg and arg[1] == "--mutants" then
         { "血跡距離縮小", "guard", { "BLOOD_FAR, ITEM_FAR = 50, 30", "BLOOD_FAR, ITEM_FAR = 30, 30" } },
         { "不收濕度", "guard", { 'if instanceof(item, "Clothing") then item:flushWetness() end', "" } },
         { "不通知車廂多一件", "guard", { "    sendAddItemToContainer(trunk, item)\n", "" } },
-        { "不寫回車廂重量", "guard", { "        part:setContainerContentAmount(trunk:getCapacityWeight())\n", "" } },
+        { "不寫回車廂重量", "guard", { "part:setContainerContentAmount(trunk:getCapacityWeight())", "" } },
+        { "清空後不更新重量", "guard", { "part:setContainerContentAmount(part:getItemContainer():getCapacityWeight())", "" } },
+        { "收進來還指著地上", "guard", { "    item:setWorldItem(nil)\n", "" } },
+        { "一批不限件數", "guard", { 'if #args.items > MAX_ITEMS then return "too many items" end', "" } },
+        { "刷子的編號不核對", "guard", { "v:getId() ~= args.vehicleId or args.brushesPartId", "args.brushesPartId" } },
+        { "帳號原樣印", "guard", { "clip(who)", "who" } },
         { "座標不檢查型別", "guard", { 'type(x) == "number" and type(y) == "number" and ', "" } },
         { "不看坐哪台車", "guard", { "or args.vehicleId ~= v:getId() then return nil", "then return nil" } },
         { "不看車種", "guard", { "CARS[v:getScript():getFullName()] == true", "true" } },
@@ -774,12 +869,17 @@ if arg and arg[1] == "--mutants" then
         { "重包一層", "guard", { "elseif original ~= guard.wrapper[name] then", "else" } },
         { "玩家端先拿掉自己畫面上的", "collect", { "        self:notifyAboutTrunkCapacity()", "        square:transmitRemoveItemFromSquare(worldItem)\n        self:notifyAboutTrunkCapacity()" } },
         { "玩家端先放一份進車廂", "collect", { "        self:notifyAboutTrunkCapacity()", "        self.trunkPart:getItemContainer():AddItem(item)\n        self:notifyAboutTrunkCapacity()" } },
-        { "等回覆中照樣再要", "collect", { "return not waiting(item) and ", "return " } },
+        { "等回覆中照樣再要", "collect", { "if waiting(item) or not trunk", "if not trunk" } },
+        { "換車後還等舊車的", "collect", { "a.car == S.currentVehicle and ", "" } },
+        { "放不下的擋住後面的", "collect", { "            self:trunkFull()\n        end\n        return false", "            self:trunkFull()\n        end\n        return true" } },
+        { "每次更新都提示", "collect", { "if getTimestampMs() >= fullAt then", "if true then" } },
+        { "剩餘空間自己比", "collect", { "if trunk:hasRoomFor(nil, pendingWeight() + item:getUnequippedWeight()) then", "if self:getSpaceRemaining() >= item:getUnequippedWeight() then" } },
+        { "停掃不送剩下的", "collect", { "            CF8K:flushItemMoveBuffer()\n", "" } },
         { "逾時不放手", "collect", { "and getTimestampMs() < a.till", "" } },
-        { "不扣等回覆的重量", "collect", { "original.getSpaceRemaining(self) - weight", "original.getSpaceRemaining(self)" } },
-        { "用顯示的重量", "collect", { "local weight = item:getUnequippedWeight()", "local weight = item:getWeight()" }, { " or not self.trunkPart:getItemContainer():hasRoomFor(nil, item)", "" } },
+        { "不扣等回覆的重量", "collect", { "        return weight\n", "        return 0\n" } },
+        { "用顯示的重量", "collect", { "pendingWeight() + item:getUnequippedWeight()", "pendingWeight() + item:getWeight()" } },
         { "玩家端不看安全屋", "collect", { "SafeHouse.isSafehouseAllowLoot(worldItem:getSquare(), CF8K:getPlayer())", "true" } },
-        { "玩家端不看收不收得了", "collect", { "self.trunkPart:getItemContainer():isItemAllowed(item)", "true" } },
+        { "玩家端不看收不收得了", "collect", { "not trunk:isItemAllowed(item)", "false" } },
         { "雜物照上游收", "collect", { 'kind ~= "Tiles" and ', "" } },
         { "屍體照上游收", "collect", { 'kind ~= "Corpses" and ', "" } },
         { "灰燼照上游拿掉", "collect", { "ashes:setSpriteFromName(BLANK)", "original.removeAshes(self, ashes, ashes:getSquare())" } },
@@ -788,8 +888,10 @@ if arg and arg[1] == "--mutants" then
         { "收東西不檢查 mod", "collect", { 'if not (mods:contains("93fordElgin") or mods:contains("\\\\93fordElgin")) then return end', "" } },
         { "按哪個鈕都清空", "confirm", { 'button.internal == "YES" and ', "" } },
         { "按「否」才清空", "confirm", { 'if button.internal == "YES"', 'if button.internal ~= "YES"' } },
-        { "下車後照送清空", "confirm", { " and CF8K.Sweeper.currentVehicle then", " then" } },
-        { "選單其他片的動作不見", "confirm", { "radialMenu:addSlice(text, texture, action)", "radialMenu:addSlice(text, texture)" } },
+        { "不看還在不在原來那台車", "confirm", { " and CF8K.Sweeper.currentVehicle == vehicle and playerObj:getVehicle() == vehicle then", " then" } },
+        { "只看有沒有坐車", "confirm", { " and CF8K.Sweeper.currentVehicle == vehicle and playerObj:getVehicle() == vehicle then", " and CF8K.Sweeper.currentVehicle then" } },
+        { "手把焦點沒交給視窗", "confirm", { "if JoypadState.players[playerNum + 1] then setJoypadFocus(playerNum, modal) end", "" } },
+        { "選單其他片的動作不見", "confirm", { "radialMenu:addSlice(text, texture, action, ...)", "radialMenu:addSlice(text, texture)" } },
         { "確認補丁不檢查 damnlib", "confirm", { 'active("damnlib") and active("93fordElgin")', 'active("93fordElgin")' } },
         { "確認補丁重包", "confirm", { "    if MSP_SweeperEmptyConfirm and original == MSP_SweeperEmptyConfirm.wrapper then return end\n", "" } },
     }

@@ -38,12 +38,17 @@ if not (mods:contains("93fordElgin") or mods:contains("\\93fordElgin")) then ret
 local CARS = { ["Base.93fordElgin"] = true, ["Base.93fordElginSpec"] = true }
 local TRUNK, BRUSHES = "CF8KTrunk", "CF8KBrushes"
 local BLOOD_FAR, ITEM_FAR = 50, 30 -- 格；開車時伺服器上的車位會落後
+local MAX_ITEMS = 20 -- 一批最多幾件；上游的緩衝滿 5 件就送
 
 local function isPowerOfTen(n)
     local p = 1
     while p < n do p = p * 10 end
     return p == n
 end
+
+-- 給 log 用：截 80 字、換掉控制字元（同 MSP_TsarConvertApplianceGuard）
+local BAD = pcall(string.char, 0x2028) and ("[%c" .. string.char(0x80) .. "-" .. string.char(0x9F, 0x2028, 0x2029) .. "]") or "%c"
+local function clip(s) return (tostring(s):sub(1, 80):gsub(BAD, "?")) end
 
 local function sweeper(v) return v ~= nil and CARS[v:getScript():getFullName()] == true end
 local function allowed(kind) return (SandboxVars.CF8KSweeper or {})["Allow" .. kind] == true end
@@ -53,12 +58,12 @@ local function near(v, x, y, far)
     return type(x) == "number" and type(y) == "number" and math.abs(x - v:getX()) <= far and math.abs(y - v:getY()) <= far
 end
 
--- 送的人坐著的那台掃街車；第二個回傳值是拒絕原因
+-- 送的人坐著的那台掃街車與它的後車廂零件；不合格時第二個回傳值是拒絕原因
 local function trunkOf(player, args)
     local v = player:getVehicle()
     if not sweeper(v) or args.vehicleId ~= v:getId() then return nil, "not in that sweeper" end
     if args.container ~= TRUNK then return nil, "not the sweeper trunk" end
-    return v
+    return v, v:getPartById(TRUNK)
 end
 
 -- 收一件。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是正常情況，不收也不算拒絕：東西留在地上，玩家端晚點會再要一次
@@ -94,21 +99,23 @@ end
 -- 每個規則回傳拒絕原因；nil＝已處理
 local RULES = {
     moveItemsToTrunk = function(player, args)
-        local v, why = trunkOf(player, args)
-        if not v then return why end
+        local v, part = trunkOf(player, args)
+        if not v then return part end
         if not allowed("Items") then return "collecting items is off" end
         if type(args.items) ~= "table" then return "no items" end
-        local part = v:getPartById(TRUNK)
-        local trunk = part:getItemContainer()
+        if #args.items > MAX_ITEMS then return "too many items" end
+        local trunk, why = part:getItemContainer(), nil
+        local n = trunk:getItems():size()
         for _, d in ipairs(args.items) do why = collect(player, v, trunk, d) or why end
-        part:setContainerContentAmount(trunk:getCapacityWeight())
+        if trunk:getItems():size() ~= n then part:setContainerContentAmount(trunk:getCapacityWeight()) end
         return why
     end,
     -- 駕駛與乘客都有這個選單，不限駕駛
     clearTrunk = function(player, args, original)
-        local v, why = trunkOf(player, args)
-        if not v then return why end
+        local v, part = trunkOf(player, args)
+        if not v then return part end
         original(player, args)
+        part:setContainerContentAmount(part:getItemContainer():getCapacityWeight()) -- 上游沒更新，車重會停在清空前
     end,
     removeBloodOnSquare = function(player, args, original)
         local v = player:getVehicle()
@@ -120,7 +127,10 @@ local RULES = {
     -- 關刷子是下車當下送的，不看人在不在車上
     syncBrushes = function(player, args, original)
         local v = type(args.vehicleId) == "number" and getVehicleById(args.vehicleId) or nil
-        if not sweeper(v) or args.brushesPartId ~= BRUSHES or type(args.state) ~= "boolean" then return "not sweeper brushes" end
+        -- getVehicleById 會把編號轉成整數，不是原本那個編號的不轉送
+        if not sweeper(v) or v:getId() ~= args.vehicleId or args.brushesPartId ~= BRUSHES or type(args.state) ~= "boolean" then
+            return "not sweeper brushes"
+        end
         if args.state and player:getVehicle() ~= v then return "not in that sweeper" end
         original(player, { vehicleId = args.vehicleId, brushesPartId = BRUSHES, state = args.state })
     end,
@@ -146,7 +156,7 @@ local function install()
                 local n = (guard.rejected[who] or 0) + 1
                 guard.rejected[who] = n
                 if isPowerOfTen(n) then
-                    print(PREFIX .. " command guard: " .. name .. " from " .. who .. ": refused, " .. why .. " (" .. n .. " total)")
+                    print(PREFIX .. " command guard: " .. name .. " from " .. clip(who) .. ": refused, " .. why .. " (" .. n .. " total)")
                 end
             end
             handlers[name] = guard.wrapper[name]

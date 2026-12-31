@@ -10,7 +10,7 @@ MSP_SweeperEmptyConfirm — 掃街車輪盤的「清空後車廂」，確認視�
 【修法】OnGameBoot 時包住 `DAMN.VehicleMenu.conditionalSlices["toggle_SweeperFunctions"]`：呼叫上游時傳一個只有 `addSlice` 的
 代理（同 MSP_M577Turret），文字是「清空後車廂」的那一片改開同樣內容的視窗，只有按「是」（`button.internal == "YES"`，原版
 client/ISUI/ISModalDialog.lua）才呼叫上游的 `CF8K.Sweeper:clearTrunk()`；其他 slice 原樣交給輪盤。
-視窗開著時下了車，按「是」也不動作（上游這時會丟 Lua 錯誤）。
+只清開視窗時坐的那台車：視窗開著時下了車或換了車，按「是」也不動作。用手把時照原版把焦點交給視窗。
 
 【為什麼不改上游】兩個上游都宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換 slice 的動作。
 
@@ -29,12 +29,16 @@ local mods = getActivatedMods()
 local function active(id) return mods:contains(id) or mods:contains("\\" .. id) end
 if not (active("damnlib") and active("93fordElgin")) then return end
 
-local function confirm(playerObj)
+local function confirm(playerObj, vehicle)
+    local playerNum = playerObj:getPlayerNum()
     local modal = ISModalDialog:new(0, 0, 250, 150, getText("IGUI_StreetSweeper_EmptyTrunk_Confirm"), true, nil, function(_, button)
-        if button.internal == "YES" and CF8K.Sweeper.currentVehicle then CF8K.Sweeper:clearTrunk() end
-    end, playerObj:getPlayerNum())
+        if button.internal == "YES" and CF8K.Sweeper.currentVehicle == vehicle and playerObj:getVehicle() == vehicle then
+            CF8K.Sweeper:clearTrunk()
+        end
+    end, playerNum)
     modal:initialise()
     modal:addToUIManager()
+    if JoypadState.players[playerNum + 1] then setJoypadFocus(playerNum, modal) end -- 同 ISVehicleMenu.onSleep
 end
 
 local function install()
@@ -46,9 +50,9 @@ local function install()
     end
     if MSP_SweeperEmptyConfirm and original == MSP_SweeperEmptyConfirm.wrapper then return end
     local function wrapper(radialMenu, playerObj, vehicle, scriptName)
-        original({ addSlice = function(_, text, texture, action)
-            if text == getText("IGUI_StreetSweeper_EmptyTrunk") then action = function() confirm(playerObj) end end
-            radialMenu:addSlice(text, texture, action)
+        original({ addSlice = function(_, text, texture, action, ...)
+            if text == getText("IGUI_StreetSweeper_EmptyTrunk") then action = function() confirm(playerObj, vehicle) end end
+            radialMenu:addSlice(text, texture, action, ...)
         end }, playerObj, vehicle, scriptName)
     end
     slices[SLICE] = wrapper
