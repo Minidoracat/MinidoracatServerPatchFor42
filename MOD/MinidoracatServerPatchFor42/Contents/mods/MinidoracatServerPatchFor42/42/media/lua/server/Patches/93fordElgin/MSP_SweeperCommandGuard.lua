@@ -124,9 +124,10 @@ local function collect(player, trunk, square, d)
     sendAddItemToContainer(trunk, item)
 end
 
--- 處理一筆。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是正常情況，不做也不算拒絕：東西留著，玩家端晚點會再要一次
+-- 處理一筆，帶 id 是收東西、帶 sprite 是清灰燼或髒污，只能有一個。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是
+-- 正常情況，不做也不算拒絕：東西留著，玩家端晚點會再要一次
 local function serve(player, v, trunk, d)
-    if type(d) ~= "table" or type(d.vehicleId) ~= "number" then return "bad item" end
+    if type(d) ~= "table" or type(d.vehicleId) ~= "number" or (type(d.id) == "number") == (d.sprite ~= nil) then return "bad item" end
     if d.vehicleId ~= v:getId() then return end
     if not near(v, d.x, d.y, ITEM_FAR) then return "bad item" end
     local square = getCell():getGridSquare(d.x, d.y, 0)

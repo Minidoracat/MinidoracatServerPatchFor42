@@ -20,7 +20,9 @@ MSP_SweeperCollect — 多人時掃街車收東西、清灰燼與整塊髒污改
 - allowAutoRemoveBtn：不顯示「自動刪除」（伺服器端不刪地上的東西，要清掉就收進後車廂再清空）。
 - removeAshes（灰燼與整塊髒污）：不動自己的畫面，把格子、圖名與這格第幾個放進同一個緩衝，由伺服器清掉、通知所有人。引擎的移除
   通知只帶「這格第幾個」（RemoveItemFromSquarePacket.java，42.23.0），自己先少一個物件的話，之後這格有東西被拿走時會拿錯。
-  同一格還有要收的東西時先收東西：灰燼先不見，東西前面的物件數就和伺服器對不上，要再等 WAIT_MS 才收得到。
+  同一格還有要收的東西時先收東西：灰燼先不見，東西前面的物件數就和伺服器對不上，要再等 WAIT_MS 才收得到。引擎不保證兩個指令照
+  送出順序到（PacketTypes.java:518 的 ClientCommand 是 RELIABLE，不是 RELIABLE_ORDERED），所以前一批已經送出的也等它們收走，最多
+  SENT_MS（伺服器不給的東西不能讓灰燼一直等）；還在緩衝裡的會和灰燼同一批送，伺服器照順序處理，不用等。
 只在 isClient() 安裝：單機沒有伺服器，照上游原樣。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換表上的函式。
@@ -35,6 +37,7 @@ MSP_SweeperCollect — 多人時掃街車收東西、清灰燼與整塊髒污改
 
 local PREFIX = "[MinidoracatServerPatchFor42][93fordElgin]"
 local WAIT_MS = 5000
+local SENT_MS = 1000
 
 local mods = getActivatedMods()
 if not (mods:contains("93fordElgin") or mods:contains("\\93fordElgin")) then return end
@@ -61,6 +64,10 @@ local function install()
     local function waiting(item)
         local a = asked[item:getID()]
         return a ~= nil and a.car == S.currentVehicle and getTimestampMs() < a.till and a.item:getWorldItem() ~= nil
+    end
+    local function onTheWay(item) -- 剛送出，還沒收走
+        for _, d in ipairs(CF8K["itemMoveBuffer"]) do if d.id == item:getID() then return false end end
+        return waiting(item) and getTimestampMs() < asked[item:getID()].till - WAIT_MS + SENT_MS
     end
     local function pendingWeight()
         local left, weight = {}, 0
@@ -123,7 +130,8 @@ local function install()
         if self:typeIsAllowed("Items") then
             local items = square:getWorldObjects()
             for i = 0, items:size() - 1 do
-                if self:worldItemIsValid(items:get(i), car:getX(), car:getY()) then return false end
+                local worldItem = items:get(i)
+                if onTheWay(worldItem:getItem()) or self:worldItemIsValid(worldItem, car:getX(), car:getY()) then return false end
             end
         end
         for o, old in pairs(cleaning) do
