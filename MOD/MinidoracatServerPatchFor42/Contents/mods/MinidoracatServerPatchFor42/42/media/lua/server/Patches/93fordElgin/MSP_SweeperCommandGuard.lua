@@ -109,7 +109,7 @@ local function clean(player, square, d)
         if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then
             local name = o:getSprite() and o:getSprite():getName()
             -- 燒成的灰燼沒有容器，也不會是 IsoThumpable（IsoGridSquare.java 的 Burn）
-            -- 一樣的有好幾堆都對得上時取最後一堆：位置差最少，才是玩家端指的那堆
+            -- 一樣的有好幾堆都對得上時取最後一堆：位置差最少，照順序到時就是玩家端指的那堆
             if name == d.sprite and sameSpot(square, d, before, ashes) and o:getContainerCount() == 0
                 and not instanceof(o, "IsoThumpable") and not o:isFloor() then
                 hit = o
