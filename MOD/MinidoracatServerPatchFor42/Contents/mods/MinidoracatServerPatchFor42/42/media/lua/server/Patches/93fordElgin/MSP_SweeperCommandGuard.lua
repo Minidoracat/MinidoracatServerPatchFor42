@@ -1,23 +1,25 @@
 --[[
-MSP_SweeperCommandGuard — 93 Ford CF8000 Elgin 掃街車四個指令的伺服器端驗證；「收物品」改由伺服器自己收
+MSP_SweeperCommandGuard — 93 Ford CF8000 Elgin 掃街車四個指令的伺服器端驗證；收物品、清灰燼與整塊髒污改由伺服器做
 
 【上游】93 Ford CF8000 Elgin Street Sweeper（Workshop 2969343830，mod id 93fordElgin，作者 KI5／bikinihorst；
 42.23.0 載入 `42.20/`）。upstream.json 有登記。
 
 【缺陷】42.20/media/lua/server/93fordElginSweeper_server.lua 的四個處理器（moveItemsToTrunk、clearTrunk、
-removeBloodOnSquare、syncBrushes）缺少伺服器端驗證。細節不寫在公開檔。
+removeBloodOnSquare、syncBrushes）缺少伺服器端驗證。細節不寫在公開檔。灰燼與整塊髒污沒有對應的處理器，多人時只有開車的人看不到。
 
 【修法】在 OnInitGlobalModData 換掉 `CF8K.Sweeper.ServerHandlers` 的四個欄位（處理器在呼叫當下從表上查，上游同檔最後的
 OnClientCommand，換欄位就生效）。
 - clearTrunk、removeBloodOnSquare、syncBrushes：先檢查送的人、車與內容，不合格的整筆不交給上游。
 - moveItemsToTrunk：不再呼叫上游。玩家端補丁（client/Patches/93fordElgin/MSP_SweeperCollect.lua）只送格子與物品編號，
   伺服器在自己的地圖上找到那一件、拿掉，再放進後車廂；其他寫法一律不收，所以「收雜物」「收屍體」在多人不會有東西進後車廂。
+  同一個指令也帶清灰燼與整塊髒污的請求（格子、圖名、這格第幾個），伺服器認自己地圖上的圖，對得上才清掉，不進後車廂。
 判斷規則與理由寫在本 repo 不公開的維護文件。拒絕時每個玩家第 1、10、100…次各印一行。
 只在 isServer()（專用服、合作主機）安裝：單機的指令在本機觸發，沒有別的玩家，照上游原樣。
 四個處理器有缺就只換還在的，並印出缺哪幾個；已經是本補丁的包裝就不再包。
-API（42.23.0）：IsoGridSquare.transmitRemoveItemFromSquare 在伺服器走 GameServer.RemoveItemFromMap，送給所有看得到那格的人；
-SafeHouse.isSafehouseAllowLoot（原版伺服器撿東西的同一個檢查，TransactionManager.java:109）；ItemContainer.hasRoomFor、containsID、
-AddItem；sendAddItemToContainer。順序照原版 Transaction.java：先從地上拿掉，再放進容器。
+API（42.23.0）：IsoGridSquare.transmitRemoveItemFromSquare 在伺服器走 GameServer.RemoveItemFromMap，送給所有看得到那格的人，第二個
+參數 false＝不連同多格物件的其他格一起拿掉；SafeHouse.isSafehouseAllowLoot（原版伺服器撿東西的同一個檢查，TransactionManager.java:109）、
+isSafehouseAllowInteract（原版右鍵「清除灰燼」的同一個檢查，ISWorldObjectContextMenuLogic.java:563,709-710,861）；
+ItemContainer.hasRoomFor、containsID、AddItem；sendAddItemToContainer。順序照原版 Transaction.java：先從地上拿掉，再放進容器。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換表上的四個欄位。
 
@@ -66,13 +68,38 @@ local function trunkOf(player, args)
     return v, v:getPartById(TRUNK)
 end
 
--- 收一件。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是正常情況，不收也不算拒絕：東西留在地上，玩家端晚點會再要一次
-local function collect(player, v, trunk, d)
-    if type(d) ~= "table" or type(d.vehicleId) ~= "number" then return "bad item" end
-    if d.vehicleId ~= v:getId() then return end
-    if not near(v, d.x, d.y, ITEM_FAR) then return "bad item" end
-    local square = getCell():getGridSquare(d.x, d.y, 0)
-    if not square then return end
+-- 圖名是灰燼或整塊髒污時，回傳管它的沙盒選項；灰燼照原版右鍵選單只認這兩張圖
+local function dirt(name)
+    if name == "floors_burnt_01_1" or name == "floors_burnt_01_2" then return "Ashes" end
+    if type(name) == "string" and luautils.stringStarts(name, "overlay_grime_floor_01_") then return "Grime" end
+end
+
+-- 清一格的灰燼或整塊髒污，不進後車廂。d.sprite 只是玩家端看到的圖名，要和伺服器這格第 d.before 個地形物件的圖一樣才清
+local function clean(player, square, d)
+    local kind = dirt(d.sprite)
+    if not kind then return "not ashes or grime" end
+    if not allowed(kind) then return "cleaning " .. kind .. " is off" end
+    if not SafeHouse.isSafehouseAllowInteract(square, player) then return end
+    local objects, before = square:getObjects(), 0
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then
+            if before == d.before then
+                -- 燒成的灰燼沒有容器，也不會是 IsoThumpable（IsoGridSquare.java 的 Burn）
+                if o:getSprite() and o:getSprite():getName() == d.sprite and o:getContainerCount() == 0
+                    and not instanceof(o, "IsoThumpable") and not o:isFloor() then
+                    square:transmitRemoveItemFromSquare(o, false)
+                end
+                return
+            end
+            before = before + 1
+        end
+    end
+end
+
+-- 收一件進後車廂
+local function collect(player, trunk, square, d)
+    if not allowed("Items") then return "collecting items is off" end
     local objects, worldItem, before = square:getObjects(), nil, 0
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
@@ -97,17 +124,27 @@ local function collect(player, v, trunk, d)
     sendAddItemToContainer(trunk, item)
 end
 
+-- 處理一筆。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是正常情況，不做也不算拒絕：東西留著，玩家端晚點會再要一次
+local function serve(player, v, trunk, d)
+    if type(d) ~= "table" or type(d.vehicleId) ~= "number" then return "bad item" end
+    if d.vehicleId ~= v:getId() then return end
+    if not near(v, d.x, d.y, ITEM_FAR) then return "bad item" end
+    local square = getCell():getGridSquare(d.x, d.y, 0)
+    if not square then return end
+    if d.sprite ~= nil then return clean(player, square, d) end
+    return collect(player, trunk, square, d)
+end
+
 -- 每個規則回傳拒絕原因；nil＝已處理
 local RULES = {
     moveItemsToTrunk = function(player, args)
         local v, part = trunkOf(player, args)
         if not v then return part end
-        if not allowed("Items") then return "collecting items is off" end
         if type(args.items) ~= "table" then return "no items" end
         if #args.items > MAX_ITEMS then return "too many items" end
         local trunk, why = part:getItemContainer(), nil
         local n = trunk:getItems():size()
-        for _, d in ipairs(args.items) do why = collect(player, v, trunk, d) or why end
+        for _, d in ipairs(args.items) do why = serve(player, v, trunk, d) or why end
         if trunk:getItems():size() ~= n then part:setContainerContentAmount(trunk:getCapacityWeight()) end
         return why
     end,

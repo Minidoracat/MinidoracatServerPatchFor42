@@ -1,10 +1,11 @@
 --[[
-MSP_SweeperCollect — 多人時掃街車收地上的東西改由伺服器收：玩家端只送格子與物品編號
+MSP_SweeperCollect — 多人時掃街車收東西、清灰燼與整塊髒污改由伺服器做：玩家端只提出請求
 
 【上游】93 Ford CF8000 Elgin Street Sweeper（Workshop 2969343830，mod id 93fordElgin，作者 KI5／bikinihorst；
 42.23.0 載入 `42.20/`）。upstream.json 有登記。
 
 【缺陷】42.20/media/lua/client/93fordElginSweeper_client.lua 收地上的東西這條路缺少伺服器端驗證。細節不寫在公開檔。
+灰燼與整塊髒污只在開車的人自己的畫面上拿掉，伺服器與其他玩家都還在，重開後又出現。
 
 【修法】OnGameStart 時換掉 `CF8K.Sweeper` 的七個函式（上游都在呼叫當下從表上查，換欄位就生效），上游的掃描、間隔與每批 5 件的
 緩衝照用：
@@ -17,8 +18,9 @@ MSP_SweeperCollect — 多人時掃街車收地上的東西改由伺服器收：
 - stop：還在車上就先把緩衝裡剩下的送出去；上游停掃後不再送，等下車才送的話人已經不在車上，伺服器不收。
 - typeIsAllowed：「收雜物」「收屍體」一律當成沒開（伺服器端不收）。
 - allowAutoRemoveBtn：不顯示「自動刪除」（伺服器端不刪地上的東西，要清掉就收進後車廂再清空）。
-- removeAshes（灰燼與整塊汙漬）：上游在自己的畫面上把物件拿掉，改成只把圖清掉、物件留著，看起來一樣。引擎的移除通知只帶
-  「這格第幾個」（RemoveItemFromSquarePacket.java，42.23.0），自己少一個物件的話，之後這格有東西被拿走時會拿錯。
+- removeAshes（灰燼與整塊髒污）：不動自己的畫面，把格子、圖名與這格第幾個放進同一個緩衝，由伺服器清掉、通知所有人。引擎的移除
+  通知只帶「這格第幾個」（RemoveItemFromSquarePacket.java，42.23.0），自己先少一個物件的話，之後這格有東西被拿走時會拿錯。
+  同一格還有要收的東西時先收東西：灰燼先不見，東西前面的物件數就和伺服器對不上，要再等 WAIT_MS 才收得到。
 只在 isClient() 安裝：單機沒有伺服器，照上游原樣。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換表上的函式。
@@ -33,10 +35,20 @@ MSP_SweeperCollect — 多人時掃街車收地上的東西改由伺服器收：
 
 local PREFIX = "[MinidoracatServerPatchFor42][93fordElgin]"
 local WAIT_MS = 5000
-local BLANK = "" -- 引擎內建的空圖（IsoSpriteManager.emptySprite，標了 invisible）
 
 local mods = getActivatedMods()
 if not (mods:contains("93fordElgin") or mods:contains("\\93fordElgin")) then return end
+
+-- target 是這格第幾個地形物件，伺服器端同樣算法；收音機的 IsoRadio 會跟著地上那件一起消失，不算
+local function countBefore(square, target)
+    local objects, before = square:getObjects(), 0
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if o == target then break end
+        if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then before = before + 1 end
+    end
+    return before
+end
 
 local function install()
     if not isClient() then return end
@@ -44,6 +56,7 @@ local function install()
     if MSP_SweeperCollect and S.removeWorldItem == MSP_SweeperCollect.wrapper.removeWorldItem then return end
 
     local asked = {} -- 等回覆中，[物品編號] = { item, weight, car, till }；換了車就不等舊車的
+    local cleaning = {} -- 已經要伺服器清的灰燼與髒污，[物件] = { car, till }
     local tooHeavy, fullTill, fullSize = 0, 0, 0 -- 這一秒內、後車廂還是這麼多件時，已知放不下的最輕重量
     local function waiting(item)
         local a = asked[item:getID()]
@@ -64,15 +77,8 @@ local function install()
 
     function wrapper.removeWorldItem(self, worldItem, square)
         local item = worldItem:getItem()
-        -- 收音機的 IsoRadio 會跟著地上那件一起消失，不算（伺服器端同樣算法）
-        local objects, before = square:getObjects(), 0
-        for i = 0, objects:size() - 1 do
-            local o = objects:get(i)
-            if o == worldItem then break end
-            if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then before = before + 1 end
-        end
         CF8K:addItemToItemMoveBuffer({ vehicleId = self.currentVehicle:getId(), x = square:getX(), y = square:getY(),
-            id = item:getID(), before = before })
+            id = item:getID(), before = countBefore(square, worldItem) })
         asked[item:getID()] = { item = item, weight = item:getUnequippedWeight(), car = self.currentVehicle, till = getTimestampMs() + WAIT_MS }
         self:notifyAboutTrunkCapacity()
         self:playItemRemovalSound()
@@ -110,9 +116,23 @@ local function install()
 
     function wrapper.allowAutoRemoveBtn() return false end
 
-    function wrapper.removeAshes(self, ashes)
+    -- 回 false＝這一件先跳過，上游接著找別的
+    function wrapper.removeAshes(self, ashes, square)
+        local car, now, c = self.currentVehicle, getTimestampMs(), cleaning[ashes]
+        if c and c.car == car and now < c.till or not SafeHouse.isSafehouseAllowInteract(square, CF8K:getPlayer()) then return false end
+        if self:typeIsAllowed("Items") then
+            local items = square:getWorldObjects()
+            for i = 0, items:size() - 1 do
+                if self:worldItemIsValid(items:get(i), car:getX(), car:getY()) then return false end
+            end
+        end
+        for o, old in pairs(cleaning) do
+            if now >= old.till then cleaning[o] = nil end
+        end
+        cleaning[ashes] = { car = car, till = now + WAIT_MS }
+        CF8K:addItemToItemMoveBuffer({ vehicleId = car:getId(), x = square:getX(), y = square:getY(),
+            sprite = ashes:getSprite():getName(), before = countBefore(square, ashes) })
         self:playAshesRemovalSound()
-        ashes:setSpriteFromName(BLANK)
         return true
     end
 

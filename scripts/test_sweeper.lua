@@ -1,6 +1,6 @@
 -- 離線測試：93 Ford CF8000 Elgin 掃街車的三支補丁
---   server/Patches/93fordElgin/MSP_SweeperCommandGuard.lua（指令檢查、伺服器收東西）
---   client/Patches/93fordElgin/MSP_SweeperCollect.lua（玩家端只送格子與編號）
+--   server/Patches/93fordElgin/MSP_SweeperCommandGuard.lua（指令檢查、伺服器收東西、清灰燼與整塊髒污）
+--   client/Patches/93fordElgin/MSP_SweeperCollect.lua（玩家端只提出請求）
 --   client/Patches/93fordElgin/MSP_SweeperEmptyConfirm.lua（清空後車廂按「否」不清空）
 -- 載入「未修改的」上游（本機 Steam 訂閱副本）玩家端與伺服器端原檔、damnlib 的輪盤掛點、原版 ISModalDialog.lua。
 -- 伺服器和每個玩家端各跑在自己的一份全域裡（各有各的地圖物件、車廂、物品），中間是有延遲的假網路，照 42.23.0：
@@ -133,18 +133,22 @@ local function newSide(kind, opts)
     G.ISMoveableSpriteProps = { new = function() return { isMoveable = false } end }
     G.ISVehicleMenu = {}
     G.SandboxVars = { CF8KSweeper = opts.sandbox or ALL_ON }
-    G.SafeHouse = { isSafehouseAllowLoot = function(sq, player)
-        return not (side.forbidden[sq:getX() .. "," .. sq:getY()] and player ~= nil)
-    end }
+    -- forbidden[格] = true（都不行）、"loot"（不能拿東西）或 "interact"（不能動）：伺服器允許搜刮安全屋時兩種答案不同（SafeHouse.java:245-272）
+    local function may(kind) return function(sq, player)
+        local no = side.forbidden[sq:getX() .. "," .. sq:getY()]
+        return not (player ~= nil and (no == true or no == kind))
+    end end
+    G.SafeHouse = { isSafehouseAllowLoot = may("loot"), isSafehouseAllowInteract = may("interact") }
 
     local function newSquare(x, y, defs)
         local s = { x = x, y = y, objects = {}, blood = defs.blood == true, bodies = {} }
         local function add(def)
             local o
             if def.sprite then
-                o = { class = "IsoObject", spriteName = def.sprite }
+                o = { class = def.class or "IsoObject", spriteName = def.sprite, multi = def.multi }
                 function o:getSprite() return self.spriteName and { getName = function() return self.spriteName end } end
-                function o:setSpriteFromName(name) self.spriteName = name end
+                function o:getContainerCount() return def.containers or 0 end
+                function o:isFloor() return def.floor == true end
                 function o:getAttachedAnimSprite() end
             else
                 local item = newItem(def)
@@ -192,9 +196,15 @@ local function newSide(kind, opts)
         function s:RecalcProperties() end
         function s:RecalcAllWithNeighbours() end
         function s:removeWorldObject(o) drop(self.objects, o) end
-        function s:transmitRemoveItemFromSquare(o)
+        function s:transmitRemoveItemFromSquare(o, whole)
             local i = indexOf(self.objects, o)
             if not i then return -1 end
+            if o.multi and whole ~= false then -- 引擎預設連同多格物件的其他格一起拿掉（IsoGridSquare.java:5889-5918）
+                o.multi = nil
+                for _, other in pairs(side.squares) do for _, p in ipairs({ table.unpack(other.objects) }) do
+                    if p.multi then p.multi = nil other:transmitRemoveItemFromSquare(p) end
+                end end
+            end
             if kind == "server" then side:broadcast({ "remove", x, y, i }) end
             self:removeAt(i)
             return i
@@ -467,15 +477,16 @@ do -- 3×3 格、每格最多 6 件，共 50 件；夾著灰燼、整塊汙漬�
         GROUND[x .. "," .. y] = sq
     end end
 end
-local function shape(side) -- 每格依序是哪些東西；灰燼與汙漬的圖清掉算「-」
+local function shape(side) -- 每格依序是哪些東西
     local t = {}
     for x = 99, 101 do for y = 99, 101 do
         local s, row = side.squares[x .. "," .. y], {}
-        for _, o in ipairs(s.objects) do row[#row + 1] = o.item and o.item:getID() or o.of and "r" .. o.of or o.spriteName ~= "" and o.spriteName or "-" end
+        for _, o in ipairs(s.objects) do row[#row + 1] = o.item and o.item:getID() or o.of and "r" .. o.of or o.spriteName end
         t[#t + 1] = table.concat(row, " ")
     end end
     return table.concat(t, "|")
 end
+local function sprites(side, prefix) return select(2, shape(side):gsub(prefix, "")) end
 
 local function suite()
     -- 正常清掃整趟
@@ -491,9 +502,10 @@ local function suite()
         for _, side in ipairs({ s, a, b }) do for _, sq in pairs(side.squares) do if sq:ids() ~= "" then left = left + 1 end end end
         check(n .. "地上 0 件，三邊一樣", left == 0)
         check(n .. "整趟 0 次拒絕", refused(s) == 0, "指令 " .. commands.moveItemsToTrunk .. " 筆")
-        local flat = shape(s):gsub("floors_burnt_01_1", "-"):gsub("overlay_grime_floor_01_1", "-")
-        check(n .. "椅子、雜物都還在，物件順序與伺服器相同", shape(b) == shape(s) and shape(a) == flat and shape(s):find("furniture", 1, true) ~= nil
-            and shape(s):find("trash_01_1", 1, true) ~= nil)
+        check(n .. "灰燼、整塊髒污三邊都是 0", sprites(s, "floors_burnt") + sprites(s, "overlay_grime") + sprites(a, "floors_burnt")
+            + sprites(a, "overlay_grime") + sprites(b, "floors_burnt") + sprites(b, "overlay_grime") == 0)
+        check(n .. "地板、椅子、雜物 9 格都還在，物件順序三邊相同", shape(b) == shape(s) and shape(a) == shape(s)
+            and sprites(s, "floors_exterior") == 9 and sprites(s, "furniture") == 9 and sprites(s, "trash") == 9)
         check(n .. "屍體沒動、血跡清掉", #s:square(100, 100).bodies == 1 and #a:square(100, 100).bodies == 1 and not s:square(100, 100).blood)
         check(n .. "後車廂重量寫回零件", s.vehicles[7].parts.CF8KTrunk.content == s:trunk():getCapacityWeight())
         local flushed, onGround = true, 0
@@ -513,7 +525,7 @@ local function suite()
 
     -- 對照：同樣的地面，單機上游原樣收完的地上與後車廂，和多人補丁一樣
     do
-        local only = { AllowItems = true, AllowBlood = true }
+        local only = { AllowItems = true, AllowBlood = true, AllowAshes = true, AllowGrime = true }
         clock, wire, commands, sides = 1000000, {}, {}, { lag = 20 }
         local plain = newClient("driver", { world = GROUND, sandbox = only, noPatch = true }, "sp")
         sides[1] = plain
@@ -523,8 +535,9 @@ local function suite()
         advance(20000)
         local s, a = game({ world = GROUND, sandbox = only })
         board(a, 7) a.G.CF8K.Sweeper:start() advance(20000)
-        check("和單機上游原樣比：後車廂同樣 50 件、地面同樣剩下的東西", plain:trunkIds() == allIds(1, 50) and s:trunkIds() == plain:trunkIds()
-            and a:trunkIds() == plain:trunkIds() and shape(s) == shape(plain) and shape(a) == shape(plain))
+        check("和單機上游原樣比：後車廂同樣 50 件、灰燼與髒污都清掉、地面同樣剩下的東西", plain:trunkIds() == allIds(1, 50)
+            and s:trunkIds() == plain:trunkIds() and a:trunkIds() == plain:trunkIds() and shape(s) == shape(plain) and shape(a) == shape(plain)
+            and sprites(plain, "floors_burnt") + sprites(plain, "overlay_grime") == 0)
     end
 
     local function pile(n, weight, from) -- 同一格 n 件
@@ -634,14 +647,133 @@ local function suite()
     move("driver", { item(4) })
     check("同一件數量對了就收", s:trunkIds() == "4")
 
-    -- 灰燼清掉後，別人從這格拿走東西
-    s, a = game({ world = { ["100,100"] = { { sprite = "floors_exterior_01_1" }, { sprite = "floors_burnt_01_1" }, { id = 1, weight = 1 }, { id = 2, weight = 1 } } },
-        sandbox = { AllowAshes = true, AllowGrime = true, SpriteWhitelist = "" } })
-    board(a, 7) a.G.CF8K.Sweeper:start() advance(500)
-    check("灰燼：開車的人看不到了、物件還在", a:square(100, 100).objects[2].spriteName == "" and #a:square(100, 100).objects == 4)
-    s:square(100, 100):transmitRemoveItemFromSquare(s:square(100, 100).objects[3])
+    -- 灰燼與整塊髒污：伺服器清掉，三邊都不見
+    local FLOOR, ASH, ASH2, GRIME, CHAIR = { sprite = "floors_exterior_01_1" }, { sprite = "floors_burnt_01_1" }, { sprite = "floors_burnt_01_2" },
+        { sprite = "overlay_grime_floor_01_43" }, { sprite = "furniture_seating_01_1" }
+    local function row(side, x) -- 一格依序是哪些東西
+        local t = {}
+        for _, o in ipairs(side:square(x or 100, 100).objects) do t[#t + 1] = o.item and o.item:getID() or o.of and "r" .. o.of or o.spriteName end
+        return table.concat(t, " ")
+    end
+    local function same(text, x) return row(s, x) == text and row(a, x) == text and row(b, x) == text end
+    local REST = "floors_exterior_01_1 furniture_seating_01_1"
+
+    -- 收物品關著（伺服器與玩家端都關）：灰燼照清，別人接著拿走東西時不會拿錯
+    s, a, b = game({ world = { ["100,100"] = { FLOOR, ASH, { id = 1, weight = 1 }, GRIME, { id = 2, weight = 1 }, CHAIR, ASH2 } },
+        sandbox = { AllowAshes = true, AllowGrime = true, SpriteWhitelist = "" } }, { "driver", "friend" })
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(1000)
+    check("收物品關著：灰燼兩種圖與髒污都清掉，東西與椅子沒動，三邊一樣", same("floors_exterior_01_1 1 2 furniture_seating_01_1") and refused(s) == 0, row(s))
+    check("灰燼與髒污不進後車廂、不重算車重、不重複要", #s:trunk().items == 0 and s.vehicles[7].parts.CF8KTrunk.updates == nil and commands.moveItemsToTrunk == 1)
+    s:square(100, 100):transmitRemoveItemFromSquare(s:square(100, 100).objects[2])
     advance(500)
-    check("灰燼清掉後別人拿走第 1 件：開車的人看到的也是第 1 件不見", a:square(100, 100):ids() == "2")
+    check("灰燼清掉後別人拿走第 1 件：三邊看到的都是第 1 件不見", same("floors_exterior_01_1 2 furniture_seating_01_1"))
+
+    -- 同一格灰燼＋一批收不完的東西＋椅子：不用等 5 秒再要一次就全部做完
+    for _, lag in ipairs({ 20, 100, 400 }) do
+        local sq = { FLOOR, ASH, { id = 90, weight = 1, radio = true } }
+        for i = 1, 12 do sq[#sq + 1] = { id = i, weight = 1 } end
+        sq[#sq + 1] = CHAIR
+        sq[#sq + 1] = GRIME
+        s, a, b = game({ world = { ["100,100"] = sq }, lag = lag }, { "driver", "friend" })
+        board(a, 7) a.G.CF8K.Sweeper:start() advance(1800 + 2 * lag)
+        check("延遲 " .. lag .. " ms：同格灰燼、髒污、13 件東西、椅子：一輪做完，只剩地板與椅子，三邊一樣", same(REST)
+            and s:trunkIds() == allIds(1, 12) .. ",90" and a:trunkIds() == s:trunkIds() and refused(s) == 0, row(s))
+    end
+
+    -- 收不了的東西不擋灰燼
+    s, a, b = game({ world = { ["100,100"] = { FLOOR, ASH, { id = 1, weight = 9 } } }, capacity = 2 }, { "driver", "friend" })
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(1000)
+    check("後車廂放不下旁邊的東西：灰燼照清", same("floors_exterior_01_1 1") and #s:trunk().items == 0)
+
+    -- 安全屋：能不能動照原版清灰燼的規則，和能不能拿東西分開
+    for _, where in ipairs({ "兩端", "伺服器" }) do
+        s, a, b = game({ world = { ["100,100"] = { FLOOR, { id = 1, weight = 1 }, CHAIR, ASH }, ["101,100"] = { FLOOR, GRIME, { id = 2, weight = 1 } } } }, { "driver", "friend" })
+        s.forbidden = { ["100,100"] = "interact", ["101,100"] = "loot" }
+        if where == "兩端" then a.forbidden = s.forbidden end
+        board(a, 7) a.G.CF8K.Sweeper:start() advance(1500)
+        check("安全屋（" .. where .. "看得到）：不能動的格子灰燼留著、東西照收；不能拿東西的格子反過來", same(REST .. " floors_burnt_01_1")
+            and same("floors_exterior_01_1 2", 101) and s:trunkIds() == "1" and refused(s) == 0, row(s) .. "｜" .. row(s, 101))
+        if where == "兩端" then
+            local sent = commands.moveItemsToTrunk
+            advance(6000)
+            check("安全屋：玩家端一直不要那堆灰燼", commands.moveItemsToTrunk == sent)
+        else
+            s.forbidden = {}
+            local sent = commands.moveItemsToTrunk
+            advance(2000)
+            check("伺服器沒清：5 秒內不重複要", row(s) == REST .. " floors_burnt_01_1" and commands.moveItemsToTrunk == sent)
+            advance(4000)
+            check("伺服器沒清：5 秒後再要一次就清掉", same(REST) and row(s, 101) == "floors_exterior_01_1")
+        end
+    end
+
+    -- 換車：舊車要過、還沒清掉的，新車馬上能要
+    s, a, b = game({ world = { ["100,100"] = { FLOOR, ASH } } }, { "driver", "friend" })
+    s.forbidden["100,100"] = true
+    board(a, 7) a.G.CF8K.Sweeper:start() advance(600)
+    leave(a) s.forbidden = {}
+    a.vehicles[8].x = 100 s.vehicles[8].x = 100
+    board(a, 8) a.G.CF8K.Sweeper:start() advance(600)
+    check("換車後：舊車沒清掉的灰燼，新車馬上能清", same("floors_exterior_01_1"))
+
+    -- 直接送請求的反面
+    local function ground(list, opts)
+        opts = opts or {}
+        opts.world = { ["100,100"] = list }
+        s, a, b = game(opts, { "driver", "friend" })
+        board(a, 7)
+    end
+    local function dirt(before, sprite, extra)
+        local d = { vehicleId = 7, x = 100, y = 100, sprite = sprite or "floors_burnt_01_1", before = before }
+        for k, v in pairs(extra or {}) do d[k] = v end
+        return d
+    end
+    ground({ FLOOR, ASH, CHAIR, ASH, GRIME })
+    local all = row(s)
+    move("friend", { dirt(1) })
+    check("清灰燼：不在車上，拒絕，灰燼還在", refused(s) == 1 and row(s) == all)
+    move("driver", { dirt(2, "furniture_seating_01_1") }) move("driver", { dirt(0, "floors_exterior_01_1") }) move("driver", { dirt(1, "floors_burnt_01_0") })
+    move("driver", { dirt(4, "overlay_grime_wall_01_1") }) move("driver", { dirt(1, 5) }) move("driver", { dirt(1, { "floors_burnt_01_1" }) })
+    check("清灰燼：指定椅子、地板、燒焦地板、牆上髒污、不是圖名，都拒絕，什麼都沒動", refused(s) == 7 and row(s) == all)
+    move("driver", { dirt(1, nil, { x = 131 }) }) move("driver", { dirt(1, nil, { x = 0 / 0 }) }) move("driver", { dirt(1, nil, { vehicleId = "7" }) })
+    check("清灰燼：超過 30 格、座標不是數、沒有車號，都拒絕", refused(s) == 10 and row(s) == all)
+    move("driver", { dirt(2) }) move("driver", { dirt(0) }) move("driver", { dirt(4) }) move("driver", { dirt(9) }) move("driver", { dirt("1") })
+    move("driver", { dirt(nil) }) move("driver", { dirt(1, "floors_burnt_01_2") }) move("driver", { dirt(1, nil, { vehicleId = 8 }) })
+    check("清灰燼：那個位置是椅子、地板、髒污或沒有東西，圖名不同，別台車要的：不清、不算拒絕", refused(s) == 10 and row(s) == all)
+    move("driver", { dirt(3) })
+    advance(300)
+    check("清灰燼：同格兩堆只清指定的那一堆", same("floors_exterior_01_1 floors_burnt_01_1 furniture_seating_01_1 overlay_grime_floor_01_43"))
+    move("driver", { dirt(3) }) -- 重送：那個位置已經是髒污
+    check("清灰燼：重送不會清到遞補上來的髒污", row(s):find("overlay_grime", 1, true) ~= nil and refused(s) == 10)
+    s.vehicles[7].x = 130
+    move("driver", { dirt(3, "overlay_grime_floor_01_43") })
+    check("清髒污：車位落後 30 格以內照清", not row(s):find("overlay_grime", 1, true) and refused(s) == 10)
+
+    ground({ FLOOR, { id = 1, weight = 1, radio = true }, ASH, { id = 2, weight = 1 }, { sprite = "floors_burnt_01_1", containers = 1 },
+        { sprite = "floors_burnt_01_1", class = "IsoThumpable" }, { sprite = "floors_burnt_01_1", floor = true } })
+    for i = 2, 4 do move("driver", { dirt(i) }) end
+    check("有容器的、玩家蓋的、當地板用的，圖是灰燼也不清", #s:square(100, 100).objects == 8 and refused(s) == 0)
+    move("driver", { dirt(1) })
+    check("地上的東西與收音機不算位置", #s:square(100, 100).objects == 7 and s:square(100, 100):ids() == "1,2")
+
+    s, a, b = game({ world = { ["100,100"] = { FLOOR, { sprite = "floors_burnt_01_1", multi = true } },
+        ["101,100"] = { FLOOR, { sprite = "furniture_seating_01_1", multi = true } } } }, { "driver", "friend" })
+    board(a, 7) move("driver", { dirt(1) }) advance(300)
+    check("多格家具只燒掉一格：清灰燼不連累旁邊那格", same("floors_exterior_01_1") and same(REST, 101))
+
+    -- 伺服器的沙盒選項各關一個，玩家端以為都開著：同一批只擋關掉的那種
+    for _, off in ipairs({ "AllowItems", "AllowAshes", "AllowGrime" }) do
+        ground({ FLOOR, ASH, CHAIR, GRIME, { id = 1, weight = 1 } })
+        local set = {}
+        for k, v in pairs(ALL_ON) do set[k] = v end
+        set[off] = nil
+        s.G.SandboxVars.CF8KSweeper = set
+        move("driver", { dirt(3, "overlay_grime_floor_01_43"), { vehicleId = 7, x = 100, y = 100, id = 1, before = off == "AllowGrime" and 4 or 3 }, dirt(1) })
+        advance(300)
+        local want = { AllowItems = REST .. " 1", AllowAshes = "floors_exterior_01_1 floors_burnt_01_1 furniture_seating_01_1",
+            AllowGrime = REST .. " overlay_grime_floor_01_43" }
+        check(off .. " 關著：只擋那一種，同批其他照做，算一次拒絕", same(want[off]) and refused(s) == 1 and #s:trunk().items == (off == "AllowItems" and 0 or 1), row(s))
+    end
 
     -- 換車：上一台還沒送出的，不會進下一台
     s, a = game({ world = pile(3) })
@@ -684,6 +816,8 @@ local function suite()
     check("座標不是數、超過 30 格：拒絕", refused(s) == 7)
     move("driver", { item(1, 1, { vehicleId = 8, x = 500 }) })
     check("上一台車留下的：再遠也不收、不算拒絕", refused(s) == 7 and s:trunkIds() == "")
+    ground({ FLOOR, { id = 1, weight = 1 }, { id = 2, weight = 1 }, { id = 3, weight = 1 }, { id = 4, weight = 1 } })
+    for _ = 1, 7 do send("nobody", "clearTrunk", {}) end -- 接著上面數到 7 次
     move("driver", { {} }) move("driver", "x") move("driver", nil)
     move("friend", { item(1) })
     local many = {}
@@ -911,7 +1045,34 @@ if arg and arg[1] == "--mutants" then
         { "玩家端不看收不收得了", "collect", { "not trunk:isItemAllowed(item)", "false" } },
         { "雜物照上游收", "collect", { 'kind ~= "Tiles" and ', "" } },
         { "屍體照上游收", "collect", { 'kind ~= "Corpses" and ', "" } },
-        { "灰燼照上游拿掉", "collect", { "ashes:setSpriteFromName(BLANK)", "original.removeAshes(self, ashes, ashes:getSquare())" } },
+        { "灰燼照上游拿掉", "collect", { "        self:playAshesRemovalSound()\n", "        original.removeAshes(self, ashes, square)\n" } },
+        { "灰燼先清、東西後收", "collect", { 'if self:typeIsAllowed("Items") then', "if false then" } },
+        { "收物品關著還讓灰燼等", "collect", { 'if self:typeIsAllowed("Items") then', "if true then" } },
+        { "等清的照樣再要", "collect", { "c and c.car == car and now < c.till or ", "" } },
+        { "等清的擋住後面的", "collect", { "isSafehouseAllowInteract(square, CF8K:getPlayer()) then return false end", "isSafehouseAllowInteract(square, CF8K:getPlayer()) then return true end" } },
+        { "沒清掉不再要", "collect", { " and now < c.till or", " or" } },
+        { "換車後還等舊車要的灰燼", "collect", { "c.car == car and ", "" } },
+        { "玩家端清灰燼不看安全屋", "collect", { "not SafeHouse.isSafehouseAllowInteract(square, CF8K:getPlayer())", "false" } },
+        { "玩家端清灰燼看成拿東西的規則", "collect", { "not SafeHouse.isSafehouseAllowInteract(", "not SafeHouse.isSafehouseAllowLoot(" } },
+        { "伺服器不清灰燼", "guard", { "                    square:transmitRemoveItemFromSquare(o, false)\n", "" } },
+        { "多格家具整組拿掉", "guard", { "transmitRemoveItemFromSquare(o, false)", "transmitRemoveItemFromSquare(o)" } },
+        { "任何圖都能清", "guard", { 'if not kind then return "not ashes or grime" end', 'kind = kind or "Ashes"' } },
+        { "不核對伺服器的圖", "guard", { "o:getSprite() and o:getSprite():getName() == d.sprite and ", "" } },
+        { "清第一件符合圖名的", "guard", { "if before == d.before then", "if o:getSprite():getName() == d.sprite then" } },
+        { "燒焦地板也算灰燼", "guard", { 'name == "floors_burnt_01_1" or name == "floors_burnt_01_2"', 'type(name) == "string" and luautils.stringStarts(name, "floors_burnt_01_")' } },
+        { "牆上髒污也算", "guard", { '"overlay_grime_floor_01_"', '"overlay_grime_"' } },
+        { "只認一種灰燼圖", "guard", { ' or name == "floors_burnt_01_2"', "" } },
+        { "有容器也清", "guard", { " and o:getContainerCount() == 0", "" } },
+        { "玩家蓋的也清", "guard", { ' and not instanceof(o, "IsoThumpable")', "" } },
+        { "當地板的也清", "guard", { " and not o:isFloor()", "" } },
+        { "不看清灰燼開關", "guard", { 'if not allowed(kind) then return "cleaning " .. kind .. " is off" end', "" } },
+        { "灰燼看髒污的開關", "guard", { 'then return "Ashes" end', 'then return "Grime" end' } },
+        { "收物品關著就整批不做", "guard", { '        if type(args.items) ~= "table" then return "no items" end', '        if not allowed("Items") then return "off" end\n        if type(args.items) ~= "table" then return "no items" end' } },
+        { "遇到一筆拒絕就停", "guard", { "do why = serve(player, v, trunk, d) or why end", "do why = serve(player, v, trunk, d) if why then break end end" } },
+        { "伺服器清灰燼不看安全屋", "guard", { "if not SafeHouse.isSafehouseAllowInteract(square, player) then return end", "" } },
+        { "伺服器清灰燼看成拿東西的規則", "guard", { "if not SafeHouse.isSafehouseAllowInteract(", "if not SafeHouse.isSafehouseAllowLoot(" } },
+        { "收音機算進灰燼的位置", "guard", { 'if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then', 'if not instanceof(o, "IsoWorldInventoryObject") then' } },
+        { "東西算進灰燼的位置", "guard", { 'if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then', 'if not instanceof(o, "IsoRadio") then' } },
         { "自動刪除照上游", "collect", { "function wrapper.allowAutoRemoveBtn() return false end", "function wrapper.allowAutoRemoveBtn(self) return original.allowAutoRemoveBtn(self) end" } },
         { "單機也換收東西", "collect", { "    if not isClient() then return end\n", "" } },
         { "收東西不檢查 mod", "collect", { 'if not (mods:contains("93fordElgin") or mods:contains("\\\\93fordElgin")) then return end', "" } },
