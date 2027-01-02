@@ -103,21 +103,24 @@ local function clean(player, square, d)
     if not kind then return "not ashes or grime" end
     if not allowed(kind) then return "cleaning " .. kind .. " is off" end
     if not SafeHouse.isSafehouseAllowInteract(square, player) then return end
-    local objects, before, ashes = square:getObjects(), 0, 0
+    local objects, before, ashes, hit = square:getObjects(), 0, 0, nil
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
         if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then
             local name = o:getSprite() and o:getSprite():getName()
             -- 燒成的灰燼沒有容器，也不會是 IsoThumpable（IsoGridSquare.java 的 Burn）
+            -- 一樣的有好幾堆都對得上時取最後一堆：位置差最少，才是玩家端指的那堆
             if name == d.sprite and sameSpot(square, d, before, ashes) and o:getContainerCount() == 0
                 and not instanceof(o, "IsoThumpable") and not o:isFloor() then
-                square:transmitRemoveItemFromSquare(o, false)
-                sweptOn(square, true)
-                return
+                hit = o
             end
             before = before + 1
             if dirt(name) then ashes = ashes + 1 end
         end
+    end
+    if hit then
+        square:transmitRemoveItemFromSquare(hit, false)
+        sweptOn(square, true)
     end
 end
 

@@ -254,7 +254,7 @@ local function newSide(kind, opts)
         function v:getX() return self.x end
         function v:getY() return self.y end
         function v:getSquare() return cell:getOrCreateGridSquare(math.floor(self.x), self.y) end
-        function v:getCurrentSpeedKmHour() return 5 end
+        function v:getCurrentSpeedKmHour() return v.kmh or 5 end
         function v:getMaxSpeed() return 30 end
         side.vehicles[id] = v
     end
@@ -700,6 +700,10 @@ local function suite()
     a.vehicles[7].x = 103 s.vehicles[7].x = 103
     advance(1500)
     check("一格 7 堆分兩批、第一批晚到、車已開走：都清掉", same(REST) and commands.moveItemsToTrunk == 2, row(s))
+    -- 開得快、每次清的間隔比來回長：前一堆的通知先到，才掃到下一堆一樣的
+    s, a, b = game({ world = { ["100,100"] = { FLOOR, ASH, ASH, ASH, CHAIR, GRIME } }, lag = 20 }, { "driver", "friend" })
+    board(a, 7) a.vehicles[7].kmh = 26 a.G.CF8K.Sweeper:start() advance(2000)
+    check("間隔比來回長：4 堆在 2 秒內清完，不用等 5 秒再要", same(REST), row(s))
     -- 開過去就離開那一格，來回要 800 毫秒：在刷子下要過的都清得掉
     s, a, b = game({ world = { ["100,100"] = { FLOOR, ASH, { id = 1, weight = 1 }, { id = 2, weight = 1 }, { id = 3, weight = 1 }, { id = 4, weight = 1 },
         { id = 5, weight = 1 }, CHAIR } }, lag = 400 }, { "driver", "friend" })
@@ -838,6 +842,13 @@ local function suite()
     local late = dirt(3, "overlay_grime_floor_01_43")
     move("driver", { dirt(1) }) move("driver", { late }) advance(300)
     check("前面那堆先清掉：後面那堆的舊位置照樣認得", same(REST .. " 1 2 3"), row(s))
+    -- 兩堆一樣的灰燼、後面剛清掉一堆髒污：要哪一堆就清哪一堆，不清前面那堆（玩家端記的是這一堆，清錯的話它 5 秒內不再要）
+    ground({ FLOOR, ASH, ASH, GRIME })
+    move("driver", { dirt(3, "overlay_grime_floor_01_43") }) advance(300)
+    local first, second = a:square(100, 100).objects[2], a:square(100, 100).objects[3]
+    move("driver", { dirt(2) }) advance(300)
+    local left = a:square(100, 100).objects
+    check("一樣的灰燼有兩堆：清的是指定的那堆", #left == 2 and left[2] == first and left[2] ~= second, row(s))
     -- 駕駛的畫面多一張伺服器沒有的椅子，同一格又剛清過灰燼：不收，他的畫面才不會少掉真的那張
     s, a, b = game({ world = { ["100,100"] = { FLOOR, ASH, CHAIR, { id = 1, weight = 1 } } } }, { "driver", "friend" })
     table.insert(a:square(100, 100).objects, 3, a:square(100, 100).objects[3])
@@ -1090,7 +1101,7 @@ if arg and arg[1] == "--mutants" then
         { "多什麼都收", "guard", { " and more == d.dirt - ashes", "" } },
         { "玩家端不分灰燼", "collect", { "if isDirt(o) then dirt = dirt + 1 end", "" } },
         { "玩家端不認髒污", "collect", { ' or name ~= nil and luautils.stringStarts(name, "overlay_grime_floor_01_")', "" } },
-        { "不認剛清掉的灰燼", "guard", { "                sweptOn(square, true)\n", "" } },
+        { "不認剛清掉的灰燼", "guard", { "        sweptOn(square, true)\n", "" } },
         { "剛清掉的一直記著", "guard", { "if turn ~= sweptTurn then", "if sweptTurn == 0 then" } },
         { "換表時丟掉上一張", "guard", { "turn == sweptTurn + 1 and swept or {}", "{}" } },
         { "隔很久還留上一張", "guard", { "turn == sweptTurn + 1 and swept or {}", "swept" } },
@@ -1154,13 +1165,14 @@ if arg and arg[1] == "--mutants" then
         { "換車後還等舊車要的灰燼", "collect", { "c.car == car and ", "" } },
         { "玩家端清灰燼不看安全屋", "collect", { "not SafeHouse.isSafehouseAllowInteract(square, CF8K:getPlayer())", "false" } },
         { "玩家端清灰燼看成拿東西的規則", "collect", { "not SafeHouse.isSafehouseAllowInteract(", "not SafeHouse.isSafehouseAllowLoot(" } },
-        { "伺服器不清灰燼", "guard", { "                square:transmitRemoveItemFromSquare(o, false)\n", "" } },
-        { "多格家具整組拿掉", "guard", { "transmitRemoveItemFromSquare(o, false)", "transmitRemoveItemFromSquare(o)" } },
+        { "伺服器不清灰燼", "guard", { "        square:transmitRemoveItemFromSquare(hit, false)\n", "" } },
+        { "清前面那堆一樣的", "guard", { "                hit = o\n", "                hit = hit or o\n" } },
+        { "多格家具整組拿掉", "guard", { "transmitRemoveItemFromSquare(hit, false)", "transmitRemoveItemFromSquare(hit)" } },
         { "收東西和清灰燼可以一起說", "guard", { " or (d.id == nil) == (d.sprite == nil) then", " then" } },
         { "編號不是數字也放行", "guard", { '    if d.id ~= nil and type(d.id) ~= "number" then return "bad item" end\n', "" } },
         { "任何圖都能清", "guard", { 'if not kind then return "not ashes or grime" end', 'kind = kind or "Ashes"' } },
         { "不核對伺服器的圖", "guard", { "if name == d.sprite and sameSpot", "if sameSpot" } },
-        { "清第一件符合圖名的", "guard", { "if name == d.sprite and sameSpot(square, d, before, ashes) and", "if name == d.sprite and" } },
+        { "只看圖名就清", "guard", { "if name == d.sprite and sameSpot(square, d, before, ashes) and", "if name == d.sprite and" } },
         { "燒焦地板也算灰燼", "guard", { 'name == "floors_burnt_01_1" or name == "floors_burnt_01_2"', 'type(name) == "string" and luautils.stringStarts(name, "floors_burnt_01_")' } },
         { "牆上髒污也算", "guard", { '"overlay_grime_floor_01_"', '"overlay_grime_"' } },
         { "只認一種灰燼圖", "guard", { ' or name == "floors_burnt_01_2"', "" } },
