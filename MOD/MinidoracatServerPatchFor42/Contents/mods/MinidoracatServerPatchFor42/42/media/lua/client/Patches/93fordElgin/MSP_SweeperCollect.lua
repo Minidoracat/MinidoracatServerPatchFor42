@@ -9,7 +9,7 @@ MSP_SweeperCollect — 多人時掃街車收東西、清灰燼與整塊髒污改
 
 【修法】OnGameStart 時換掉 `CF8K.Sweeper` 的七個函式（上游都在呼叫當下從表上查，換欄位就生效），上游的掃描、間隔與每批 5 件的
 緩衝照用：
-- removeWorldItem：不動自己的畫面，只把車、格子、物品編號與這件前面有幾個地形物件放進上游的緩衝；伺服器端補丁
+- removeWorldItem：不動自己的畫面，只把車、格子、物品編號與這件前面有幾個地形物件（其中幾個是灰燼）放進上游的緩衝；伺服器端補丁
   （server/Patches/93fordElgin/MSP_SweeperCommandGuard.lua）收好後，地上消失與後車廂多一件都由伺服器通知。
   伺服器沒收（放不下、別人先拿走、不能拿）時東西留在地上，WAIT_MS 後可以再要一次。
 - worldItemIsValid：等回覆中的、後車廂不收的、在別人安全屋裡不能拿的、放不下的都跳過，不擋其他東西。放不放得下用引擎的
@@ -20,9 +20,7 @@ MSP_SweeperCollect — 多人時掃街車收東西、清灰燼與整塊髒污改
 - allowAutoRemoveBtn：不顯示「自動刪除」（伺服器端不刪地上的東西，要清掉就收進後車廂再清空）。
 - removeAshes（灰燼與整塊髒污）：不動自己的畫面，把格子、圖名與這格第幾個放進同一個緩衝，由伺服器清掉、通知所有人。引擎的移除
   通知只帶「這格第幾個」（RemoveItemFromSquarePacket.java，42.23.0），自己先少一個物件的話，之後這格有東西被拿走時會拿錯。
-  同一格還有要收的東西時先收東西：灰燼先不見，東西前面的物件數就和伺服器對不上，要再等 WAIT_MS 才收得到。引擎不保證兩個指令照
-  送出順序到（PacketTypes.java:518 的 ClientCommand 是 RELIABLE，不是 RELIABLE_ORDERED），所以前一批已經送出的也等它們收走，最多
-  SENT_MS（伺服器不給的東西不能讓灰燼一直等）；還在緩衝裡的會和灰燼同一批送，伺服器照順序處理，不用等。
+  同一格的東西不用等它：灰燼先清掉時，東西的位置會比伺服器多算，伺服器端補丁認得自己剛清掉的。
 只在 isClient() 安裝：單機沒有伺服器，照上游原樣。
 
 【為什麼不改上游】上游宣告 On Lockdown（不得修改、重新打包或散布其檔案）。本補丁不含上游內容，只換表上的函式。
@@ -37,20 +35,28 @@ MSP_SweeperCollect — 多人時掃街車收東西、清灰燼與整塊髒污改
 
 local PREFIX = "[MinidoracatServerPatchFor42][93fordElgin]"
 local WAIT_MS = 5000
-local SENT_MS = 1000
 
 local mods = getActivatedMods()
 if not (mods:contains("93fordElgin") or mods:contains("\\93fordElgin")) then return end
 
--- target 是這格第幾個地形物件，伺服器端同樣算法；收音機的 IsoRadio 會跟著地上那件一起消失，不算
+-- 圖是灰燼或整塊髒污，和伺服器端的 dirt 認同樣的圖
+local function isDirt(o)
+    local name = o:getSprite() and o:getSprite():getName()
+    return name == "floors_burnt_01_1" or name == "floors_burnt_01_2" or name ~= nil and luautils.stringStarts(name, "overlay_grime_floor_01_")
+end
+
+-- target 是這格第幾個地形物件、前面有幾個是灰燼或髒污，伺服器端同樣算法；收音機的 IsoRadio 會跟著地上那件一起消失，不算
 local function countBefore(square, target)
-    local objects, before = square:getObjects(), 0
+    local objects, before, dirt = square:getObjects(), 0, 0
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
         if o == target then break end
-        if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then before = before + 1 end
+        if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then
+            before = before + 1
+            if isDirt(o) then dirt = dirt + 1 end
+        end
     end
-    return before
+    return before, dirt
 end
 
 local function install()
@@ -64,10 +70,6 @@ local function install()
     local function waiting(item)
         local a = asked[item:getID()]
         return a ~= nil and a.car == S.currentVehicle and getTimestampMs() < a.till and a.item:getWorldItem() ~= nil
-    end
-    local function onTheWay(item) -- 剛送出，還沒收走
-        for _, d in ipairs(CF8K["itemMoveBuffer"]) do if d.id == item:getID() then return false end end
-        return waiting(item) and getTimestampMs() < asked[item:getID()].till - WAIT_MS + SENT_MS
     end
     local function pendingWeight()
         local left, weight = {}, 0
@@ -84,8 +86,9 @@ local function install()
 
     function wrapper.removeWorldItem(self, worldItem, square)
         local item = worldItem:getItem()
+        local before, dirt = countBefore(square, worldItem)
         CF8K:addItemToItemMoveBuffer({ vehicleId = self.currentVehicle:getId(), x = square:getX(), y = square:getY(),
-            id = item:getID(), before = countBefore(square, worldItem) })
+            id = item:getID(), before = before, dirt = dirt })
         asked[item:getID()] = { item = item, weight = item:getUnequippedWeight(), car = self.currentVehicle, till = getTimestampMs() + WAIT_MS }
         self:notifyAboutTrunkCapacity()
         self:playItemRemovalSound()
@@ -127,19 +130,13 @@ local function install()
     function wrapper.removeAshes(self, ashes, square)
         local car, now, c = self.currentVehicle, getTimestampMs(), cleaning[ashes]
         if c and c.car == car and now < c.till or not SafeHouse.isSafehouseAllowInteract(square, CF8K:getPlayer()) then return false end
-        if self:typeIsAllowed("Items") then
-            local items = square:getWorldObjects()
-            for i = 0, items:size() - 1 do
-                local worldItem = items:get(i)
-                if onTheWay(worldItem:getItem()) or self:worldItemIsValid(worldItem, car:getX(), car:getY()) then return false end
-            end
-        end
         for o, old in pairs(cleaning) do
             if now >= old.till then cleaning[o] = nil end
         end
         cleaning[ashes] = { car = car, till = now + WAIT_MS }
+        local before, dirt = countBefore(square, ashes)
         CF8K:addItemToItemMoveBuffer({ vehicleId = car:getId(), x = square:getX(), y = square:getY(),
-            sprite = ashes:getSprite():getName(), before = countBefore(square, ashes) })
+            sprite = ashes:getSprite():getName(), before = before, dirt = dirt })
         self:playAshesRemovalSound()
         return true
     end

@@ -13,6 +13,9 @@ OnClientCommand，換欄位就生效）。
 - moveItemsToTrunk：不再呼叫上游。玩家端補丁（client/Patches/93fordElgin/MSP_SweeperCollect.lua）只送格子與物品編號，
   伺服器在自己的地圖上找到那一件、拿掉，再放進後車廂；其他寫法一律不收，所以「收雜物」「收屍體」在多人不會有東西進後車廂。
   同一個指令也帶清灰燼與整塊髒污的請求（格子、圖名、這格第幾個），伺服器認自己地圖上的圖，對得上才清掉，不進後車廂。
+  兩種都核對它前面的地形物件數：移除通知只帶「這格第幾個」，兩邊不同時照送會讓那個玩家的畫面少掉別的東西。玩家端還沒收到「剛清掉
+  灰燼」的通知時會多算灰燼，這種照做：通知照順序到（RemoveItemFromSquarePacket.java 是 RELIABLE_ORDERED），輪到後面那一則時那堆灰燼
+  已經不在。指令本身不保證順序（PacketTypes.java:518 的 ClientCommand 是 RELIABLE），所以不能靠玩家端排順序。
 判斷規則與理由寫在本 repo 不公開的維護文件。拒絕時每個玩家第 1、10、100…次各印一行。
 只在 isServer()（專用服、合作主機）安裝：單機的指令在本機觸發，沒有別的玩家，照上游原樣。
 四個處理器有缺就只換還在的，並印出缺哪幾個；已經是本補丁的包裝就不再包。
@@ -41,6 +44,7 @@ local CARS = { ["Base.93fordElgin"] = true, ["Base.93fordElginSpec"] = true }
 local TRUNK, BRUSHES = "CF8KTrunk", "CF8KBrushes"
 local BLOOD_FAR, ITEM_FAR = 50, 30 -- 格；開車時伺服器上的車位會落後
 local MAX_ITEMS = 20 -- 一批最多收幾件；上游的緩衝滿 5 件就送
+local SWEPT_MS = 2000 -- 夠一趟來回加重傳；最多記兩段＝4 秒，比玩家端 5 秒的重試短，畫面上多一堆伺服器沒有的灰燼時，重試不會靠同一筆過關
 
 local function isPowerOfTen(n)
     local p = 1
@@ -74,25 +78,45 @@ local function dirt(name)
     if type(name) == "string" and luautils.stringStarts(name, "overlay_grime_floor_01_") then return "Grime" end
 end
 
--- 清一格的灰燼或整塊髒污，不進後車廂。d.sprite 只是玩家端看到的圖名，要和伺服器這格第 d.before 個地形物件的圖一樣才清
+-- 這一格剛清掉幾個灰燼與髒污，add＝true 是又清了一個。記得這一段與上一段 SWEPT_MS
+local swept, sweptBefore, sweptTurn = {}, {}, 0
+local function sweptOn(square, add)
+    local turn, key = math.floor(getTimestampMs() / SWEPT_MS), square:getX() .. "," .. square:getY()
+    if turn ~= sweptTurn then
+        sweptBefore = turn == sweptTurn + 1 and swept or {}
+        swept, sweptTurn = {}, turn
+    end
+    if add then swept[key] = (swept[key] or 0) + 1 end
+    return (swept[key] or 0) + (sweptBefore[key] or 0)
+end
+
+-- 玩家端算的位置（前面 d.before 個地形物件，其中 d.dirt 個是灰燼或髒污）和伺服器的一樣，或只多了剛清掉的灰燼（見檔頭）
+local function sameSpot(square, d, before, ashes)
+    if type(d.before) ~= "number" or type(d.dirt) ~= "number" then return false end
+    local more = d.before - before
+    return more >= 0 and more <= sweptOn(square, false) and more == d.dirt - ashes
+end
+
+-- 清一格的灰燼或整塊髒污，不進後車廂。d.sprite 只是玩家端看到的圖名，伺服器同一個位置的圖也是它才清
 local function clean(player, square, d)
     local kind = dirt(d.sprite)
     if not kind then return "not ashes or grime" end
     if not allowed(kind) then return "cleaning " .. kind .. " is off" end
     if not SafeHouse.isSafehouseAllowInteract(square, player) then return end
-    local objects, before = square:getObjects(), 0
+    local objects, before, ashes = square:getObjects(), 0, 0
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
         if not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoRadio") then
-            if before == d.before then
-                -- 燒成的灰燼沒有容器，也不會是 IsoThumpable（IsoGridSquare.java 的 Burn）
-                if o:getSprite() and o:getSprite():getName() == d.sprite and o:getContainerCount() == 0
-                    and not instanceof(o, "IsoThumpable") and not o:isFloor() then
-                    square:transmitRemoveItemFromSquare(o, false)
-                end
+            local name = o:getSprite() and o:getSprite():getName()
+            -- 燒成的灰燼沒有容器，也不會是 IsoThumpable（IsoGridSquare.java 的 Burn）
+            if name == d.sprite and sameSpot(square, d, before, ashes) and o:getContainerCount() == 0
+                and not instanceof(o, "IsoThumpable") and not o:isFloor() then
+                square:transmitRemoveItemFromSquare(o, false)
+                sweptOn(square, true)
                 return
             end
             before = before + 1
+            if dirt(name) then ashes = ashes + 1 end
         end
     end
 end
@@ -100,7 +124,7 @@ end
 -- 收一件進後車廂
 local function collect(player, trunk, square, d)
     if not allowed("Items") then return "collecting items is off" end
-    local objects, worldItem, before = square:getObjects(), nil, 0
+    local objects, worldItem, before, ashes = square:getObjects(), nil, 0, 0
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
         if instanceof(o, "IsoWorldInventoryObject") then
@@ -110,10 +134,10 @@ local function collect(player, trunk, square, d)
             end
         elseif not instanceof(o, "IsoRadio") then
             before = before + 1
+            if o:getSprite() and dirt(o:getSprite():getName()) then ashes = ashes + 1 end
         end
     end
-    -- 移除的通知只帶「這格第幾個」：玩家端這格的地形物件和伺服器不同時，照送會拿錯東西
-    if not worldItem or before ~= d.before then return end
+    if not worldItem or not sameSpot(square, d, before, ashes) then return end
     if not SafeHouse.isSafehouseAllowLoot(square, player) then return end
     local item = worldItem:getItem()
     if trunk:containsID(d.id) or not trunk:hasRoomFor(nil, item) then return end
@@ -127,7 +151,8 @@ end
 -- 處理一筆，帶 id 是收東西、帶 sprite 是清灰燼或髒污，只能有一個。回傳拒絕原因；換了車、東西已經不在、放不下、順序對不上是
 -- 正常情況，不做也不算拒絕：東西留著，玩家端晚點會再要一次
 local function serve(player, v, trunk, d)
-    if type(d) ~= "table" or type(d.vehicleId) ~= "number" or (type(d.id) == "number") == (d.sprite ~= nil) then return "bad item" end
+    if type(d) ~= "table" or type(d.vehicleId) ~= "number" or (d.id == nil) == (d.sprite == nil) then return "bad item" end
+    if d.id ~= nil and type(d.id) ~= "number" then return "bad item" end
     if d.vehicleId ~= v:getId() then return end
     if not near(v, d.x, d.y, ITEM_FAR) then return "bad item" end
     local square = getCell():getGridSquare(d.x, d.y, 0)
